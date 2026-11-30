@@ -129,8 +129,13 @@ export interface ConfigImportResult {
   restart_required?: boolean;
 }
 
-/** Safe optional-listener lifecycle and effective validated endpoint/groups, not unapplied desired settings. No credentials or raw exceptions. */
+/** Safe loaded-YAML opt-in plus optional-listener lifecycle and effective validated endpoint/groups. No credentials or raw exceptions. */
 export interface MCPHealth {
+  /**
+   * True only when mcp.enabled is explicitly true in the loaded YAML configuration. Controls WebUI tab visibility independently of listener readiness.
+   * @default false
+   */
+  enabled: boolean;
   state: 'disabled' | 'starting' | 'running' | 'failed' | 'stopping' | 'stopped';
   reason:
     | 'disabled'
@@ -1851,7 +1856,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
           /** Configured USB/TCP radio labels whose live modem link is down; empty when connected or not configured. */
           modem_disconnected?: string[];
           sensors?: SensorSummary;
-          /** Safe optional-listener lifecycle and effective validated endpoint/groups, not unapplied desired settings. No credentials or raw exceptions. */
+          /** Safe loaded-YAML opt-in plus optional-listener lifecycle and effective validated endpoint/groups. No credentials or raw exceptions. */
           mcp?: MCPHealth;
         },
         any

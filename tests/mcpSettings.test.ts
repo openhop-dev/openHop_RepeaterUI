@@ -88,6 +88,21 @@ function running() {
 }
 
 describe('MCP settings (new API design fixtures)', () => {
+  it('leaves YAML opt-in out of the WebUI settings editor and save payload', async () => {
+    running();
+    vi.mocked(ApiService.post).mockResolvedValue(
+      ok({ ...current, saved: true, restart_required: true }),
+    );
+    const w = await panel();
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    expect(w.find('[data-testid="mcp-enabled"]').exists()).toBe(false);
+    expect(w.text()).toContain('config.yaml');
+    await w.get('[data-testid="mcp-port"]').setValue(9001);
+    await w.get('[data-testid="mcp-save"]').trigger('click');
+    await flushPromises();
+    expect(ApiService.post).toHaveBeenCalledWith('/mcp/settings', { port: 9001 });
+  });
+
   it('focuses safe revoke action, contains keyboard focus, and returns focus on Escape or cancel', async () => {
     vi.mocked(ApiService.get).mockImplementation(async (path) =>
       ok(path === '/mcp/settings' ? current : { tokens: [tokenInfo] }),

@@ -127,11 +127,13 @@ const capabilities = computed<Record<typeof knownCapabilities[number], boolean>>
   const stats = systemStore.stats as {
     gps?: { enabled?: boolean };
     sensors?: { enabled?: boolean };
+    mcp?: { enabled?: boolean };
     config?: { gps?: { enabled?: boolean }; sensors?: { enabled?: boolean } };
   } | null;
   return {
     gps:     stats?.gps?.enabled === true || stats?.config?.gps?.enabled === true,
     sensors: stats?.sensors?.enabled === true || stats?.config?.sensors?.enabled === true,
+    mcp:     stats?.mcp?.enabled === true,
   };
 });
 

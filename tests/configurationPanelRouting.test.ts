@@ -1,11 +1,22 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
+import { reactive } from 'vue';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import { createPinia, setActivePinia } from 'pinia';
 import ApiServiceDefault, { ApiService } from '@/utils/api';
 import { navigationItems, type NavItemConfig } from '@/config/navigation';
 
 // ── Minimal mocks ──────────────────────────────────────────────────────────────
+
+const fixtures = vi.hoisted(() => ({
+  system: {
+    stats: null as Record<string, unknown> | null,
+    isLoading: false,
+    error: null as string | null,
+    fetchStats: vi.fn(),
+  },
+  preferredTab: 'radio',
+}));
 
 vi.mock('@/utils/api', () => ({
   default: { get: vi.fn().mockResolvedValue({ success: true, data: {} }), post: vi.fn() },
@@ -35,17 +46,15 @@ vi.mock('@/utils/api', () => ({
 }));
 
 vi.mock('@/utils/preferences', () => ({
-  getPreference: (_key: string, fallback: string) => fallback,
-  setPreference: vi.fn(),
+  getPreference: (key: string, fallback: string) =>
+    key === 'configuration_activeTab' ? fixtures.preferredTab : fallback,
+  setPreference: vi.fn((key: string, value: string) => {
+    if (key === 'configuration_activeTab') fixtures.preferredTab = value;
+  }),
 }));
 
 vi.mock('@/stores/system', () => ({
-  useSystemStore: () => ({
-    stats: { config: {} },
-    isLoading: false,
-    error: null,
-    fetchStats: vi.fn(),
-  }),
+  useSystemStore: () => fixtures.system,
 }));
 
 vi.mock('@/stores/dataService', () => ({
@@ -72,6 +81,41 @@ vi.mock('@/components/ui/Spinner.vue', () => ({ default: stubComponent }));
 
 // ── Tests ──────────────────────────────────────────────────────────────────────
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  fixtures.system = reactive({
+    stats: { config: {}, mcp: { enabled: true } },
+    isLoading: false,
+    error: null,
+    fetchStats: vi.fn(),
+  });
+  fixtures.preferredTab = 'radio';
+  vi.mocked(ApiServiceDefault.get).mockImplementation(async (path) => ({
+    success: true,
+    data:
+      path === '/mcp/settings'
+        ? {
+            settings: {
+              enabled: true,
+              host: '0.0.0.0',
+              port: 8001,
+              path: '/mcp',
+              public_url: 'http://repeater.lan:8001/mcp',
+              auth: { mode: 'token' },
+              permissions: { monitoring: true },
+            },
+            runtime: {
+              state: 'running',
+              reason: 'ready',
+              auth_mode: 'token',
+              effective_endpoint: 'http://repeater.lan:8001/mcp',
+              restart_required: false,
+            },
+          }
+        : { tokens: [] },
+  }));
+});
+
 async function makeWrapper(path = '/configuration', query: Record<string, string> = {}) {
   setActivePinia(createPinia());
   const { default: ConfigurationView } = await import('@/views/Configuration.vue');
@@ -80,6 +124,7 @@ async function makeWrapper(path = '/configuration', query: Record<string, string
     routes: [
       { path: '/configuration', component: ConfigurationView },
       { path: '/sensors', component: stubComponent },
+      { path: '/cad-calibration', component: stubComponent },
     ],
   });
   await router.push({ path, query });
@@ -88,6 +133,63 @@ async function makeWrapper(path = '/configuration', query: Record<string, string
   await flushPromises();
   return { wrapper, router };
 }
+
+describe('MCP configuration visibility', () => {
+  it.each([undefined, {}, { enabled: false }, { enabled: 'true' }])(
+    'does not open a disabled MCP panel via a direct query (%j)',
+    async (mcp) => {
+      fixtures.system.stats = { config: {}, mcp };
+      const { wrapper } = await makeWrapper('/configuration', { tab: 'mcp' });
+      try {
+        expect(wrapper.findComponent({ name: 'MCPSettings' }).exists()).toBe(false);
+        expect(wrapper.findComponent({ name: 'RadioSettings' }).exists()).toBe(true);
+        expect(ApiServiceDefault.get).not.toHaveBeenCalled();
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
+
+  it('rejects a remembered MCP tab when YAML opt-in is absent', async () => {
+    fixtures.system.stats = { config: {} };
+    fixtures.preferredTab = 'mcp';
+    const { wrapper } = await makeWrapper();
+    try {
+      expect(wrapper.findComponent({ name: 'MCPSettings' }).exists()).toBe(false);
+      expect(wrapper.findComponent({ name: 'RadioSettings' }).exists()).toBe(true);
+      expect(ApiServiceDefault.get).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('waits for bootstrap opt-in before opening a direct MCP link', async () => {
+    fixtures.system.stats = null;
+    const { wrapper } = await makeWrapper('/configuration', { tab: 'mcp' });
+    try {
+      expect(ApiServiceDefault.get).not.toHaveBeenCalled();
+      fixtures.system.stats = { config: {}, mcp: { enabled: true, state: 'starting' } };
+      await flushPromises();
+      expect(wrapper.findComponent({ name: 'MCPSettings' }).exists()).toBe(true);
+      expect(ApiServiceDefault.get).toHaveBeenCalledWith('/mcp/settings');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('leaves an open MCP panel when refreshed opt-in is disabled', async () => {
+    const { wrapper } = await makeWrapper('/configuration', { tab: 'mcp' });
+    try {
+      expect(wrapper.findComponent({ name: 'MCPSettings' }).exists()).toBe(true);
+      fixtures.system.stats = { config: {}, mcp: { enabled: false, state: 'running' } };
+      await flushPromises();
+      expect(wrapper.findComponent({ name: 'MCPSettings' }).exists()).toBe(false);
+      expect(wrapper.findComponent({ name: 'RadioSettings' }).exists()).toBe(true);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+});
 
 describe('Configuration panel routing (sidebar drives ?tab= query param)', () => {
   it('places MCP under Access and guards same-route cancel, failed save, and discard', async () => {

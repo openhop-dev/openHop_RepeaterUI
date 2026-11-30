@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, watch, type Ref, type ComponentPublicInstance } from 'vue';
+import { computed, ref, onMounted, watch, type Ref, type ComponentPublicInstance } from 'vue';
 import { useRoute, onBeforeRouteUpdate } from 'vue-router';
 import { useSystemStore } from '@/stores/system';
 import { useDataService } from '@/stores/dataService';
@@ -30,6 +30,7 @@ type EditableTabRef = ComponentPublicInstance & { requestLeave: (cb: () => void,
 const route = useRoute();
 const systemStore = useSystemStore();
 const dataService = useDataService();
+const mcpEnabled = computed(() => systemStore.stats?.mcp?.enabled === true);
 
 const DEFAULT_TAB = 'radio';
 
@@ -89,14 +90,25 @@ const VALID_TABS = new Set([
 ]);
 
 function resolveTab(queryTab: string | undefined): string {
-  if (queryTab && VALID_TABS.has(queryTab)) return queryTab;
-  return getPreference('configuration_activeTab', DEFAULT_TAB);
+  const candidate = queryTab && VALID_TABS.has(queryTab)
+    ? queryTab
+    : getPreference('configuration_activeTab', DEFAULT_TAB);
+  if (!VALID_TABS.has(candidate) || (candidate === 'mcp' && !mcpEnabled.value)) {
+    return DEFAULT_TAB;
+  }
+  return candidate;
 }
 
 // Apply tab from query param immediately on mount.
 activeTab.value = resolveTab(route.query.tab as string | undefined);
 
 watch(activeTab, (val) => setPreference('configuration_activeTab', val));
+
+// A saved tab or direct URL must not bypass the same YAML gate as the sidebar.
+// Re-evaluate after bootstrap as well as a refreshed enable/disable setting.
+watch(mcpEnabled, () => {
+  activeTab.value = resolveTab(route.query.tab as string | undefined);
+});
 
 // Watch same-route query changes (sidebar clicks while already on /configuration).
 // Guard against unsaved changes before allowing the switch.
@@ -200,7 +212,7 @@ onMounted(async () => {
         <TransmissionDelays     v-if="activeTab === 'delays'"        ref="delaysRef"        key="transmission-delays" />
         <TransportKeys          v-if="activeTab === 'transport'"     ref="transportRef"     key="transport-keys" />
         <APITokens              v-if="activeTab === 'api-tokens'"                           key="api-tokens" />
-        <MCPSettings            v-if="activeTab === 'mcp'"           ref="mcpRef"           key="mcp-settings" />
+        <MCPSettings            v-if="activeTab === 'mcp' && mcpEnabled" ref="mcpRef"           key="mcp-settings" />
         <WebSettings            v-if="activeTab === 'web'"                                  key="web-settings" />
         <LetsMeshSettings       v-if="activeTab === 'observer'"      ref="letsMeshRef"      key="letsmesh-settings" />
         <PolicyEngineSettings   v-if="activeTab === 'policy-engine'"                        key="policy-engine" />

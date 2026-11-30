@@ -383,7 +383,7 @@ async function save(): Promise<boolean> {
     }
   }
   const patch: Record<string, unknown> = {};
-  for (const key of ['enabled', 'host', 'port', 'path', 'public_url'] as const) {
+  for (const key of ['host', 'port', 'path', 'public_url'] as const) {
     if (d[key] !== baseline.value[key]) patch[key] = d[key];
   }
   if (d.auth.mode !== baseline.value.auth.mode) {
@@ -623,11 +623,10 @@ onMounted(() => {
         HTTP sends tokens without encryption. Use a trusted private LAN only; do not expose this
         port to the internet.
       </p>
+      <p class="text-sm text-content-secondary">
+        Enable or disable MCP with mcp.enabled in config.yaml, then restart Repeater.
+      </p>
       <fieldset v-if="isEditing" :disabled="isSaving" class="space-y-4">
-        <label class="flex items-center gap-2 text-sm text-content-primary"
-          ><input v-model="draft.enabled" data-testid="mcp-enabled" type="checkbox" />Enable MCP
-          server</label
-        >
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <label class="block text-sm text-content-primary"
             >Port<input
@@ -767,9 +766,8 @@ onMounted(() => {
         </li>
       </ul>
       <p v-if="!ready" class="text-sm text-content-secondary">
-        To create a token, save enabled MCP settings in token mode with monitoring permission
-        enabled, restart the service if required, then refresh status. Finish any open settings edit
-        first. Existing tokens can still be revoked while MCP is off.
+        To create a token, enable MCP in config.yaml with token mode and monitoring permission,
+        restart the service if required, then refresh status. Finish any open settings edit first.
       </p>
       <p v-if="tokenError" class="alert-error text-sm" role="alert">{{ tokenError }}</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
