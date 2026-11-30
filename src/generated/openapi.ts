@@ -10,6 +10,260 @@
  * ---------------------------------------------------------------
  */
 
+export interface MCPAgentToken {
+  id: string;
+  /** @maxLength 128 */
+  name: string;
+  scope: 'openhop:read';
+  /**
+   * UTC Unix seconds; fractional precision is valid
+   * @format double
+   */
+  created_at: number;
+  /**
+   * UTC Unix seconds
+   * @format double
+   */
+  expires_at: number;
+  /**
+   * UTC Unix seconds, or null before first use
+   * @format double
+   */
+  last_used_at: number | null;
+}
+
+export interface MCPRuntime {
+  state: 'disabled' | 'starting' | 'running' | 'failed' | 'stopping' | 'stopped' | 'unavailable';
+  reason: string;
+  effective_endpoint: string | null;
+  auth_mode: 'token' | 'oauth' | null;
+  restart_required: boolean;
+}
+
+/** Safe desired-state settings. All fields are optional in a partial update. Raw agent tokens are runtime state, never configuration fields. */
+export interface MCPSettings {
+  /** @default false */
+  enabled?: boolean;
+  /**
+   * Native listener bind address; token mode enforces local-network socket-peer admission
+   * @default "0.0.0.0"
+   */
+  host?: string;
+  /**
+   * @min 1
+   * @max 65535
+   * @default 8001
+   */
+  port?: number;
+  /** @default "/mcp" */
+  path?: string;
+  /**
+   * Canonical agent-reachable MCP URL, normally HTTP on a private LAN address. The setting name does not imply public hosting.
+   * @maxLength 2048
+   * @default ""
+   */
+  public_url?: string;
+  /**
+   * Optional OAuth-only literal-loopback test exception; not a LAN token-mode prerequisite
+   * @default false
+   */
+  allow_insecure_loopback?: boolean;
+  /**
+   * Optional extra actual LAN socket-peer prefixes; IPv4 /8-/32 or IPv6 /16-/128, excluding unspecified/multicast networks. Built-in private, loopback and CGNAT ranges are already admitted. Not a WAN forwarding allowance.
+   * @maxItems 64
+   * @default []
+   */
+  additional_lan_cidrs?: string[];
+  /**
+   * @maxItems 64
+   * @default []
+   */
+  allowed_origins?: string[];
+  /**
+   * Optional OAuth profile proxy settings, not needed for direct LAN token mode
+   * @maxItems 64
+   * @default []
+   */
+  trusted_proxy_cidrs?: string[];
+  auth?: MCPAuthConfig;
+  permissions?: MCPPermissionsConfig;
+  limits?: MCPLimitsConfig;
+}
+
+export interface MCPSettingsResponse {
+  success: boolean;
+  data: {
+    /** Safe desired-state settings. All fields are optional in a partial update. Raw agent tokens are runtime state, never configuration fields. */
+    settings: MCPSettings;
+    runtime: MCPRuntime;
+    /** Present on a successful settings update */
+    saved?: boolean;
+    /** Present on a successful settings update; saving does not imply activation */
+    restart_required?: boolean;
+  };
+}
+
+export interface ConfigImportRequest {
+  /** Supported sections merge shallowly; nested MCP auth/limits mappings replace their previous mappings. */
+  config: {
+    mcp?: MCPConfig;
+    [key: string]: any;
+  };
+  /**
+   * Legacy request field; does not automatically restart MCP. Inspect restart_required and restart explicitly.
+   * @default false
+   */
+  restart_after?: boolean;
+}
+
+export interface ConfigImportResult {
+  success: boolean;
+  saved?: boolean;
+  message?: string;
+  /** MCP validation exposes only a safe field/rule diagnostic. */
+  error?: string;
+  /** Stable invalid_mcp_* field code for MCP validation failures. */
+  error_code?: string;
+  sections_updated?: string[];
+  /** True for imported MCP settings; saved desired state is not applied to the running listener. */
+  restart_required?: boolean;
+}
+
+/** Safe optional-listener lifecycle and effective validated endpoint/groups, not unapplied desired settings. No credentials or raw exceptions. */
+export interface MCPHealth {
+  state: 'disabled' | 'starting' | 'running' | 'failed' | 'stopping' | 'stopped';
+  reason:
+    | 'disabled'
+    | 'starting'
+    | 'ready'
+    | 'invalid_config'
+    | 'missing_dependency'
+    | 'startup_failed'
+    | 'bind_failed'
+    | 'auth_state_unavailable'
+    | 'listener_failed'
+    | 'listener_stopped'
+    | 'startup_cancelled'
+    | 'stopping'
+    | 'stopped';
+  /** Validated public resource URL of the currently running listener; null otherwise. */
+  effective_endpoint: string | null;
+  /** @maxItems 1 */
+  capability_groups: 'monitoring'[];
+}
+
+export type MCPConfig = MCPSettings;
+
+export interface MCPAuthConfig {
+  /** @default "token" */
+  mode?: 'token' | 'oauth';
+  /**
+   * @min 1
+   * @max 60
+   * @default 15
+   */
+  access_token_minutes?: number;
+  /**
+   * @min 1
+   * @max 90
+   * @default 30
+   */
+  refresh_token_days?: number;
+  /**
+   * @min 1
+   * @max 300
+   * @default 120
+   */
+  authorization_code_seconds?: number;
+  /** @default true */
+  allow_dynamic_registration?: boolean;
+}
+
+export interface MCPPermissionsConfig {
+  /**
+   * Monitoring admission only; no write/RF tools exist.
+   * @default true
+   */
+  monitoring?: boolean;
+}
+
+export interface MCPLimitsConfig {
+  /**
+   * @min 1
+   * @max 32
+   * @default 4
+   */
+  max_concurrent_calls?: number;
+  /**
+   * @min 0
+   * @max 128
+   * @default 4
+   */
+  max_pending_calls?: number;
+  /**
+   * @min 1
+   * @max 120
+   * @default 15
+   */
+  request_timeout_seconds?: number;
+  /**
+   * @min 1
+   * @max 60
+   * @default 8
+   */
+  oauth_request_timeout_seconds?: number;
+  /**
+   * @min 1
+   * @max 32
+   * @default 4
+   */
+  max_concurrent_auth_requests?: number;
+  /**
+   * @min 1
+   * @max 1024
+   * @default 64
+   */
+  max_pending_authorizations?: number;
+  /**
+   * @min 1
+   * @max 4096
+   * @default 128
+   */
+  max_registered_clients?: number;
+  /**
+   * @min 1
+   * @max 4096
+   * @default 128
+   */
+  max_active_grants?: number;
+  /**
+   * Hard release ceiling for returned monitoring rows.
+   * @min 1
+   * @max 200
+   * @default 200
+   */
+  max_rows?: number;
+  /**
+   * Maximum query duration, not a guarantee of retained history.
+   * @min 1
+   * @max 168
+   * @default 168
+   */
+  max_history_hours?: number;
+  /**
+   * @min 1024
+   * @max 1048576
+   * @default 65536
+   */
+  max_request_bytes?: number;
+  /**
+   * @min 1024
+   * @max 1048576
+   * @default 65536
+   */
+  max_response_bytes?: number;
+}
+
 export interface NetworkUsageInterface {
   /** Interface name in the current network namespace. */
   source: string;
@@ -756,6 +1010,65 @@ export interface RoomClient {
   is_active: boolean;
 }
 
+export interface CompanionHistoryMessage {
+  /**
+   * The cursor; never reissued
+   * @example 123
+   */
+  id: number;
+  /**
+   * Sender's public key (64 hex chars); the companion's own for a message it sent, empty for a received channel message
+   * @example "abc123def456..."
+   */
+  sender_key: string;
+  /** Recipient's public key (64 hex chars) of a direct message the companion sent, else empty */
+  recipient_key: string;
+  /**
+   * MeshCore text type (0 plain, 2 signed plain); CLI traffic is not kept
+   * @example 0
+   */
+  txt_type: number;
+  /**
+   * The message's own timestamp (Unix epoch)
+   * @example 1734567890
+   */
+  timestamp: number;
+  /** Message text; a received channel message carries its `<name>: ` prefix */
+  text: string;
+  is_channel: boolean;
+  /** Channel slot when `is_channel`, else 0 */
+  channel_idx: number;
+  /** Route byte as received (encoded path length, 0xFF for direct); 0 for a sent message */
+  path_len: number;
+  /** 4-byte author prefix of a signed room post (8 hex chars), else empty */
+  sender_prefix: string;
+  /**
+   * SNR of the received packet in dB; null when there is no reading, as for a sent message
+   * @format float
+   * @example 7.5
+   */
+  snr: number | null;
+  /**
+   * RSSI of the received packet in dBm; null when there is no reading
+   * @example -90
+   */
+  rssi: number | null;
+  /** Type byte of binary channel data, else 0 */
+  channel_data_type: number;
+  /** Binary channel data (hex), else empty */
+  channel_data_payload: string;
+  /** Hash of the received packet, when known; null for a sent message */
+  packet_hash: string | null;
+  /** ACK CRC of a direct message the companion sent, which `send_confirmed` reports; null otherwise */
+  expected_ack: number | null;
+  /**
+   * When the repeater recorded the row (Unix epoch); retention expires by it
+   * @format float
+   * @example 1734567890.5
+   */
+  created_at: number;
+}
+
 export interface Identity {
   /**
    * Identity name (alphanumeric, spaces, hyphens, underscores)
@@ -1146,6 +1459,153 @@ export class HttpClient<SecurityDataType = unknown> {
  * - Noise floor monitoring
  */
 export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDataType> {
+  mcp = {
+    /**
+     * @description Requires the existing WebUI session in the Authorization header. Does not initialize MCP state.
+     *
+     * @tags MCP
+     * @name SettingsList
+     * @summary Read MCP settings and effective runtime state
+     * @request GET:/mcp/settings
+     * @secure
+     */
+    settingsList: (params: RequestParams = {}) =>
+      this.request<MCPSettingsResponse, void>({
+        path: `/mcp/settings`,
+        method: 'GET',
+        secure: true,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description Partial settings update through the authoritative configuration manager. Saved changes require restart; saving does not start or rebind the listener.
+     *
+     * @tags MCP
+     * @name SettingsCreate
+     * @summary Save MCP listener and authentication settings
+     * @request POST:/mcp/settings
+     * @secure
+     */
+    settingsCreate: (data: MCPSettings, params: RequestParams = {}) =>
+      this.request<MCPSettingsResponse, void>({
+        path: `/mcp/settings`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description No raw credentials or hashes are returned. An absent store is empty, not created. Existing tokens remain manageable when MCP is disabled.
+     *
+     * @tags MCP
+     * @name TokensList
+     * @summary List dedicated MCP agent token metadata
+     * @request GET:/mcp/tokens
+     * @secure
+     */
+    tokensList: (params: RequestParams = {}) =>
+      this.request<
+        {
+          success: boolean;
+          data: {
+            tokens: MCPAgentToken[];
+          };
+        },
+        void
+      >({
+        path: `/mcp/tokens`,
+        method: 'GET',
+        secure: true,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description The raw token is returned once with no-store headers. Requires the effective token-mode listener running with no pending settings restart. This credential cannot administer Web APIs or transmit RF.
+     *
+     * @tags MCP
+     * @name CreateTokenCreate
+     * @summary Create a named read-only MCP agent token
+     * @request POST:/mcp/create_token
+     * @secure
+     */
+    createTokenCreate: (
+      data: {
+        /**
+         * @minLength 1
+         * @maxLength 128
+         */
+        name: string;
+        /**
+         * @min 1
+         * @max 365
+         * @default 365
+         */
+        expires_days?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          success: boolean;
+          data: {
+            /** One-time dedicated credential. Never include in setup prompts, logs, URLs or config exports. */
+            token: string;
+            token_info: MCPAgentToken;
+          };
+        },
+        void
+      >({
+        path: `/mcp/create_token`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description Idempotent owner operation. Verifies metadata readback after revocation. Denies subsequent use by existing clients as well as new connections.
+     *
+     * @tags MCP
+     * @name RevokeTokenCreate
+     * @summary Revoke a dedicated MCP agent token
+     * @request POST:/mcp/revoke_token
+     * @secure
+     */
+    revokeTokenCreate: (
+      data: {
+        /**
+         * @minLength 1
+         * @maxLength 128
+         */
+        id: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          success: boolean;
+          data: {
+            revoked: boolean;
+          };
+        },
+        void
+      >({
+        path: `/mcp/revoke_token`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+  };
   auth = {
     /**
      * @description Authenticate with username/password and receive JWT token
@@ -1391,6 +1851,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
           /** Configured USB/TCP radio labels whose live modem link is down; empty when connected or not configured. */
           modem_disconnected?: string[];
           sensors?: SensorSummary;
+          /** Safe optional-listener lifecycle and effective validated endpoint/groups, not unapplied desired settings. No credentials or raw exceptions. */
+          mcp?: MCPHealth;
         },
         any
       >({
@@ -5320,18 +5782,20 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
   };
   configImport = {
     /**
-     * No description
+     * @description Merge supported sections into the authoritative config file. Any request containing mcp requires an authenticated web user, including during setup. BearerAuth and ApiKeyAuth here are web API credentials, not MCP credentials. Legacy first-run imports without mcp retain their setup exception. Enabled MCP is strictly validated before persistence; errors return safe field/rule messages and error_code, never submitted values. Disabled MCP bypasses validation of its inactive fields. MCP settings are restart-only: a successful import reports restart_required=true, not a live listener change. The OAuth/MCP protocol runs on a separate ASGI listener, not this web API.
      *
      * @tags System
      * @name ConfigImportCreate
      * @summary Import configuration
      * @request POST:/config_import
+     * @secure
      */
-    configImportCreate: (data: object, params: RequestParams = {}) =>
-      this.request<object, any>({
+    configImportCreate: (data: ConfigImportRequest, params: RequestParams = {}) =>
+      this.request<ConfigImportResult, ConfigImportResult | void>({
         path: `/config_import`,
         method: 'POST',
         body: data,
+        secure: true,
         type: ContentType.Json,
         format: 'json',
         ...params,
@@ -5686,6 +6150,46 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       this.request<object, any>({
         path: `/companion/stats`,
         method: 'GET',
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description The history a companion keeps when `message_history` is on, `id` ascending. Pass the last `id` seen as `since` to read only what is new; each client keeps its own cursor. A message the companion sent, from any client, has its own key as `sender_key`.
+     *
+     * @tags System
+     * @name MessagesList
+     * @summary Companion message history, received and sent, oldest first
+     * @request GET:/companion/messages
+     */
+    messagesList: (
+      query?: {
+        /**
+         * Return only rows with an `id` above this
+         * @min 0
+         * @default 0
+         */
+        since?: number;
+        /**
+         * Max rows to return; clamped to 1-500
+         * @min 1
+         * @max 500
+         * @default 100
+         */
+        limit?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          success?: boolean;
+          data?: CompanionHistoryMessage[];
+        },
+        void
+      >({
+        path: `/companion/messages`,
+        method: 'GET',
+        query: query,
         format: 'json',
         ...params,
       }),

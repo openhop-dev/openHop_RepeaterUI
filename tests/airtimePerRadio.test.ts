@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
+import { mount, flushPromises, enableAutoUnmount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 
 vi.mock('@/utils/streamingFetch', () => ({
@@ -27,6 +27,9 @@ import {
 } from '@/composables/useAirtimeSeries';
 
 const mockedGet = vi.mocked(streamingGet);
+
+// Unmount every chart before jsdom closes; late font-layout redraws then see no canvas.
+enableAutoUnmount(afterEach);
 
 const LOCAL_PROFILE = {
   frequency_hz: 869618000,

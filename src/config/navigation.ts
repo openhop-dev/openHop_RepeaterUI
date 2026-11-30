@@ -89,6 +89,7 @@ export const navigationItems: NavItemConfig[] = [
               { id: 'config-advert',        label: 'Advert Limits',        icon: Megaphone, route: '/configuration', params: { tab: 'advert' },        activeOn: ['/configuration'] },
               { id: 'config-transport',     label: 'Regions/Keys',         icon: Globe,     route: '/configuration', params: { tab: 'transport' },     activeOn: ['/configuration'] },
               { id: 'config-api-tokens',    label: 'API Tokens',           icon: KeyRound,  route: '/configuration', params: { tab: 'api-tokens' },    activeOn: ['/configuration'] },
+              { id: 'config-mcp',           label: 'MCP',                  icon: Bot,       route: '/configuration', params: { tab: 'mcp' },           activeOn: ['/configuration'] },
               { id: 'config-web',           label: 'Web Options',          icon: Globe,     route: '/configuration', params: { tab: 'web' },           activeOn: ['/configuration'] },
               { id: 'config-observer',      label: 'Observer',             icon: Eye,       route: '/configuration', params: { tab: 'observer' },      activeOn: ['/configuration'] },
               { id: 'config-policy-engine', label: 'Policies',             icon: Scale,     route: '/configuration', params: { tab: 'policy-engine' }, activeOn: ['/configuration'] },

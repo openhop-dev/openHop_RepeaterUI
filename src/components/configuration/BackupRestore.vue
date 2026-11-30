@@ -610,14 +610,9 @@ async function importConfig() {
   try {
     const res = await ApiService.importConfig(importPreview.value.config);
     if (res.success) {
-      const data = res.data as {
-        sections_updated?: string[];
-        restart_required?: boolean;
-        message?: string;
-      };
-      let msg = res.message || data?.message || 'Configuration imported.';
-      if (data?.restart_required) {
-        msg += ' A service restart is required for radio changes to take effect.';
+      let msg = res.message || 'Configuration imported.';
+      if (res.restart_required) {
+        msg += ' A service restart is required for the imported settings to take effect.';
       }
       importSuccess.value = msg;
       showImportConfirm.value = false;

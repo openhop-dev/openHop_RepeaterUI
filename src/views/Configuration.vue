@@ -10,6 +10,7 @@ import DutyCycle from '@/components/configuration/DutyCycle.vue';
 import TransmissionDelays from '@/components/configuration/TransmissionDelays.vue';
 import TransportKeys from '@/components/configuration/TransportKeys.vue';
 import APITokens from '@/components/configuration/APITokens.vue';
+import MCPSettings from '@/components/configuration/MCPSettings.vue';
 import WebSettings from '@/components/configuration/WebSettings.vue';
 import AdvertSettings from '@/components/configuration/AdvertSettings.vue';
 import LetsMeshSettings from '@/components/configuration/LetsMeshSettings.vue';
@@ -47,6 +48,7 @@ const transportRef      = ref<EditableTabRef | null>(null);
 const letsMeshRef       = ref<EditableTabRef | null>(null);
 const policyRef         = ref<EditableTabRef | null>(null);
 const sensorRef         = ref<EditableTabRef | null>(null);
+const mcpRef            = ref<EditableTabRef | null>(null);
 
 const editableTabRefs: Record<string, Ref<EditableTabRef | null>> = {
   radio:           radioRef,
@@ -59,6 +61,7 @@ const editableTabRefs: Record<string, Ref<EditableTabRef | null>> = {
   observer:        letsMeshRef,
   policy:          policyRef,
   sensormanager:   sensorRef,
+  mcp:             mcpRef,
 };
 
 function isCurrentTabEditing(): boolean {
@@ -82,7 +85,7 @@ function requestCurrentTabLeave(callback: () => void, cancel?: () => void) {
 const VALID_TABS = new Set([
   'radio', 'radio-hardware', 'repeater', 'duty', 'delays',
   'advert', 'transport', 'api-tokens', 'web', 'observer', 'policy-engine',
-  'backup', 'database', 'memory', 'sensormanager', 'appearance',
+  'backup', 'database', 'memory', 'sensormanager', 'appearance', 'mcp',
 ]);
 
 function resolveTab(queryTab: string | undefined): string {
@@ -197,6 +200,7 @@ onMounted(async () => {
         <TransmissionDelays     v-if="activeTab === 'delays'"        ref="delaysRef"        key="transmission-delays" />
         <TransportKeys          v-if="activeTab === 'transport'"     ref="transportRef"     key="transport-keys" />
         <APITokens              v-if="activeTab === 'api-tokens'"                           key="api-tokens" />
+        <MCPSettings            v-if="activeTab === 'mcp'"           ref="mcpRef"           key="mcp-settings" />
         <WebSettings            v-if="activeTab === 'web'"                                  key="web-settings" />
         <LetsMeshSettings       v-if="activeTab === 'observer'"      ref="letsMeshRef"      key="letsmesh-settings" />
         <PolicyEngineSettings   v-if="activeTab === 'policy-engine'"                        key="policy-engine" />

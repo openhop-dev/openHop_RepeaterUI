@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import { createPinia, setActivePinia } from 'pinia';
-import { ApiService } from '@/utils/api';
+import ApiServiceDefault, { ApiService } from '@/utils/api';
+import { navigationItems, type NavItemConfig } from '@/config/navigation';
 
 // ── Minimal mocks ──────────────────────────────────────────────────────────────
 
@@ -89,7 +90,64 @@ async function makeWrapper(path = '/configuration', query: Record<string, string
 }
 
 describe('Configuration panel routing (sidebar drives ?tab= query param)', () => {
+  it('places MCP under Access and guards same-route cancel, failed save, and discard', async () => {
+    const flatten = (items: NavItemConfig[]): NavItemConfig[] =>
+      items.flatMap((item) => [item, ...flatten(item.children ?? [])]);
+    const access = flatten(navigationItems).find((item) => item.id === 'config-access');
+    expect(access?.children?.find((item) => item.params?.tab === 'mcp')).toMatchObject({
+      label: 'MCP',
+      route: '/configuration',
+    });
+    vi.mocked(ApiServiceDefault.get).mockImplementation(async (path) => ({
+      success: true,
+      data:
+        path === '/mcp/settings'
+          ? {
+              settings: {
+                enabled: false,
+                host: '0.0.0.0',
+                port: 8001,
+                path: '/mcp',
+                public_url: '',
+                auth: { mode: 'token' },
+                permissions: { monitoring: true },
+              },
+              runtime: {
+                state: 'disabled',
+                reason: 'Disabled',
+                effective_endpoint: null,
+                auth_mode: null,
+                restart_required: false,
+              },
+            }
+          : { tokens: [] },
+    }));
+    vi.mocked(ApiServiceDefault.post).mockResolvedValue({ success: false, error: 'Save failed' });
+    const { wrapper, router } = await makeWrapper('/configuration', { tab: 'mcp' });
+    try {
+      await wrapper.get('[data-testid="mcp-edit"]').trigger('click');
+      const first = router.push('/configuration?tab=radio');
+      await flushPromises();
+      expect(wrapper.findComponent({ name: 'UnsavedChangesModal' }).props('show')).toBe(true);
+      await wrapper.findComponent({ name: 'UnsavedChangesModal' }).vm.$emit('cancel');
+      await first;
+      expect(router.currentRoute.value.query.tab).toBe('mcp');
+      const second = router.push('/configuration?tab=radio');
+      await flushPromises();
+      await wrapper.findComponent({ name: 'UnsavedChangesModal' }).vm.$emit('save');
+      await flushPromises();
+      expect(router.currentRoute.value.query.tab).toBe('mcp');
+      expect(wrapper.text()).toContain('Save failed');
+      await wrapper.findComponent({ name: 'UnsavedChangesModal' }).vm.$emit('discard');
+      await second;
+      expect(router.currentRoute.value.query.tab).toBe('radio');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('settles both pending tab navigations when keeping unsaved edits', async () => {
+    vi.mocked(ApiServiceDefault.get).mockResolvedValue({ success: true, data: {} });
     const { wrapper, router } = await makeWrapper('/configuration', { tab: 'sensormanager' });
     try {
       await wrapper
