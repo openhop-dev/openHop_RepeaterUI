@@ -2,28 +2,20 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import ApiService from '@/utils/api';
 import Spinner from '@/components/ui/Spinner.vue';
-import RestartModal from '@/components/modals/RestartModal.vue';
-import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
-import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+
 import CopyLabel from '@/components/ui/CopyLabel.vue';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
 import type { MCPAgentToken } from '@/generated/openapi';
 
-// Safe desired settings only. POST patches intentionally omit advanced fields.
+// Read-only status projection; server configuration is managed outside this panel.
 interface Settings {
   enabled: boolean;
-  host: string;
-  port: number;
-  path: string;
-  public_url: string;
-  auth: { mode: 'token' | 'oauth' };
   permissions: { monitoring: boolean };
 }
 interface Runtime {
   state: string;
   reason: string;
   effective_endpoint: string | null;
-  auth_mode: 'token' | 'oauth' | null;
   restart_required: boolean;
 }
 interface SettingsData {
@@ -73,15 +65,9 @@ function isTokenInfo(value: unknown): value is TokenInfo {
 const uncertainIssuanceMessage =
   'The token may have been created, but its result could not be verified. Refresh the token list and revoke that entry before creating another. This request was not retried.';
 const config = ref<Settings | null>(null);
-const draft = ref<Settings | null>(null);
-const baseline = ref<Settings | null>(null);
 const runtime = ref<Runtime | null>(null);
 const loading = ref(false);
 const error = ref('');
-const savedMessage = ref('');
-const isEditing = ref(false);
-const isSaving = ref(false);
-const showRestartModal = ref(false);
 const restartRequired = computed(() => runtime.value?.restart_required ?? false);
 const creating = ref(false);
 const tokenName = ref('');
@@ -259,15 +245,28 @@ let disposed = false;
 const ready = computed(
   () =>
     !!config.value?.enabled &&
-    config.value.auth.mode === 'token' &&
     config.value.permissions.monitoring === true &&
     runtime.value?.state === 'running' &&
-    runtime.value.auth_mode === 'token' &&
     !!runtime.value.effective_endpoint &&
     !restartRequired.value &&
-    !isEditing.value &&
     !loading.value,
 );
+const statusBlocker = computed(() => {
+  if (loading.value || error.value || !config.value || !runtime.value) return '';
+  if (runtime.value.state === 'starting')
+    return 'MCP is starting. Wait a moment, then refresh status.';
+  if (runtime.value.state === 'failed')
+    return 'MCP failed to start. Check the repeater logs, then refresh status.';
+  if (restartRequired.value)
+    return 'Restart required. Restart the repeater service to apply the saved MCP configuration, then refresh status.';
+  if (!config.value.enabled || runtime.value.state !== 'running')
+    return 'MCP is not running. Check the repeater service, then refresh status.';
+  if (!config.value.permissions.monitoring)
+    return 'MCP monitoring permission is disabled. Update permissions.monitoring in the MCP configuration, restart the repeater service, then refresh status.';
+  if (!runtime.value.effective_endpoint)
+    return 'Running MCP URL is unavailable. Check the MCP configuration and repeater logs, then refresh status.';
+  return '';
+});
 const tokenFormDisabled = computed(
   () => !ready.value || creating.value || revoking.value || tokensLoading.value || !!rawToken.value,
 );
@@ -370,20 +369,13 @@ onBeforeUnmount(() => {
   dialogReturnFocus = null;
   dismissToken();
 });
-const clone = (value: Settings) => JSON.parse(JSON.stringify(value)) as Settings;
-
-function suggestedUrl() {
-  const hostname = location.hostname;
-  const host = hostname.includes(':') && !hostname.startsWith('[') ? `[${hostname}]` : hostname;
-  return `http://${host}:${draft.value?.port ?? 8001}${draft.value?.path ?? '/mcp'}`;
-}
-
 async function loadData() {
-  if (loading.value || isSaving.value) return;
+  if (loading.value) return;
   loading.value = true;
   error.value = '';
   try {
     const response = await ApiService.get<SettingsData>('/mcp/settings');
+    if (disposed) return;
     if (!response.success || !response.data) {
       error.value = response.error || 'Could not load MCP settings.';
       runtime.value = null;
@@ -391,8 +383,8 @@ async function loadData() {
     }
     config.value = response.data.settings;
     runtime.value = response.data.runtime;
-    if (!isEditing.value) draft.value = clone(response.data.settings);
   } catch {
+    if (disposed) return;
     runtime.value = null;
     error.value = 'Could not load MCP settings. Check the connection and refresh.';
   } finally {
@@ -400,103 +392,6 @@ async function loadData() {
   }
 }
 
-function startEditing() {
-  if (!config.value) return;
-  baseline.value = clone(config.value);
-  draft.value = clone(config.value);
-  // Suggest only for a new token profile, never for a saved URL or refresh.
-  if (!draft.value.public_url && !draft.value.enabled && draft.value.auth.mode === 'token') {
-    draft.value.public_url = suggestedUrl();
-  }
-  isEditing.value = true;
-  error.value = '';
-  savedMessage.value = '';
-}
-
-function discard() {
-  if (isSaving.value) return;
-  isEditing.value = false;
-  draft.value = config.value ? clone(config.value) : null;
-  baseline.value = null;
-  error.value = '';
-}
-
-async function save(): Promise<boolean> {
-  if (!draft.value || !baseline.value || isSaving.value) return false;
-  const d = draft.value;
-  if (!Number.isInteger(d.port) || d.port < 1 || d.port > 65535) {
-    error.value = 'Port must be a whole number between 1 and 65535.';
-    return false;
-  }
-  if (!d.path.startsWith('/') || !d.host.trim()) {
-    error.value = 'Enter a listen host and a path beginning with /.';
-    return false;
-  }
-  if (d.public_url) {
-    try {
-      const url = new URL(d.public_url);
-      if (
-        !['http:', 'https:'].includes(url.protocol) ||
-        url.username ||
-        url.password ||
-        url.search ||
-        url.hash
-      )
-        throw new Error();
-      if (d.auth.mode === 'token' && url.protocol !== 'http:') throw new Error();
-    } catch {
-      error.value =
-        d.auth.mode === 'token'
-          ? 'Enter an HTTP server URL without credentials, a query, or a fragment for LAN token access.'
-          : 'Enter an HTTP or HTTPS server URL without credentials, a query, or a fragment.';
-      return false;
-    }
-  }
-  const patch: Record<string, unknown> = {};
-  for (const key of ['host', 'port', 'path', 'public_url'] as const) {
-    if (d[key] !== baseline.value[key]) patch[key] = d[key];
-  }
-  if (d.auth.mode !== baseline.value.auth.mode) {
-    patch.auth = { mode: d.auth.mode };
-    if (d.auth.mode === 'token') {
-      patch.allow_insecure_loopback = false;
-      patch.trusted_proxy_cidrs = [];
-    }
-  }
-  isSaving.value = true;
-  error.value = '';
-  try {
-    const response = await ApiService.post<
-      SettingsData & { saved: boolean; restart_required: boolean }
-    >('/mcp/settings', patch);
-    if (!response.success || !response.data?.saved) {
-      error.value = response.error || 'Could not save MCP settings.';
-      return false;
-    }
-    config.value = response.data.settings;
-    draft.value = clone(response.data.settings);
-    runtime.value = {
-      ...response.data.runtime,
-      restart_required: response.data.restart_required || response.data.runtime.restart_required,
-    };
-    isEditing.value = false;
-    baseline.value = null;
-    savedMessage.value = restartRequired.value
-      ? 'Saved. Restart required — the running MCP server has not changed.'
-      : 'Saved. Check effective status below before connecting an agent.';
-    return true;
-  } catch {
-    error.value =
-      'Could not confirm the save. Check the connection and refresh before trying again.';
-    return false;
-  } finally {
-    isSaving.value = false;
-  }
-}
-
-const { showUnsavedModal, requestLeave, handleDiscard, handleSave, handleCancel } =
-  useUnsavedChanges(isEditing, isSaving, discard, save);
-defineExpose({ requestLeave, isEditing });
 onMounted(() => {
   document.addEventListener('keydown', handleDialogKeydown, true);
   document.addEventListener('focusin', containDialogFocus, true);
@@ -506,18 +401,6 @@ onMounted(() => {
 </script>
 
 <template>
-  <RestartModal
-    v-model="showRestartModal"
-    title="MCP settings require a service restart."
-    message="MCP settings are saved. Restart the repeater service to apply them; connected clients will briefly disconnect."
-  />
-  <UnsavedChangesModal
-    :show="showUnsavedModal"
-    :is-saving="isSaving"
-    @save="handleSave"
-    @discard="handleDiscard"
-    @cancel="handleCancel"
-  />
   <Teleport to="body">
     <div
       v-if="revokeTarget"
@@ -621,161 +504,40 @@ onMounted(() => {
         <button
           data-testid="mcp-refresh"
           class="cfg-btn-secondary"
-          :disabled="loading || isSaving || creating"
+          :disabled="loading || creating"
           @click="loadData"
         >
           Refresh status
         </button>
-        <button
-          v-if="config && !isEditing"
-          data-testid="mcp-edit"
-          class="cfg-btn-primary"
-          :disabled="loading || creating"
-          @click="startEditing"
-        >
-          Edit Settings
-        </button>
-        <template v-if="isEditing">
-          <button
-            data-testid="mcp-discard"
-            class="cfg-btn-secondary"
-            :disabled="isSaving"
-            @click="discard"
-          >
-            Discard
-          </button>
-          <button
-            data-testid="mcp-save"
-            class="cfg-btn-primary inline-flex items-center gap-2"
-            :disabled="isSaving || loading"
-            @click="save"
-          >
-            <Spinner v-if="isSaving" size="sm" color="current" />{{
-              isSaving ? 'Saving…' : 'Save Settings'
-            }}
-          </button>
-        </template>
       </div>
     </div>
     <p v-if="loading" class="flex items-center gap-2 text-sm text-content-secondary">
-      <Spinner size="sm" />Loading MCP settings…
+      <Spinner size="sm" />Loading MCP status…
     </p>
     <p v-if="error" class="alert-error text-sm" role="alert">{{ error }}</p>
-    <p v-if="savedMessage" class="alert-success text-sm" role="status">{{ savedMessage }}</p>
+
     <div data-testid="mcp-runtime" class="cfg-card p-4 space-y-2">
       <h3 class="font-semibold text-content-primary">
-        Effective status: {{ runtime?.state ?? 'unavailable' }}
+        Effective status: {{ loading ? 'loading' : (runtime?.state ?? 'unavailable') }}
       </h3>
-      <p v-if="runtime?.reason || !runtime" class="text-sm text-content-secondary">
-        {{ runtime?.reason || 'Refresh status to check the running server.' }}
+      <p v-if="statusBlocker" data-testid="mcp-blocker" class="alert-warning text-sm" role="status">
+        {{ statusBlocker }}
       </p>
-      <p v-if="runtime?.auth_mode" class="text-sm text-content-secondary">
-        Effective authentication: {{ runtime.auth_mode === 'token' ? 'Per-agent token' : 'OAuth' }}
+      <p
+        v-if="!loading && !error && runtime?.state !== 'running' && runtime?.reason"
+        class="text-sm text-content-secondary"
+      >
+        {{ runtime.reason }}
       </p>
-      <p v-if="runtime?.effective_endpoint" class="text-sm text-content-secondary break-words">
+
+      <p
+        v-if="!loading && runtime?.state === 'running' && runtime.effective_endpoint"
+        class="text-sm text-content-secondary break-words"
+      >
         Running URL: {{ runtime.effective_endpoint }}
       </p>
-      <div v-if="restartRequired" class="alert-warning text-sm space-y-2">
-        <p>
-          Restart required. Saved settings are not yet effective. Restarting briefly disconnects the
-          repeater.
-        </p>
-        <button
-          data-testid="mcp-restart"
-          class="cfg-btn-secondary"
-          :disabled="isEditing || loading || isSaving"
-          @click="showRestartModal = true"
-        >
-          Restart service…
-        </button>
-      </div>
     </div>
-    <section v-if="config && draft" class="cfg-card p-4 sm:p-6 space-y-4">
-      <h3 class="font-semibold text-content-primary">Server settings</h3>
-      <p class="text-sm text-content-secondary">
-        HTTP sends tokens without encryption. Use a trusted private LAN only; do not expose this
-        port to the internet.
-      </p>
-      <p class="text-sm text-content-secondary">
-        Enable or disable MCP with mcp.enabled in config.yaml, then restart Repeater.
-      </p>
-      <fieldset v-if="isEditing" :disabled="isSaving" class="space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <label class="block text-sm text-content-primary"
-            >Port<input
-              v-model.number="draft.port"
-              data-testid="mcp-port"
-              type="number"
-              min="1"
-              max="65535"
-              step="1"
-              class="cfg-input"
-          /></label>
-          <label class="block text-sm text-content-primary"
-            >Authentication<select
-              v-model="draft.auth.mode"
-              data-testid="mcp-auth"
-              class="cfg-select"
-            >
-              <option value="token">Per-agent token (LAN HTTP)</option>
-              <option value="oauth">OAuth (existing configuration)</option>
-            </select></label
-          >
-        </div>
-        <label class="block text-sm text-content-primary"
-          >Server URL<input
-            v-model="draft.public_url"
-            data-testid="mcp-url"
-            type="url"
-            class="cfg-input font-mono"
-            placeholder="http://repeater.lan:8001/mcp"
-        /></label>
-        <button
-          v-if="draft.auth.mode === 'token'"
-          data-testid="mcp-suggest-url"
-          type="button"
-          class="cfg-btn-secondary"
-          @click="draft.public_url = suggestedUrl()"
-        >
-          Use current LAN address
-        </button>
-        <p class="text-xs text-content-secondary">
-          Use the repeater's LAN hostname or address reachable by your agent. A saved URL is not
-          proof that the server is running.
-        </p>
-        <details class="text-sm text-content-secondary">
-          <summary class="cursor-pointer">Advanced listen settings</summary>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
-            <label
-              >Listen host<input
-                v-model="draft.host"
-                data-testid="mcp-host"
-                class="cfg-input font-mono" /></label
-            ><label
-              >Path<input v-model="draft.path" data-testid="mcp-path" class="cfg-input font-mono"
-            /></label>
-          </div>
-        </details>
-      </fieldset>
-      <dl v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-        <div>
-          <dt class="text-content-secondary">Saved server</dt>
-          <dd class="text-content-primary">
-            {{ config.enabled ? 'Enabled' : 'Disabled' }} · Port {{ config.port }}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-content-secondary">Saved authentication</dt>
-          <dd class="text-content-primary">
-            {{ config.auth.mode === 'token' ? 'Per-agent token' : 'OAuth (unchanged)' }}
-          </dd>
-        </div>
-        <div class="sm:col-span-2 min-w-0">
-          <dt class="text-content-secondary">Saved URL (desired)</dt>
-          <dd class="text-content-primary break-words">{{ config.public_url || 'Not set' }}</dd>
-        </div>
-      </dl>
-    </section>
+
     <section class="cfg-card p-4 sm:p-6 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="font-semibold text-content-primary">Agent tokens</h3>
@@ -793,6 +555,9 @@ onMounted(() => {
         One token per agent. Choose Read-only for monitoring or Read/write for configuration and
         control. Create and revoke tokens only in the owner's WebUI; agents cannot upgrade their own
         access.
+      </p>
+      <p class="text-sm text-content-secondary">
+        HTTP is unencrypted. Keep this endpoint on a trusted private LAN.
       </p>
       <p v-if="tokensLoading" class="flex items-center gap-2 text-sm text-content-secondary">
         <Spinner size="sm" />Loading agent tokens…
@@ -833,17 +598,14 @@ onMounted(() => {
           </div>
           <button
             class="cfg-btn-danger"
-            :disabled="tokensLoading || creating || revoking || isSaving"
+            :disabled="tokensLoading || creating || revoking"
             @click="revokeTarget = token"
           >
             Revoke…
           </button>
         </li>
       </ul>
-      <p v-if="!ready" class="text-sm text-content-secondary">
-        To create a token, enable MCP in config.yaml with token mode and monitoring permission,
-        restart the service if required, then refresh status. Finish any open settings edit first.
-      </p>
+
       <p v-if="tokenError" class="alert-error text-sm" role="alert">{{ tokenError }}</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label class="block text-sm text-content-primary"
@@ -906,9 +668,7 @@ onMounted(() => {
       >
         <CopyLabel :copied="promptCopy.copied.value" label="Copy setup prompt" />
       </button>
-      <p v-if="!ready" class="text-sm text-content-secondary">
-        Not ready to connect. Saved settings alone do not start the MCP server.
-      </p>
+
       <p v-if="copyError && !rawToken" class="alert-warning text-sm" role="status">
         {{ copyError }}
       </p>

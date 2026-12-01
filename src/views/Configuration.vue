@@ -49,7 +49,6 @@ const transportRef      = ref<EditableTabRef | null>(null);
 const letsMeshRef       = ref<EditableTabRef | null>(null);
 const policyRef         = ref<EditableTabRef | null>(null);
 const sensorRef         = ref<EditableTabRef | null>(null);
-const mcpRef            = ref<EditableTabRef | null>(null);
 
 const editableTabRefs: Record<string, Ref<EditableTabRef | null>> = {
   radio:           radioRef,
@@ -62,7 +61,6 @@ const editableTabRefs: Record<string, Ref<EditableTabRef | null>> = {
   observer:        letsMeshRef,
   policy:          policyRef,
   sensormanager:   sensorRef,
-  mcp:             mcpRef,
 };
 
 function isCurrentTabEditing(): boolean {
@@ -212,7 +210,7 @@ onMounted(async () => {
         <TransmissionDelays     v-if="activeTab === 'delays'"        ref="delaysRef"        key="transmission-delays" />
         <TransportKeys          v-if="activeTab === 'transport'"     ref="transportRef"     key="transport-keys" />
         <APITokens              v-if="activeTab === 'api-tokens'"                           key="api-tokens" />
-        <MCPSettings            v-if="activeTab === 'mcp' && mcpEnabled" ref="mcpRef"           key="mcp-settings" />
+        <MCPSettings            v-if="activeTab === 'mcp' && mcpEnabled"                        key="mcp-settings" />
         <WebSettings            v-if="activeTab === 'web'"                                  key="web-settings" />
         <LetsMeshSettings       v-if="activeTab === 'observer'"      ref="letsMeshRef"      key="letsmesh-settings" />
         <PolicyEngineSettings   v-if="activeTab === 'policy-engine'"                        key="policy-engine" />

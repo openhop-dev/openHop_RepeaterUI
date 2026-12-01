@@ -37,16 +37,15 @@ export interface MCPRuntime {
   state: 'disabled' | 'starting' | 'running' | 'failed' | 'stopping' | 'stopped' | 'unavailable';
   reason: string;
   effective_endpoint: string | null;
-  auth_mode: 'token' | 'oauth' | null;
   restart_required: boolean;
 }
 
-/** Safe desired-state settings. All fields are optional in a partial update. Raw agent tokens are runtime state, never configuration fields. */
+/** Safe desired-state settings from YAML. This status endpoint is read-only; supported partial configuration imports require restart. Raw agent tokens are runtime state, never configuration fields. */
 export interface MCPSettings {
   /** @default false */
   enabled?: boolean;
   /**
-   * Native listener bind address; token mode enforces local-network socket-peer admission
+   * Native listener bind address; MCP enforces local-network socket-peer admission
    * @default "0.0.0.0"
    */
   host?: string;
@@ -65,11 +64,6 @@ export interface MCPSettings {
    */
   public_url?: string;
   /**
-   * Optional OAuth-only literal-loopback test exception; not a LAN token-mode prerequisite
-   * @default false
-   */
-  allow_insecure_loopback?: boolean;
-  /**
    * Optional extra actual LAN socket-peer prefixes; IPv4 /8-/32 or IPv6 /16-/128, excluding unspecified/multicast networks. Built-in private, loopback and CGNAT ranges are already admitted. Not a WAN forwarding allowance.
    * @maxItems 64
    * @default []
@@ -80,13 +74,6 @@ export interface MCPSettings {
    * @default []
    */
   allowed_origins?: string[];
-  /**
-   * Optional OAuth profile proxy settings, not needed for direct LAN token mode
-   * @maxItems 64
-   * @default []
-   */
-  trusted_proxy_cidrs?: string[];
-  auth?: MCPAuthConfig;
   permissions?: MCPPermissionsConfig;
   limits?: MCPLimitsConfig;
 }
@@ -94,18 +81,14 @@ export interface MCPSettings {
 export interface MCPSettingsResponse {
   success: boolean;
   data: {
-    /** Safe desired-state settings. All fields are optional in a partial update. Raw agent tokens are runtime state, never configuration fields. */
+    /** Safe desired-state settings from YAML. This status endpoint is read-only; supported partial configuration imports require restart. Raw agent tokens are runtime state, never configuration fields. */
     settings: MCPSettings;
     runtime: MCPRuntime;
-    /** Present on a successful settings update */
-    saved?: boolean;
-    /** Present on a successful settings update; saving does not imply activation */
-    restart_required?: boolean;
   };
 }
 
 export interface ConfigImportRequest {
-  /** Supported sections merge shallowly; nested MCP auth/limits mappings replace their previous mappings. */
+  /** Supported sections merge shallowly; nested MCP permissions/limits mappings replace their previous mappings. */
   config: {
     mcp?: MCPConfig;
     [key: string]: any;
@@ -160,34 +143,9 @@ export interface MCPHealth {
 
 export type MCPConfig = MCPSettings;
 
-export interface MCPAuthConfig {
-  /** @default "token" */
-  mode?: 'token' | 'oauth';
-  /**
-   * @min 1
-   * @max 60
-   * @default 15
-   */
-  access_token_minutes?: number;
-  /**
-   * @min 1
-   * @max 90
-   * @default 30
-   */
-  refresh_token_days?: number;
-  /**
-   * @min 1
-   * @max 300
-   * @default 120
-   */
-  authorization_code_seconds?: number;
-  /** @default true */
-  allow_dynamic_registration?: boolean;
-}
-
 export interface MCPPermissionsConfig {
   /**
-   * Monitoring admission only; no write/RF tools exist.
+   * Enables authenticated MCP tool admission. Write tools additionally require a Read/write token.
    * @default true
    */
   monitoring?: boolean;
@@ -217,7 +175,7 @@ export interface MCPLimitsConfig {
    * @max 60
    * @default 8
    */
-  oauth_request_timeout_seconds?: number;
+  auth_request_timeout_seconds?: number;
   /**
    * @min 1
    * @max 32
@@ -226,22 +184,10 @@ export interface MCPLimitsConfig {
   max_concurrent_auth_requests?: number;
   /**
    * @min 1
-   * @max 1024
-   * @default 64
-   */
-  max_pending_authorizations?: number;
-  /**
-   * @min 1
    * @max 4096
    * @default 128
    */
-  max_registered_clients?: number;
-  /**
-   * @min 1
-   * @max 4096
-   * @default 128
-   */
-  max_active_grants?: number;
+  max_agent_tokens?: number;
   /**
    * Hard release ceiling for returned monitoring rows.
    * @min 1
@@ -1485,26 +1431,6 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       }),
 
     /**
-     * @description Partial settings update through the authoritative configuration manager. Saved changes require restart; saving does not start or rebind the listener.
-     *
-     * @tags MCP
-     * @name SettingsCreate
-     * @summary Save MCP listener and authentication settings
-     * @request POST:/mcp/settings
-     * @secure
-     */
-    settingsCreate: (data: MCPSettings, params: RequestParams = {}) =>
-      this.request<MCPSettingsResponse, void>({
-        path: `/mcp/settings`,
-        method: 'POST',
-        body: data,
-        secure: true,
-        type: ContentType.Json,
-        format: 'json',
-        ...params,
-      }),
-
-    /**
      * @description No raw credentials or hashes are returned. An absent store is empty, not created. Existing tokens remain manageable when MCP is disabled.
      *
      * @tags MCP
@@ -1531,7 +1457,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       }),
 
     /**
-     * @description The raw token is returned once with no-store headers. Requires the effective token-mode listener running with no pending settings restart. Read-only tokens monitor; read-write tokens also authorize the explicit MCP controls, including RF and restart. Neither can administer Web APIs or credentials.
+     * @description The raw token is returned once with no-store headers. Requires the effective MCP listener running with no pending configuration restart. Read-only tokens monitor; Read/write tokens also authorize the explicit MCP controls, including RF and restart. Neither can administer Web APIs or credentials.
      *
      * @tags MCP
      * @name CreateTokenCreate
@@ -5790,7 +5716,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
   };
   configImport = {
     /**
-     * @description Merge supported sections into the authoritative config file. Any request containing mcp requires an authenticated web user, including during setup. BearerAuth and ApiKeyAuth here are web API credentials, not MCP credentials. Legacy first-run imports without mcp retain their setup exception. Enabled MCP is strictly validated before persistence; errors return safe field/rule messages and error_code, never submitted values. Disabled MCP bypasses validation of its inactive fields. MCP settings are restart-only: a successful import reports restart_required=true, not a live listener change. The OAuth/MCP protocol runs on a separate ASGI listener, not this web API.
+     * @description Merge supported sections into the authoritative config file. Any request containing mcp requires an authenticated web user, including during setup. BearerAuth and ApiKeyAuth here are web API credentials, not MCP credentials. Legacy first-run imports without mcp retain their setup exception. Enabled MCP is strictly validated before persistence; errors return safe field/rule messages and error_code, never submitted values. Disabled MCP bypasses validation of its inactive fields. MCP settings are restart-only: a successful import reports restart_required=true, not a live listener change. The token-authenticated MCP protocol runs on a separate ASGI listener, not this web API.
      *
      * @tags System
      * @name ConfigImportCreate

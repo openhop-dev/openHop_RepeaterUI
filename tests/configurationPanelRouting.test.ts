@@ -101,13 +101,11 @@ beforeEach(() => {
               port: 8001,
               path: '/mcp',
               public_url: 'http://repeater.lan:8001/mcp',
-              auth: { mode: 'token' },
               permissions: { monitoring: true },
             },
             runtime: {
               state: 'running',
               reason: 'ready',
-              auth_mode: 'token',
               effective_endpoint: 'http://repeater.lan:8001/mcp',
               restart_required: false,
             },
@@ -192,7 +190,7 @@ describe('MCP configuration visibility', () => {
 });
 
 describe('Configuration panel routing (sidebar drives ?tab= query param)', () => {
-  it('places MCP under Access and guards same-route cancel, failed save, and discard', async () => {
+  it('places MCP under Access and switches tabs without a settings-save guard', async () => {
     const flatten = (items: NavItemConfig[]): NavItemConfig[] =>
       items.flatMap((item) => [item, ...flatten(item.children ?? [])]);
     const access = flatten(navigationItems).find((item) => item.id === 'config-access');
@@ -200,49 +198,13 @@ describe('Configuration panel routing (sidebar drives ?tab= query param)', () =>
       label: 'MCP',
       route: '/configuration',
     });
-    vi.mocked(ApiServiceDefault.get).mockImplementation(async (path) => ({
-      success: true,
-      data:
-        path === '/mcp/settings'
-          ? {
-              settings: {
-                enabled: false,
-                host: '0.0.0.0',
-                port: 8001,
-                path: '/mcp',
-                public_url: '',
-                auth: { mode: 'token' },
-                permissions: { monitoring: true },
-              },
-              runtime: {
-                state: 'disabled',
-                reason: 'Disabled',
-                effective_endpoint: null,
-                auth_mode: null,
-                restart_required: false,
-              },
-            }
-          : { tokens: [] },
-    }));
-    vi.mocked(ApiServiceDefault.post).mockResolvedValue({ success: false, error: 'Save failed' });
     const { wrapper, router } = await makeWrapper('/configuration', { tab: 'mcp' });
     try {
-      await wrapper.get('[data-testid="mcp-edit"]').trigger('click');
-      const first = router.push('/configuration?tab=radio');
+      await wrapper.get('[data-testid="mcp-token-name"]').setValue('Unissued agent');
+      await router.push('/configuration?tab=radio');
       await flushPromises();
-      expect(wrapper.findComponent({ name: 'UnsavedChangesModal' }).props('show')).toBe(true);
-      await wrapper.findComponent({ name: 'UnsavedChangesModal' }).vm.$emit('cancel');
-      await first;
-      expect(router.currentRoute.value.query.tab).toBe('mcp');
-      const second = router.push('/configuration?tab=radio');
-      await flushPromises();
-      await wrapper.findComponent({ name: 'UnsavedChangesModal' }).vm.$emit('save');
-      await flushPromises();
-      expect(router.currentRoute.value.query.tab).toBe('mcp');
-      expect(wrapper.text()).toContain('Save failed');
-      await wrapper.findComponent({ name: 'UnsavedChangesModal' }).vm.$emit('discard');
-      await second;
       expect(router.currentRoute.value.query.tab).toBe('radio');
+      expect(ApiServiceDefault.post).not.toHaveBeenCalled();
     } finally {
       wrapper.unmount();
     }
