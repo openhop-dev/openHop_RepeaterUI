@@ -979,7 +979,112 @@ describe('MCP settings (new API design fixtures)', () => {
     });
   });
 
-  it('keeps generic setup read-only initially and allows later writes only on operator request and granted scope', async () => {
+  it.each([
+    'http://192.168.55.9:8001/mcp',
+    'http://[fd00::42]:8001/mcp',
+    'https://repeater.example.test/agent/mcp',
+  ])('copies only the runtime-resolved endpoint without rewriting it: %s', async (endpoint) => {
+    running();
+    current.runtime = runtime({ ...current.runtime, effective_endpoint: endpoint });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    const w = await panel();
+    const prompt = w.get<HTMLTextAreaElement>('textarea').element.value;
+    expect(prompt.match(/https?:\/\/\S+/g)).toEqual([endpoint]);
+    expect(prompt).not.toContain(current.settings.public_url);
+    expect(prompt).not.toContain('0.0.0.0');
+    await w.get('[data-testid="mcp-copy-prompt"]').trigger('click');
+    await flushPromises();
+    expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(prompt);
+  });
+
+  it('refreshes the generated prompt from runtime instead of keeping a stale or draft endpoint', async () => {
+    running();
+    current.settings.public_url = '';
+    const w = await panel();
+    const previous = current.runtime.effective_endpoint;
+    current.runtime = runtime({
+      ...current.runtime,
+      effective_endpoint: 'http://192.168.55.10:8001/mcp',
+    });
+    await w.get('[data-testid="mcp-refresh"]').trigger('click');
+    await flushPromises();
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    await w.get('[data-testid="mcp-url"]').setValue('http://unsaved.example.test/mcp');
+    const prompt = w.get<HTMLTextAreaElement>('textarea').element.value;
+    expect(prompt.match(/https?:\/\/\S+/g)).toEqual([current.runtime.effective_endpoint]);
+    expect(prompt).not.toContain(previous!);
+    expect(prompt).not.toContain('http://unsaved.example.test/mcp');
+    expect(ApiService.post).not.toHaveBeenCalled();
+  });
+
+  it('requests native, idempotent client configuration for an already-running server', async () => {
+    running();
+    const w = await panel();
+    const prompt = w.get<HTMLTextAreaElement>('textarea').element.value;
+    expect(prompt).toContain('The server is already running');
+    expect(prompt).toContain('configure only your client connection');
+    expect(prompt).toContain('Do not install, start, upgrade, restart, or reconfigure the server');
+    expect(prompt).toContain('Identify your own agent harness/client and version');
+    expect(prompt).toContain('installed help or official documentation');
+    expect(prompt).toContain('native MCP configuration mechanism');
+    expect(prompt).toContain('Do not assume an operating system');
+    expect(prompt).toContain('configuration path, command, file format, or installation method');
+    expect(prompt).toContain('reuse or update an existing entry for this repeater');
+    expect(prompt).toContain('rather than creating duplicate entries');
+    expect(prompt).toContain('Preserve unrelated settings and tool restrictions');
+    expect(prompt).not.toMatch(
+      /\.hermes|\.claude|\.codex|mcp\.json|config\.toml|(?:hermes|claude|codex|opencode) mcp|npx |uvx /i,
+    );
+    expect(ApiService.post).not.toHaveBeenCalled();
+  });
+
+  it('requires secure runtime credentials and a secret-free manual handoff instead of plaintext fallback', async () => {
+    running();
+    const w = await panel();
+    const prompt = w.get<HTMLTextAreaElement>('textarea').element.value;
+    expect(prompt).toContain('operator through a secure credential-entry flow');
+    expect(prompt).toContain('existing authorized credential store');
+    expect(prompt).toContain("harness's native secret management");
+    expect(prompt).toContain('supported secret references');
+    expect(prompt).toContain('OPENHOP_MCP_TOKEN');
+    expect(prompt).toContain('resolve it securely at runtime without saving its value');
+    expect(prompt).toContain('Authorization: Bearer');
+    expect(prompt).toContain('never put a literal token in the saved client entry');
+    expect(prompt).toContain('Never ask for a token in chat');
+    expect(prompt).toContain(
+      'Keep tokens out of chat, logs, URLs, command arguments or output, source files, shell history, and plaintext configuration',
+    );
+    expect(prompt).toContain('Do not dump secrets or credential-bearing diagnostics');
+    expect(prompt).toContain('Do not request or store the repeater admin password');
+    expect(prompt).toContain('If secure credential handling is unsupported, stop automatic setup');
+    expect(prompt).toContain('secret-free manual configuration instructions');
+    expect(prompt).toContain('setup is blocked rather than offering a plaintext workaround');
+  });
+
+  it('stops on unsupported client capabilities without automatically changing transport or infrastructure', async () => {
+    running();
+    const w = await panel();
+    const prompt = w.get<HTMLTextAreaElement>('textarea').element.value;
+    expect(prompt).toContain('Before changing client entries or requesting credentials');
+    expect(prompt).toContain('Streamable HTTP, custom Authorization headers');
+    expect(prompt).toContain('secure credential injection');
+    expect(prompt).toContain(
+      "private LAN connectivity from the client's actual execution environment",
+    );
+    expect(prompt).toContain('report the specific limitation and stop automatic setup');
+    expect(prompt).toContain(
+      'Do not automatically install bridges, proxies, tunnels, OAuth services, or alternative transports',
+    );
+    expect(prompt).toContain('Use the supplied endpoint as-is');
+    expect(prompt).toContain('If it uses plain HTTP');
+    expect(prompt).toContain('credentials and MCP data are unencrypted in transit');
+    expect(prompt).not.toContain('a proxy, HTTPS');
+  });
+
+  it('uses discovered schemas for a bounded read check and preserves operator-controlled write scope', async () => {
     running();
     const w = await panel();
     const prompt = (w.get('textarea').element as HTMLTextAreaElement).value;
@@ -990,8 +1095,17 @@ describe('MCP settings (new API design fixtures)', () => {
       'query_packets',
       'get_traffic_summary',
     ]) {
-      expect(prompt).toContain(tool);
+      expect(prompt).not.toContain(tool);
     }
+    expect(prompt).toContain('MCP-native discovery');
+    expect(prompt).toContain('server-advertised tool descriptions and input schemas');
+    expect(prompt).toContain('Do not assume tool names, availability, or arguments');
+    expect(prompt).toContain('one bounded, harmless read-only tool call');
+    expect(prompt).toContain('If no suitable read tool is advertised, report that limitation');
+    expect(prompt).toContain(
+      'configured, authenticated, tools discovered, and verified by a real read',
+    );
+    expect(prompt).toContain('concise result or sanitized error');
     expect(prompt).toContain('Do not install background polling during setup');
     expect(prompt).toContain('Normal bounded future monitoring is allowed');
     expect(prompt).not.toContain('no polling and');
@@ -1215,6 +1329,9 @@ describe('MCP settings (new API design fixtures)', () => {
       const raw = document.querySelector<HTMLInputElement>('[data-testid="mcp-raw-token"]')!;
       expect(raw.value).toBe('synthetic-one-time-credential');
       expect(raw.readOnly).toBe(true);
+      expect(w.get<HTMLTextAreaElement>('textarea').element.value).not.toContain(
+        'synthetic-one-time-credential',
+      );
       expect(window.location.href).toBe(originalUrl);
       expect(storage).not.toHaveBeenCalled();
       expect(logging).not.toHaveBeenCalled();
@@ -1235,8 +1352,9 @@ describe('MCP settings (new API design fixtures)', () => {
       expect(prompt).toContain('Streamable HTTP');
       expect(prompt).toContain('OPENHOP_MCP_TOKEN');
       expect(prompt).toContain('Authorization: Bearer');
-      expect(prompt).toContain('get_repeater_status');
-      expect(prompt).toContain('five');
+      expect(prompt).toContain('MCP-native discovery');
+      expect(prompt).toContain('one bounded, harmless read-only tool call');
+      expect(prompt).not.toContain('get_repeater_status');
       expect(prompt).not.toContain('synthetic-one-time-credential');
       expect(w.html()).not.toContain('synthetic-one-time-credential');
       w.unmount();

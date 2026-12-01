@@ -354,12 +354,25 @@ const createDisabled = computed(
 );
 const setupPrompt = computed(() =>
   ready.value
-    ? `Connect to this EXISTING openHop Repeater Streamable HTTP MCP server: ${runtime.value!.effective_endpoint}
-Do not install or start a server. Use this trusted-LAN HTTP URL as it is; do not configure OAuth, a proxy, HTTPS, a tunnel, or public ingress.
-Read the per-agent token from your credential store or the OPENHOP_MCP_TOKEN environment variable and send it in the Authorization: Bearer header on MCP requests. Do not request or store the repeater admin password. Do not print the token or put it in chat, URLs, source files or logs.
-Start with these five bounded read-only monitoring tools (scope openhop:read): get_repeater_status, get_sensor_readings, get_neighbor_links, query_packets, get_traffic_summary. During initial verification do not change configuration, send radio traffic, restart the repeater, or invoke administrative APIs. Make at most one request per tool, using small finite limits where offered. Do not install background polling during setup. Normal bounded future monitoring is allowed when requested.
-Use only tools permitted by this token's actual grant. Read-only credentials cannot write. After initial verification, make writes only when the operator explicitly requests them and the token grants openhop:write. Configuration and control actions may cause radio transmissions or restart the repeater; confirm disruptive actions with the operator. Token administration is owner WebUI only; never upgrade credentials or manage tokens through an agent.
-Verify the connection with an actual harmless get_repeater_status tool call, not just a connection test. Report the returned status or the exact connection error without revealing credentials.`
+    ? `Connect your MCP client to this existing openHop Repeater. The server is already running; configure only your client connection. Do not install, start, upgrade, restart, or reconfigure the server.
+
+Streamable HTTP MCP endpoint: ${runtime.value!.effective_endpoint}
+
+1. Identify your own agent harness/client and version. Consult its installed help or official documentation and use its native MCP configuration mechanism. Do not assume an operating system, configuration path, command, file format, or installation method. Inspect only relevant MCP entries; reuse or update an existing entry for this repeater rather than creating duplicate entries. Preserve unrelated settings and tool restrictions.
+
+2. Before changing client entries or requesting credentials, confirm support for Streamable HTTP, custom Authorization headers, secure credential injection, and private LAN connectivity from the client's actual execution environment, not just the operator's browser. If any requirement is unsupported or the endpoint is unreachable, report the specific limitation and stop automatic setup. Do not automatically install bridges, proxies, tunnels, OAuth services, or alternative transports, expose public ingress, or change the server/network. Use the supplied endpoint as-is. If it uses plain HTTP, credentials and MCP data are unencrypted in transit; use only a trusted LAN.
+
+3. Obtain the per-agent Bearer token from the operator through a secure credential-entry flow, an existing authorized credential store, or an environment variable. Prefer the harness's native secret management and supported secret references. Use an environment variable such as OPENHOP_MCP_TOKEN only if the harness can resolve it securely at runtime without saving its value. Populate Authorization: Bearer securely at runtime on MCP requests to this endpoint only; never put a literal token in the saved client entry. Never ask for a token in chat. Keep tokens out of chat, logs, URLs, command arguments or output, source files, shell history, and plaintext configuration. Do not dump secrets or credential-bearing diagnostics. Do not request or store the repeater admin password.
+
+If secure credential handling is unsupported, stop automatic setup and explain the limitation. Provide the operator with secret-free manual configuration instructions for the endpoint, transport, and supported secure credential-entry/reference options, identifying any unmet prerequisite. If no secure option exists, state that setup is blocked rather than offering a plaintext workaround.
+
+4. Use the client's native reload/reconnect mechanism if needed without restarting unrelated sessions or services; ask the operator first if a wider restart is required. Initialize an authenticated MCP session through that client. Use MCP-native discovery, following pagination when present, and inspect the server-advertised tool descriptions and input schemas, plus output schemas when advertised. Do not assume tool names, availability, or arguments.
+
+5. Verify with one bounded, harmless read-only tool call chosen from those schemas, preferably status/health if offered, using small finite limits where supported. If no suitable read tool is advertised, report that limitation instead of inventing a tool or bypassing MCP. During initial verification do not change configuration, send radio traffic, restart the repeater, or invoke administrative APIs. Do not install background polling during setup. Normal bounded future monitoring is allowed when requested.
+
+6. Use only tools permitted by this token's actual grant. Read-only credentials cannot write. After initial verification, make writes only when the operator explicitly requests them and the token grants openhop:write. Configuration and control actions may cause radio transmissions or restart the repeater; confirm disruptive actions with the operator. Token administration is owner WebUI only; never upgrade credentials or manage tokens through an agent.
+
+7. Report separately what actually completed: configured, authenticated, tools discovered, and verified by a real read. Give only a concise result or sanitized error and any unmet requirement, never raw credential-bearing diagnostics. Do not claim a working connection from configuration or discovery alone.`
     : '',
 );
 
