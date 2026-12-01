@@ -71,10 +71,19 @@ afterEach(() => {
 const tokenInfo = {
   id: 'agent-1',
   name: 'Desk agent',
+  access: 'read_only',
   scope: 'openhop:read',
   created_at: 1795700000.125,
   expires_at: 1827236000.75,
   last_used_at: null,
+};
+const writableTokenInfo = {
+  ...tokenInfo,
+  id: 'agent-2',
+  name: 'Control agent',
+  access: 'read_write',
+  scope: 'openhop:read openhop:write',
+  last_used_at: 1795700001.375,
 };
 function running() {
   current = {
@@ -88,6 +97,446 @@ function running() {
 }
 
 describe('MCP settings (new API design fixtures)', () => {
+  it('defaults the native token type to Read-only and explicitly sends that grant', async () => {
+    running();
+    vi.mocked(ApiService.post).mockResolvedValue(
+      ok({
+        token: 'synthetic-default-secret',
+        token_info: { ...tokenInfo, expires_at: tokenInfo.created_at + 7 * 86400 },
+      }),
+    );
+    const w = await panel();
+    const select = w.get<HTMLSelectElement>('[data-testid="mcp-token-access"]');
+    expect(select.element.tagName).toBe('SELECT');
+    expect(select.classes()).toContain('cfg-select');
+    expect(select.element.labels?.[0]?.textContent).toContain('Token type');
+    expect(select.findAll('option').map((option) => [option.element.value, option.text()])).toEqual(
+      [
+        ['read_only', 'Read-only'],
+        ['read_write', 'Read/write'],
+      ],
+    );
+    expect(select.element.value).toBe('read_only');
+    await w.get('[data-testid="mcp-token-name"]').setValue('  Desk agent  ');
+    await w.get('[data-testid="mcp-token-days"]').setValue(7);
+    await w.get('[data-testid="mcp-create"]').trigger('click');
+    await flushPromises();
+    expect(ApiService.post).toHaveBeenCalledWith('/mcp/create_token', {
+      name: 'Desk agent',
+      expires_days: 7,
+      access: 'read_only',
+    });
+    expect(document.querySelector('label[for="mcp-token-value"]')?.textContent).toBe(
+      'Read-only token',
+    );
+  });
+
+  it('sends explicit Read/write access and labels the one-time result with the issued grant', async () => {
+    running();
+    let resolve!: (value: ReturnType<typeof ok>) => void;
+    vi.mocked(ApiService.post).mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    const w = await panel();
+    await w.get('[data-testid="mcp-token-access"]').setValue('read_write');
+    await w.get('[data-testid="mcp-token-name"]').setValue('Control agent');
+    await w.get('[data-testid="mcp-token-days"]').setValue(30);
+    await w.get('[data-testid="mcp-create"]').trigger('click');
+    expect(ApiService.post).toHaveBeenCalledWith('/mcp/create_token', {
+      name: 'Control agent',
+      expires_days: 30,
+      access: 'read_write',
+    });
+    // A later form value is not evidence of what was actually granted.
+    await w.get('[data-testid="mcp-token-access"]').setValue('read_only');
+    await w.get('[data-testid="mcp-token-days"]').setValue(365);
+    resolve(
+      ok({
+        token: 'synthetic-writable-secret',
+        token_info: { ...writableTokenInfo, expires_at: writableTokenInfo.created_at + 30 * 86400 },
+      }),
+    );
+    await flushPromises();
+    const dialog = document.querySelector('[aria-labelledby="mcp-token-title"]')!;
+    expect(dialog.querySelector('label[for="mcp-token-value"]')?.textContent).toBe(
+      'Read/write token',
+    );
+    expect(dialog.textContent).toContain('openhop:read openhop:write');
+    expect(dialog.textContent).toContain('configuration and control');
+    expect(dialog.textContent).toContain('radio transmissions');
+    expect(dialog.textContent).toContain('restart the repeater');
+    expect(dialog.textContent).not.toContain('Read-only token');
+  });
+
+  it.each([1, 365])('does not reveal a token with an unconfirmed %i-day lifetime', async (days) => {
+    running();
+    vi.mocked(ApiService.post).mockResolvedValue(
+      ok({
+        token: 'synthetic-wrong-lifetime-secret',
+        token_info: { ...tokenInfo, expires_at: tokenInfo.created_at + days * 86400 },
+      }),
+    );
+    const w = await panel();
+    await w.get('[data-testid="mcp-token-name"]').setValue('Desk agent');
+    await w.get('[data-testid="mcp-token-days"]').setValue(7);
+    await w.get('[data-testid="mcp-create"]').trigger('click');
+    await flushPromises();
+    expect(document.querySelector('[data-testid="mcp-raw-token"]')).toBeNull();
+    expect(w.text()).toContain('may have been created');
+    expect(ApiService.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows each token type and actual scope independently in a mixed token list', async () => {
+    vi.mocked(ApiService.get).mockImplementation(async (path) =>
+      ok(path === '/mcp/settings' ? current : { tokens: [tokenInfo, writableTokenInfo] }),
+    );
+    const w = await panel();
+    const readOnly = w.get('[data-testid="mcp-token-agent-1"]');
+    const readWrite = w.get('[data-testid="mcp-token-agent-2"]');
+    expect(readOnly.text()).toContain('Read-only');
+    expect(readOnly.text()).toContain('openhop:read');
+    expect(readOnly.text()).not.toContain('openhop:write');
+    expect(readWrite.text()).toContain('Read/write');
+    expect(readWrite.text()).toContain('openhop:read openhop:write');
+    expect(readWrite.findAll('time')[2]?.attributes('datetime')).toBe(
+      new Date(writableTokenInfo.last_used_at * 1000).toISOString(),
+    );
+    expect(w.text()).not.toContain('Every token is read-only');
+    expect(w.text()).not.toContain('Read-only access for agents');
+  });
+
+  it('warns about configuration, radio transmissions and restart for Read/write selection', async () => {
+    running();
+    const w = await panel();
+    expect(w.text()).toContain('Read-only for monitoring');
+    expect(w.text()).toContain("owner's WebUI");
+    await w.get('[data-testid="mcp-token-access"]').setValue('read_write');
+    const warning = w.get('[data-testid="mcp-access-help"]');
+    expect(warning.text()).toContain('configuration and control');
+    expect(warning.text()).toContain('radio transmissions');
+    expect(warning.text()).toContain('restart the repeater');
+    await w.get('[data-testid="mcp-token-access"]').setValue('read_only');
+    expect(w.get('[data-testid="mcp-access-help"]').text()).toContain('monitoring only');
+  });
+
+  it.each(['', 'write', 'read-only', 'READ_WRITE', 'read_write ', 'admin'])(
+    'blocks unsupported token selection %j instead of falling back to a grant',
+    async (access) => {
+      running();
+      const w = await panel();
+      const select = w.get<HTMLSelectElement>('[data-testid="mcp-token-access"]');
+      const unsupported = document.createElement('option');
+      unsupported.value = access;
+      unsupported.textContent = 'Unsupported';
+      select.element.appendChild(unsupported);
+      await select.setValue(access);
+      await w.get('[data-testid="mcp-token-name"]').setValue('Desk agent');
+      expect(w.get('[data-testid="mcp-create"]').attributes('disabled')).toBeDefined();
+      expect(w.get('[data-testid="mcp-access-help"]').text()).toBe(
+        'Choose Read-only or Read/write.',
+      );
+      await w.get('[data-testid="mcp-create"]').trigger('click');
+      expect(ApiService.post).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['   ', 'a'.repeat(129)])(
+    'blocks invalid token name %j before issuance',
+    async (name) => {
+      running();
+      const w = await panel();
+      await w.get('[data-testid="mcp-token-name"]').setValue(name);
+      expect(w.get('[data-testid="mcp-create"]').attributes('disabled')).toBeDefined();
+      await w.get('[data-testid="mcp-create"]').trigger('click');
+      expect(ApiService.post).not.toHaveBeenCalled();
+    },
+  );
+
+  it('disables token type selection while status or token metadata is loading and during issuance', async () => {
+    running();
+    let resolveSettings!: (value: ReturnType<typeof ok>) => void;
+    let resolveTokens!: (value: ReturnType<typeof ok>) => void;
+    let resolveCreate!: (value: ReturnType<typeof ok>) => void;
+    vi.mocked(ApiService.get).mockImplementation(
+      async (path) =>
+        new Promise((done) => {
+          if (path === '/mcp/settings') resolveSettings = done;
+          else resolveTokens = done;
+        }),
+    );
+    vi.mocked(ApiService.post).mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolveCreate = done;
+        }),
+    );
+    const w = await panel();
+    const select = w.get('[data-testid="mcp-token-access"]');
+    expect(select.attributes('disabled')).toBeDefined();
+    resolveSettings(ok(current));
+    await flushPromises();
+    expect(select.attributes('disabled')).toBeDefined();
+    resolveTokens(ok({ tokens: [] }));
+    await flushPromises();
+    expect(select.attributes('disabled')).toBeUndefined();
+    await w.get('[data-testid="mcp-token-name"]').setValue('Desk agent');
+    await w.get('[data-testid="mcp-create"]').trigger('click');
+    expect(select.attributes('disabled')).toBeDefined();
+    resolveCreate(ok({ token: 'synthetic-disabled-secret', token_info: tokenInfo }));
+    await flushPromises();
+    expect(select.attributes('disabled')).toBeDefined();
+    document.querySelector<HTMLButtonElement>('[data-testid="mcp-dismiss-token"]')!.click();
+    await flushPromises();
+    // Issuance also refreshes metadata; finishing the dialog is not a completed readback.
+    expect(select.attributes('disabled')).toBeDefined();
+    resolveTokens(ok({ tokens: [tokenInfo] }));
+    await flushPromises();
+    expect(select.attributes('disabled')).toBeUndefined();
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    expect(select.attributes('disabled')).toBeDefined();
+  });
+
+  it.each([
+    { label: 'disabled YAML opt-in', settings: { enabled: false }, runtime: {} },
+    { label: 'disabled monitoring', settings: { permissions: { monitoring: false } }, runtime: {} },
+    { label: 'saved OAuth', settings: { auth: { mode: 'oauth' } }, runtime: {} },
+    { label: 'effective OAuth', settings: {}, runtime: { auth_mode: 'oauth' } },
+    { label: 'restart pending', settings: {}, runtime: { restart_required: true } },
+    {
+      label: 'startup failure',
+      settings: {},
+      runtime: { state: 'failed', reason: 'Listener failed.' },
+    },
+    { label: 'missing endpoint', settings: {}, runtime: { effective_endpoint: null } },
+  ])('disables token type selection when not ready: $label', async (overrides) => {
+    running();
+    current.settings = { ...current.settings, ...overrides.settings };
+    current.runtime = runtime({ ...current.runtime, ...overrides.runtime });
+    const w = await panel();
+    expect(w.get('[data-testid="mcp-token-access"]').attributes('disabled')).toBeDefined();
+    expect(w.get('[data-testid="mcp-create"]').attributes('disabled')).toBeDefined();
+    expect(w.get('[data-testid="mcp-copy-prompt"]').attributes('disabled')).toBeDefined();
+    if (overrides.runtime.reason) expect(w.text()).toContain(overrides.runtime.reason);
+    expect(ApiService.post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { label: 'missing data', data: undefined },
+    { label: 'missing token_info', data: { token: 'synthetic-invalid-secret' } },
+    { label: 'null token_info', data: { token: 'synthetic-invalid-secret', token_info: null } },
+    { label: 'empty raw token', data: { token: '', token_info: tokenInfo } },
+    { label: 'non-string raw token', data: { token: 1, token_info: tokenInfo } },
+    ...[
+      { label: 'missing access', info: { ...tokenInfo, access: undefined } },
+      { label: 'alias access', info: { ...tokenInfo, access: 'read-only' } },
+      { label: 'unknown access', info: { ...tokenInfo, access: 'admin' } },
+      { label: 'missing scope', info: { ...tokenInfo, scope: undefined } },
+      { label: 'escalated scope', info: { ...tokenInfo, scope: 'openhop:read openhop:write' } },
+      { label: 'unrequested grant', info: { ...writableTokenInfo, name: tokenInfo.name } },
+      { label: 'unexpected name', info: { ...tokenInfo, name: 'Different agent' } },
+      { label: 'empty id', info: { ...tokenInfo, id: '' } },
+      { label: 'string creation time', info: { ...tokenInfo, created_at: '1795700000.125' } },
+      { label: 'null expiry', info: { ...tokenInfo, expires_at: null } },
+      {
+        label: 'expiry before creation',
+        info: { ...tokenInfo, expires_at: tokenInfo.created_at - 1 },
+      },
+      { label: 'missing last use', info: { ...tokenInfo, last_used_at: undefined } },
+      { label: 'string last use', info: { ...tokenInfo, last_used_at: '1795700001.375' } },
+    ].map(({ label, info }) => ({
+      label,
+      data: { token: 'synthetic-invalid-secret', token_info: info },
+    })),
+  ])(
+    'treats an unverified issuance response as uncertain without retry: $label',
+    async ({ data }) => {
+      running();
+      vi.mocked(ApiService.post).mockResolvedValue(ok(data));
+      const storage = vi.spyOn(Storage.prototype, 'setItem');
+      const logging = vi.spyOn(console, 'log');
+      const w = await panel();
+      await w.get('[data-testid="mcp-token-name"]').setValue('Desk agent');
+      await w.get('[data-testid="mcp-create"]').trigger('click');
+      await flushPromises();
+      expect(w.text()).toContain('may have been created');
+      expect(w.text()).toContain('could not be verified');
+      expect(w.text()).toContain('Refresh the token list and revoke that entry');
+      expect(w.text()).toContain('not retried');
+      expect(ApiService.post).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('[data-testid="mcp-raw-token"]')).toBeNull();
+      expect(w.html()).not.toContain('synthetic-invalid-secret');
+      expect(storage).not.toHaveBeenCalled();
+      expect(logging).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not mislabel a downgraded Read/write issuance response as the selected grant', async () => {
+    running();
+    vi.mocked(ApiService.post).mockResolvedValue(
+      ok({ token: 'synthetic-downgraded-secret', token_info: tokenInfo }),
+    );
+    const w = await panel();
+    await w.get('[data-testid="mcp-token-access"]').setValue('read_write');
+    await w.get('[data-testid="mcp-token-name"]').setValue('Desk agent');
+    await w.get('[data-testid="mcp-create"]').trigger('click');
+    await flushPromises();
+    expect(w.text()).toContain('could not be verified');
+    expect(ApiService.post).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[aria-labelledby="mcp-token-title"]')).toBeNull();
+  });
+
+  it.each([
+    { label: 'missing access', info: { ...tokenInfo, access: undefined } },
+    { label: 'unsupported access', info: { ...tokenInfo, access: 'admin' } },
+    { label: 'legacy alias', info: { ...tokenInfo, access: 'read-only' } },
+    { label: 'missing scope', info: { ...tokenInfo, scope: undefined } },
+    {
+      label: 'unexpected read-only scope',
+      info: { ...tokenInfo, scope: 'openhop:read openhop:write' },
+    },
+    { label: 'unexpected read/write scope', info: { ...writableTokenInfo, scope: 'openhop:read' } },
+    {
+      label: 'additional scope',
+      info: { ...writableTokenInfo, scope: 'openhop:read openhop:write owner' },
+    },
+    { label: 'empty id', info: { ...tokenInfo, id: '' } },
+    { label: 'empty name', info: { ...tokenInfo, name: '' } },
+    { label: 'string creation time', info: { ...tokenInfo, created_at: '1795700000.125' } },
+    { label: 'missing last use', info: { ...tokenInfo, last_used_at: undefined } },
+  ])(
+    'does not present token metadata as a verified grant when the list contains $label',
+    async ({ info }) => {
+      vi.mocked(ApiService.get).mockImplementation(async (path) =>
+        ok(path === '/mcp/settings' ? current : { tokens: [info] }),
+      );
+      const w = await panel();
+      expect(w.text()).toContain('Token metadata could not be verified');
+      expect(w.findAll('li[data-testid^="mcp-token-"]')).toHaveLength(0);
+      expect(w.text()).not.toContain('No agent tokens.');
+    },
+  );
+
+  it('does not confirm revocation from malformed fresh metadata that happens to omit the target', async () => {
+    let reads = 0;
+    vi.mocked(ApiService.get).mockImplementation(async (path) => {
+      if (path === '/mcp/settings') return ok(current);
+      return ok({
+        tokens: ++reads === 1 ? [tokenInfo] : [{ ...writableTokenInfo, access: 'admin' }],
+      });
+    });
+    vi.mocked(ApiService.post).mockResolvedValue(ok({ revoked: true }));
+    const w = await panel();
+    await w.get('[data-testid="mcp-token-agent-1"] button').trigger('click');
+    document.querySelector<HTMLButtonElement>('[data-testid="mcp-confirm-revoke"]')!.click();
+    await flushPromises();
+    expect(reads).toBe(2);
+    expect(w.text()).toContain('Revocation could not be confirmed');
+    expect(w.text()).not.toContain('Token revoked.');
+    expect(w.find('[data-testid="mcp-token-agent-1"]').exists()).toBe(true);
+  });
+
+  it.each([
+    { label: 'absent token list', data: {} },
+    { label: 'non-array token list', data: { tokens: {} } },
+    { label: 'null record', data: { tokens: [null] } },
+    { label: 'out-of-range expiry', data: { tokens: [{ ...tokenInfo, expires_at: 9e20 }] } },
+    { label: 'negative creation time', data: { tokens: [{ ...tokenInfo, created_at: -1 }] } },
+    { label: 'invalid last use', data: { tokens: [{ ...tokenInfo, last_used_at: 'yesterday' }] } },
+  ])(
+    'rejects malformed list boundaries without rendering invalid dates: $label',
+    async ({ data }) => {
+      vi.mocked(ApiService.get).mockImplementation(async (path) =>
+        ok(path === '/mcp/settings' ? current : data),
+      );
+      const w = await panel();
+      expect(w.text()).toContain('Token metadata could not be verified');
+      expect(w.findAll('li[data-testid^="mcp-token-"]')).toHaveLength(0);
+    },
+  );
+
+  it.each([tokenInfo, writableTokenInfo])(
+    'retains manual one-time token copying when clipboard access fails: $access',
+    async (info) => {
+      running();
+      const secret = 'synthetic-manual-secret';
+      vi.mocked(ApiService.post).mockResolvedValue(ok({ token: secret, token_info: info }));
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+      Object.defineProperty(document, 'execCommand', {
+        configurable: true,
+        value: vi.fn().mockReturnValue(false),
+      });
+      const storage = vi.spyOn(Storage.prototype, 'setItem');
+      const logging = ['log', 'warn', 'error', 'info', 'debug'].map((method) =>
+        vi.spyOn(console, method as 'log'),
+      );
+      const w = await panel();
+      await w.get('[data-testid="mcp-token-access"]').setValue(info.access);
+      await w.get('[data-testid="mcp-token-name"]').setValue(info.name);
+      await w.get('[data-testid="mcp-create"]').trigger('click');
+      await flushPromises();
+      const input = document.querySelector<HTMLInputElement>('[data-testid="mcp-raw-token"]')!;
+      document.querySelector<HTMLButtonElement>('[data-testid="mcp-copy-token"]')!.click();
+      await flushPromises();
+      const dialog = document.querySelector('[aria-labelledby="mcp-token-title"]')!;
+      expect(dialog.textContent).toContain('Select the token field and copy it manually');
+      expect(dialog.querySelector('[data-testid="mcp-copy-token"]')?.textContent).not.toContain(
+        'Copied!',
+      );
+      expect(input.readOnly).toBe(true);
+      expect(input.disabled).toBe(false);
+      expect(input.value).toBe(secret);
+      expect(document.activeElement).toBe(input);
+      expect(
+        Array.from(
+          document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea'),
+        ).filter((element) => element.value.includes(secret)),
+      ).toEqual([input]);
+      expect((w.get('textarea').element as HTMLTextAreaElement).value).not.toContain(secret);
+      expect(storage).not.toHaveBeenCalled();
+      for (const log of logging) expect(log).not.toHaveBeenCalled();
+      document.querySelector<HTMLButtonElement>('[data-testid="mcp-dismiss-token"]')!.click();
+      await flushPromises();
+      expect(document.querySelector('[data-testid="mcp-raw-token"]')).toBeNull();
+      w.unmount();
+      await panel();
+      expect(document.querySelector('[data-testid="mcp-raw-token"]')).toBeNull();
+    },
+  );
+
+  it('revokes only the selected Read/write token while keeping the other agent grant intact', async () => {
+    running();
+    let reads = 0;
+    let resolve!: (value: ReturnType<typeof ok>) => void;
+    vi.mocked(ApiService.get).mockImplementation(async (path) =>
+      ok(
+        path === '/mcp/settings'
+          ? current
+          : { tokens: ++reads === 1 ? [tokenInfo, writableTokenInfo] : [tokenInfo] },
+      ),
+    );
+    vi.mocked(ApiService.post).mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    const w = await panel();
+    expect(w.get('[data-testid="mcp-token-access"]').attributes('disabled')).toBeUndefined();
+    await w.get('[data-testid="mcp-token-agent-2"] button').trigger('click');
+    document.querySelector<HTMLButtonElement>('[data-testid="mcp-confirm-revoke"]')!.click();
+    await flushPromises();
+    expect(w.get('[data-testid="mcp-token-access"]').attributes('disabled')).toBeDefined();
+    expect(ApiService.post).toHaveBeenCalledExactlyOnceWith('/mcp/revoke_token', { id: 'agent-2' });
+    resolve(ok({ revoked: true }));
+    await flushPromises();
+    expect(w.text()).toContain('Token revoked.');
+    expect(w.find('[data-testid="mcp-token-agent-2"]').exists()).toBe(false);
+    expect(w.get('[data-testid="mcp-token-agent-1"]').text()).toContain('Read-only');
+  });
+
   it('leaves YAML opt-in out of the WebUI settings editor and save payload', async () => {
     running();
     vi.mocked(ApiService.post).mockResolvedValue(
@@ -185,20 +634,24 @@ describe('MCP settings (new API design fixtures)', () => {
 
   it('accepts the API-supported 128-character agent name without truncating the request', async () => {
     running();
+    const name = 'a'.repeat(128);
     vi.mocked(ApiService.post).mockResolvedValue(
-      ok({ token: 'synthetic-long-name-secret', token_info: tokenInfo }),
+      ok({ token: 'synthetic-long-name-secret', token_info: { ...tokenInfo, name } }),
     );
     const w = await panel();
-    const name = 'a'.repeat(128);
     const input = w.get('[data-testid="mcp-token-name"]');
     expect(input.attributes('maxlength')).toBe('128');
     await input.setValue(name);
     await w.get('[data-testid="mcp-create"]').trigger('click');
     await flushPromises();
-    expect(ApiService.post).toHaveBeenCalledWith('/mcp/create_token', { name, expires_days: 365 });
+    expect(ApiService.post).toHaveBeenCalledWith('/mcp/create_token', {
+      name,
+      expires_days: 365,
+      access: 'read_only',
+    });
   });
 
-  it('names exactly the five read-only tools and permits bounded future monitoring', async () => {
+  it('keeps generic setup read-only initially and allows later writes only on operator request and granted scope', async () => {
     running();
     const w = await panel();
     const prompt = (w.get('textarea').element as HTMLTextAreaElement).value;
@@ -214,6 +667,13 @@ describe('MCP settings (new API design fixtures)', () => {
     expect(prompt).toContain('Do not install background polling during setup');
     expect(prompt).toContain('Normal bounded future monitoring is allowed');
     expect(prompt).not.toContain('no polling and');
+    expect(prompt).toContain('During initial verification');
+    expect(prompt).toContain('Read-only credentials cannot write');
+    expect(prompt).toContain('writes only when the operator explicitly requests');
+    expect(prompt).toContain('the token grants openhop:write');
+    expect(prompt).toContain('never upgrade credentials');
+    await w.get('[data-testid="mcp-token-access"]').setValue('read_write');
+    expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe(prompt);
   });
 
   it('characterizes guarded page leave with cancel and successful save', async () => {
@@ -352,61 +812,73 @@ describe('MCP settings (new API design fixtures)', () => {
     expect(w.get('[data-testid="mcp-create"]').attributes('disabled')).toBeDefined();
     expect(w.get('[data-testid="mcp-copy-prompt"]').attributes('disabled')).toBeDefined();
   });
-  it('creates once while in flight, shows the secret once, and copies a separate secret-free prompt', async () => {
-    running();
-    let resolve!: (value: ReturnType<typeof ok>) => void;
-    vi.mocked(ApiService.post).mockImplementation(
-      () =>
-        new Promise((done) => {
-          resolve = done;
-        }),
-    );
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText: vi.fn().mockResolvedValue(undefined) },
-    });
-    const storage = vi.spyOn(Storage.prototype, 'setItem');
-    const logging = vi.spyOn(console, 'log');
-    const w = await panel();
-    await w.get('[data-testid="mcp-token-name"]').setValue('Desk agent');
-    const button = w.get('[data-testid="mcp-create"]');
-    await button.trigger('click');
-    await button.trigger('click');
-    expect(ApiService.post).toHaveBeenCalledTimes(1);
-    expect(ApiService.post).toHaveBeenCalledWith('/mcp/create_token', {
-      name: 'Desk agent',
-      expires_days: 365,
-    });
-    expect(button.attributes('disabled')).toBeDefined();
-    resolve(ok({ token: 'synthetic-one-time-credential', token_info: tokenInfo }));
-    await flushPromises();
-    const raw = document.querySelector<HTMLInputElement>('[data-testid="mcp-raw-token"]')!;
-    expect(raw.value).toBe('synthetic-one-time-credential');
-    expect(raw.readOnly).toBe(true);
-    expect(storage).not.toHaveBeenCalled();
-    expect(logging).not.toHaveBeenCalled();
-    (document.querySelector('[data-testid="mcp-copy-token"]') as HTMLButtonElement).click();
-    await flushPromises();
-    expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith('synthetic-one-time-credential');
-    (document.querySelector('[data-testid="mcp-dismiss-token"]') as HTMLButtonElement).click();
-    await flushPromises();
-    expect(document.querySelector('[data-testid="mcp-raw-token"]')).toBeNull();
-    await w.get('[data-testid="mcp-copy-prompt"]').trigger('click');
-    await flushPromises();
-    const calls = vi.mocked(navigator.clipboard.writeText).mock.calls;
-    const prompt = calls[calls.length - 1][0];
-    expect(prompt).toContain('http://effective.lan:8001/mcp');
-    expect(prompt).not.toContain('http://repeater.lan:8001/mcp');
-    expect(prompt).toContain('Streamable HTTP');
-    expect(prompt).toContain('OPENHOP_MCP_TOKEN');
-    expect(prompt).toContain('Authorization: Bearer');
-    expect(prompt).toContain('get_repeater_status');
-    expect(prompt).toContain('five');
-    expect(prompt).not.toContain('synthetic-one-time-credential');
-    expect(w.html()).not.toContain('synthetic-one-time-credential');
-    w.unmount();
-    expect(document.body.textContent).not.toContain('synthetic-one-time-credential');
-  });
+  it.each([
+    { access: 'read_only', info: tokenInfo },
+    { access: 'read_write', info: { ...writableTokenInfo, name: 'Desk agent' } },
+  ])(
+    'creates $access once, keeps the secret local and copies a separate secret-free prompt',
+    async ({ access, info }) => {
+      running();
+      let resolve!: (value: ReturnType<typeof ok>) => void;
+      vi.mocked(ApiService.post).mockImplementation(
+        () =>
+          new Promise((done) => {
+            resolve = done;
+          }),
+      );
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      });
+      const storage = vi.spyOn(Storage.prototype, 'setItem');
+      const logging = vi.spyOn(console, 'log');
+      const w = await panel();
+      const originalUrl = window.location.href;
+      await w.get('[data-testid="mcp-token-access"]').setValue(access);
+      await w.get('[data-testid="mcp-token-name"]').setValue('Desk agent');
+      const button = w.get('[data-testid="mcp-create"]');
+      await button.trigger('click');
+      await button.trigger('click');
+      expect(ApiService.post).toHaveBeenCalledTimes(1);
+      expect(ApiService.post).toHaveBeenCalledWith('/mcp/create_token', {
+        name: 'Desk agent',
+        expires_days: 365,
+        access,
+      });
+      expect(button.attributes('disabled')).toBeDefined();
+      resolve(ok({ token: 'synthetic-one-time-credential', token_info: info }));
+      await flushPromises();
+      const raw = document.querySelector<HTMLInputElement>('[data-testid="mcp-raw-token"]')!;
+      expect(raw.value).toBe('synthetic-one-time-credential');
+      expect(raw.readOnly).toBe(true);
+      expect(window.location.href).toBe(originalUrl);
+      expect(storage).not.toHaveBeenCalled();
+      expect(logging).not.toHaveBeenCalled();
+      (document.querySelector('[data-testid="mcp-copy-token"]') as HTMLButtonElement).click();
+      await flushPromises();
+      expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(
+        'synthetic-one-time-credential',
+      );
+      (document.querySelector('[data-testid="mcp-dismiss-token"]') as HTMLButtonElement).click();
+      await flushPromises();
+      expect(document.querySelector('[data-testid="mcp-raw-token"]')).toBeNull();
+      await w.get('[data-testid="mcp-copy-prompt"]').trigger('click');
+      await flushPromises();
+      const calls = vi.mocked(navigator.clipboard.writeText).mock.calls;
+      const prompt = calls[calls.length - 1][0];
+      expect(prompt).toContain('http://effective.lan:8001/mcp');
+      expect(prompt).not.toContain('http://repeater.lan:8001/mcp');
+      expect(prompt).toContain('Streamable HTTP');
+      expect(prompt).toContain('OPENHOP_MCP_TOKEN');
+      expect(prompt).toContain('Authorization: Bearer');
+      expect(prompt).toContain('get_repeater_status');
+      expect(prompt).toContain('five');
+      expect(prompt).not.toContain('synthetic-one-time-credential');
+      expect(w.html()).not.toContain('synthetic-one-time-credential');
+      w.unmount();
+      expect(document.body.textContent).not.toContain('synthetic-one-time-credential');
+    },
+  );
 
   it.each(['absent', 'present', 'failed'])(
     'checks idempotent revocation against fresh %s readback',

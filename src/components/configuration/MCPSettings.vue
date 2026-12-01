@@ -7,6 +7,7 @@ import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import CopyLabel from '@/components/ui/CopyLabel.vue';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
+import type { MCPAgentToken } from '@/generated/openapi';
 
 // Safe desired settings only. POST patches intentionally omit advanced fields.
 interface Settings {
@@ -29,14 +30,48 @@ interface SettingsData {
   settings: Settings;
   runtime: Runtime;
 }
-interface TokenInfo {
-  id: string;
-  name: string;
-  scope: 'openhop:read';
-  created_at: number;
-  expires_at: number;
-  last_used_at: number | null;
+type TokenInfo = MCPAgentToken;
+type TokenAccess = TokenInfo['access'];
+const accessLabels: Record<TokenAccess, string> = {
+  read_only: 'Read-only',
+  read_write: 'Read/write',
+};
+const accessHelp: Record<TokenAccess, string> = {
+  read_only:
+    'Read-only tokens allow monitoring only; they cannot change configuration, transmit radio traffic, or restart the repeater.',
+  read_write:
+    'Read/write tokens allow configuration and control. Actions may cause radio transmissions or restart the repeater. Grant this only to trusted agents.',
+};
+function isTokenAccess(value: unknown): value is TokenAccess {
+  return value === 'read_only' || value === 'read_write';
 }
+function isTokenTimestamp(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    Number.isFinite(new Date(value * 1000).getTime())
+  );
+}
+function isTokenInfo(value: unknown): value is TokenInfo {
+  if (!value || typeof value !== 'object') return false;
+  const info = value as Record<string, unknown>;
+  return (
+    typeof info.id === 'string' &&
+    !!info.id.trim() &&
+    typeof info.name === 'string' &&
+    !!info.name.trim() &&
+    info.name.length <= 128 &&
+    isTokenAccess(info.access) &&
+    info.scope === (info.access === 'read_only' ? 'openhop:read' : 'openhop:read openhop:write') &&
+    isTokenTimestamp(info.created_at) &&
+    isTokenTimestamp(info.expires_at) &&
+    info.expires_at > info.created_at &&
+    (info.last_used_at === null || isTokenTimestamp(info.last_used_at))
+  );
+}
+const uncertainIssuanceMessage =
+  'The token may have been created, but its result could not be verified. Refresh the token list and revoke that entry before creating another. This request was not retried.';
 const config = ref<Settings | null>(null);
 const draft = ref<Settings | null>(null);
 const baseline = ref<Settings | null>(null);
@@ -51,6 +86,12 @@ const restartRequired = computed(() => runtime.value?.restart_required ?? false)
 const creating = ref(false);
 const tokenName = ref('');
 const expiresDays = ref(365);
+const tokenAccess = ref<TokenAccess>('read_only');
+const selectedAccessHelp = computed(() =>
+  isTokenAccess(tokenAccess.value)
+    ? accessHelp[tokenAccess.value]
+    : 'Choose Read-only or Read/write.',
+);
 const tokenError = ref('');
 const tokens = ref<TokenInfo[]>([]);
 const tokensLoading = ref(false);
@@ -68,8 +109,13 @@ async function loadTokens(): Promise<boolean> {
   try {
     const response = await ApiService.get<{ tokens: TokenInfo[] }>('/mcp/tokens');
     if (disposed) return false;
-    if (!response.success || !response.data) {
+    if (response.success !== true || !response.data) {
       tokensError.value = response.error || 'Could not load agent tokens.';
+      return false;
+    }
+    if (!Array.isArray(response.data.tokens) || !response.data.tokens.every(isTokenInfo)) {
+      tokensError.value =
+        'Token metadata could not be verified. Refresh the token list before continuing; any tokens shown are from the last verified list.';
       return false;
     }
     tokens.value = response.data.tokens;
@@ -119,6 +165,7 @@ async function revokeToken() {
 }
 // The only raw-token state: never placed in a store, browser storage, URL or prompt.
 const rawToken = ref('');
+const createdTokenInfo = ref<TokenInfo | null>(null);
 const rawTokenInput = ref<HTMLInputElement | null>(null);
 const revokeDialog = ref<HTMLElement | null>(null);
 const tokenDialog = ref<HTMLElement | null>(null);
@@ -221,14 +268,15 @@ const ready = computed(
     !isEditing.value &&
     !loading.value,
 );
+const tokenFormDisabled = computed(
+  () => !ready.value || creating.value || revoking.value || tokensLoading.value || !!rawToken.value,
+);
 const createDisabled = computed(
   () =>
-    !ready.value ||
-    creating.value ||
-    revoking.value ||
-    tokensLoading.value ||
-    !!rawToken.value ||
+    tokenFormDisabled.value ||
+    !isTokenAccess(tokenAccess.value) ||
     !tokenName.value.trim() ||
+    tokenName.value.trim().length > 128 ||
     !Number.isInteger(expiresDays.value) ||
     expiresDays.value < 1 ||
     expiresDays.value > 365,
@@ -238,7 +286,8 @@ const setupPrompt = computed(() =>
     ? `Connect to this EXISTING openHop Repeater Streamable HTTP MCP server: ${runtime.value!.effective_endpoint}
 Do not install or start a server. Use this trusted-LAN HTTP URL as it is; do not configure OAuth, a proxy, HTTPS, a tunnel, or public ingress.
 Read the per-agent token from your credential store or the OPENHOP_MCP_TOKEN environment variable and send it in the Authorization: Bearer header on MCP requests. Do not request or store the repeater admin password. Do not print the token or put it in chat, URLs, source files or logs.
-Discover and use only these five bounded read-only monitoring tools (scope openhop:read): get_repeater_status, get_sensor_readings, get_neighbor_links, query_packets, get_traffic_summary. Do not change configuration, send radio traffic, or invoke administrative APIs. During initial verification make at most one request per tool, using small finite limits where offered. Do not install background polling during setup. Normal bounded future monitoring is allowed when requested.
+Start with these five bounded read-only monitoring tools (scope openhop:read): get_repeater_status, get_sensor_readings, get_neighbor_links, query_packets, get_traffic_summary. During initial verification do not change configuration, send radio traffic, restart the repeater, or invoke administrative APIs. Make at most one request per tool, using small finite limits where offered. Do not install background polling during setup. Normal bounded future monitoring is allowed when requested.
+Use only tools permitted by this token's actual grant. Read-only credentials cannot write. After initial verification, make writes only when the operator explicitly requests them and the token grants openhop:write. Configuration and control actions may cause radio transmissions or restart the repeater; confirm disruptive actions with the operator. Token administration is owner WebUI only; never upgrade credentials or manage tokens through an agent.
 Verify the connection with an actual harmless get_repeater_status tool call, not just a connection test. Report the returned status or the exact connection error without revealing credentials.`
     : '',
 );
@@ -261,34 +310,55 @@ async function copyToken() {
 
 function dismissToken() {
   rawToken.value = '';
+  createdTokenInfo.value = null;
   copyError.value = '';
   tokenCopy.copied.value = false;
 }
 
 async function createToken() {
   if (createDisabled.value) return;
+  // Snapshot the operator's request; later form edits cannot relabel an issued grant.
+  const request = {
+    name: tokenName.value.trim(),
+    expires_days: expiresDays.value,
+    access: tokenAccess.value,
+  };
   creating.value = true;
   tokenError.value = '';
   try {
-    const response = await ApiService.post<{ token: string }>('/mcp/create_token', {
-      name: tokenName.value.trim(),
-      expires_days: expiresDays.value,
-    });
+    const response = await ApiService.post<{ token: string; token_info: TokenInfo }>(
+      '/mcp/create_token',
+      request,
+    );
     if (disposed) return;
-    if (!response.success || !response.data?.token) {
+    if (response.success === false) {
       tokenError.value = response.error || 'Could not create the token.';
       return;
     }
-    rawToken.value = response.data.token;
+    const result = response.data;
+    if (
+      response.success !== true ||
+      typeof result?.token !== 'string' ||
+      !result.token.trim() ||
+      !isTokenInfo(result.token_info) ||
+      result.token_info.access !== request.access ||
+      result.token_info.name !== request.name ||
+      Math.abs(
+        result.token_info.expires_at - result.token_info.created_at - request.expires_days * 86400,
+      ) > 1
+    ) {
+      tokenError.value = uncertainIssuanceMessage;
+      return;
+    }
+    createdTokenInfo.value = result.token_info;
+    rawToken.value = result.token;
     tokenName.value = '';
     await nextTick();
     rawTokenInput.value?.focus();
     rawTokenInput.value?.select();
     void loadTokens();
   } catch {
-    if (!disposed)
-      tokenError.value =
-        'The token may have been created, but its result was not received. Refresh the token list and revoke that entry before creating another. This request was not retried.';
+    if (!disposed) tokenError.value = uncertainIssuanceMessage;
   } finally {
     creating.value = false;
   }
@@ -513,7 +583,12 @@ onMounted(() => {
           Shown only once. Store it in your agent's credential store or OPENHOP_MCP_TOKEN
           environment variable. Do not paste it into the setup prompt or chat.
         </p>
-        <label class="modal-field-label" for="mcp-token-value">Read-only token</label>
+        <p v-if="createdTokenInfo" class="text-sm text-content-secondary mt-2">
+          {{ accessHelp[createdTokenInfo.access] }} Scope: {{ createdTokenInfo.scope }}
+        </p>
+        <label class="modal-field-label" for="mcp-token-value"
+          >{{ createdTokenInfo ? accessLabels[createdTokenInfo.access] : '' }} token</label
+        >
         <input
           id="mcp-token-value"
           ref="rawTokenInput"
@@ -540,9 +615,7 @@ onMounted(() => {
     <div class="cfg-page-heading flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 class="text-xl font-semibold text-content-primary">MCP</h2>
-        <p class="text-sm text-content-secondary">
-          Read-only access for agents on your trusted LAN.
-        </p>
+        <p class="text-sm text-content-secondary">Per-agent access on your trusted LAN.</p>
       </div>
       <div class="flex flex-wrap gap-2">
         <button
@@ -717,8 +790,9 @@ onMounted(() => {
         </button>
       </div>
       <p class="text-sm text-content-secondary">
-        One token per agent. Every token is read-only (openhop:read); it cannot administer the
-        repeater or transmit radio traffic.
+        One token per agent. Choose Read-only for monitoring or Read/write for configuration and
+        control. Create and revoke tokens only in the owner's WebUI; agents cannot upgrade their own
+        access.
       </p>
       <p v-if="tokensLoading" class="flex items-center gap-2 text-sm text-content-secondary">
         <Spinner size="sm" />Loading agent tokens…
@@ -740,6 +814,7 @@ onMounted(() => {
         >
           <div class="min-w-0 flex-1 space-y-1 text-sm text-content-secondary">
             <p class="font-semibold text-content-primary break-words">{{ token.name }}</p>
+            <p>{{ accessLabels[token.access] }} · {{ token.scope }}</p>
             <p>
               Created:
               <time :datetime="isoDate(token.created_at)">{{ formatDate(token.created_at) }}</time>
@@ -772,6 +847,17 @@ onMounted(() => {
       <p v-if="tokenError" class="alert-error text-sm" role="alert">{{ tokenError }}</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label class="block text-sm text-content-primary"
+          >Token type<select
+            v-model="tokenAccess"
+            data-testid="mcp-token-access"
+            :disabled="tokenFormDisabled"
+            class="cfg-select"
+          >
+            <option value="read_only">Read-only</option>
+            <option value="read_write">Read/write</option>
+          </select></label
+        >
+        <label class="block text-sm text-content-primary"
           >Agent name<input
             v-model="tokenName"
             data-testid="mcp-token-name"
@@ -792,6 +878,9 @@ onMounted(() => {
             class="cfg-input"
         /></label>
       </div>
+      <p data-testid="mcp-access-help" class="text-sm text-content-secondary">
+        {{ selectedAccessHelp }}
+      </p>
       <button
         data-testid="mcp-create"
         class="cfg-btn-primary inline-flex items-center gap-2"

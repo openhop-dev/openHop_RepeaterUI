@@ -14,7 +14,8 @@ export interface MCPAgentToken {
   id: string;
   /** @maxLength 128 */
   name: string;
-  scope: 'openhop:read';
+  access: 'read_only' | 'read_write';
+  scope: 'openhop:read' | 'openhop:read openhop:write';
   /**
    * UTC Unix seconds; fractional precision is valid
    * @format double
@@ -1530,16 +1531,18 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       }),
 
     /**
-     * @description The raw token is returned once with no-store headers. Requires the effective token-mode listener running with no pending settings restart. This credential cannot administer Web APIs or transmit RF.
+     * @description The raw token is returned once with no-store headers. Requires the effective token-mode listener running with no pending settings restart. Read-only tokens monitor; read-write tokens also authorize the explicit MCP controls, including RF and restart. Neither can administer Web APIs or credentials.
      *
      * @tags MCP
      * @name CreateTokenCreate
-     * @summary Create a named read-only MCP agent token
+     * @summary Create a named MCP agent token with explicit access
      * @request POST:/mcp/create_token
      * @secure
      */
     createTokenCreate: (
       data: {
+        /** Required explicit token access; the UI defaults to read_only. */
+        access: 'read_only' | 'read_write';
         /**
          * @minLength 1
          * @maxLength 128
