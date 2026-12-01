@@ -16,6 +16,18 @@ const settings = (overrides = {}) => ({
   allowed_origins: [],
   additional_lan_cidrs: [],
   permissions: { monitoring: true },
+  limits: {
+    max_concurrent_calls: 4,
+    max_pending_calls: 4,
+    request_timeout_seconds: 15,
+    auth_request_timeout_seconds: 8,
+    max_concurrent_auth_requests: 4,
+    max_agent_tokens: 128,
+    max_rows: 200,
+    max_history_hours: 168,
+    max_request_bytes: 65536,
+    max_response_bytes: 65536,
+  },
   ...overrides,
 });
 const runtime = (overrides = {}) => ({
@@ -93,33 +105,342 @@ function running() {
 }
 
 describe('MCP settings (new API design fixtures)', () => {
-  it('offers a token-only page with the effective URL and no server settings editor', async () => {
+  it('keeps only compact connection overrides behind Edit with server-resolved automatic URL', async () => {
     running();
+    current.settings.public_url = '';
     const w = await panel();
     expect(w.get('[data-testid="mcp-runtime"]').text()).toContain(
       'Running URL: http://effective.lan:8001/mcp',
     );
+    expect(w.get('[data-testid="mcp-connection-url"]').text()).toContain('Automatic');
+    expect(w.get('[data-testid="mcp-connection-url"]').text()).toContain(
+      'http://effective.lan:8001/mcp',
+    );
+    expect(w.get('[data-testid="mcp-bind-address"]').text()).toContain('0.0.0.0');
     expect(w.get('[data-testid="mcp-token-access"]').attributes('disabled')).toBeUndefined();
     expect(w.get('[data-testid="mcp-copy-prompt"]').attributes('disabled')).toBeUndefined();
-    for (const control of [
-      'edit',
-      'save',
-      'discard',
-      'auth',
-      'port',
-      'url',
-      'host',
-      'path',
-      'restart',
-    ]) {
+    expect(w.find('[data-testid="mcp-host"]').exists()).toBe(false);
+    expect(w.find('[data-testid="mcp-url"]').exists()).toBe(false);
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    expect(w.get<HTMLInputElement>('[data-testid="mcp-host"]').element.value).toBe('0.0.0.0');
+    const url = w.get<HTMLInputElement>('[data-testid="mcp-url"]');
+    expect(url.element.value).toBe('');
+    expect(url.element.labels?.[0]?.textContent).toContain('Connection URL');
+    await url.setValue('http://manual.lan:8001/mcp');
+    await w.get('[data-testid="mcp-host"]').setValue('192.168.1.50');
+    await w.get('[data-testid="mcp-discard"]').trigger('click');
+    expect(w.find('[data-testid="mcp-host"]').exists()).toBe(false);
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    expect(w.get<HTMLInputElement>('[data-testid="mcp-url"]').element.value).toBe('');
+    expect(w.get<HTMLInputElement>('[data-testid="mcp-host"]').element.value).toBe('0.0.0.0');
+    for (const control of ['enabled', 'auth', 'port', 'path', 'permissions', 'limits', 'restart']) {
       expect(w.find(`[data-testid="mcp-${control}"]`).exists()).toBe(false);
     }
-    expect(w.findComponent({ name: 'UnsavedChangesModal' }).exists()).toBe(false);
     expect(w.findComponent({ name: 'RestartModal' }).exists()).toBe(false);
     expect(w.text()).not.toContain('Server settings');
     expect(w.text()).not.toContain('Authentication');
     expect(w.text()).not.toContain('config.yaml');
     expect(ApiService.post).not.toHaveBeenCalled();
+  });
+
+  it('warns about replacement tokens only when the connection URL override changes', async () => {
+    running();
+    const w = await panel();
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    expect(w.find('[data-testid="mcp-token-resource-warning"]').exists()).toBe(false);
+    await w.get('[data-testid="mcp-host"]').setValue('192.168.1.50');
+    expect(w.find('[data-testid="mcp-token-resource-warning"]').exists()).toBe(false);
+    await w.get('[data-testid="mcp-url"]').setValue('');
+    expect(w.get('[data-testid="mcp-token-resource-warning"]').text()).toContain(
+      'create replacement tokens',
+    );
+    await w.get('[data-testid="mcp-discard"]').trigger('click');
+    expect(w.find('[data-testid="mcp-token-resource-warning"]').exists()).toBe(false);
+  });
+
+  it('saves only connection overrides, verifies fresh readback and preserves the running URL until restart', async () => {
+    running();
+    let resolveSave!: (value: ReturnType<typeof ok>) => void;
+    let resolveReadback!: (value: ReturnType<typeof ok>) => void;
+    let settingsReads = 0;
+    vi.mocked(ApiService.get).mockImplementation(async (path) => {
+      if (path !== '/mcp/settings') return ok({ tokens: [tokenInfo] });
+      if (++settingsReads === 1) return ok(current);
+      return new Promise((done) => {
+        resolveReadback = done;
+      });
+    });
+    vi.mocked(ApiService.post).mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolveSave = done;
+        }),
+    );
+    const w = await panel();
+    await w.get('[data-testid="mcp-token-name"]').setValue('Desk agent');
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    await w.get('[data-testid="mcp-host"]').setValue('192.168.1.50');
+    await w.get('[data-testid="mcp-url"]').setValue('');
+    await w.get('[data-testid="mcp-save"]').trigger('click');
+    await w.get('[data-testid="mcp-save"]').trigger('click');
+    expect(ApiService.post).toHaveBeenCalledExactlyOnceWith(
+      '/mcp/settings',
+      {
+        host: '192.168.1.50',
+        public_url: '',
+      },
+      expect.objectContaining({ validateStatus: expect.any(Function) }),
+    );
+    for (const selector of [
+      'mcp-save',
+      'mcp-discard',
+      'mcp-host',
+      'mcp-url',
+      'mcp-refresh',
+      'mcp-create',
+      'mcp-token-access',
+      'mcp-token-name',
+      'mcp-token-days',
+      'mcp-copy-prompt',
+    ]) {
+      expect(w.get(`[data-testid="${selector}"]`).attributes('disabled')).toBeDefined();
+    }
+    expect(w.get('[data-testid="mcp-token-agent-1"] button').attributes('disabled')).toBeDefined();
+    expect(w.text()).not.toContain('Connection saved.');
+    current = {
+      settings: settings({ enabled: true, host: '192.168.1.50', public_url: '' }),
+      runtime: { ...current.runtime, restart_required: true },
+    };
+    resolveSave(ok({ ...current, saved: true }));
+    await flushPromises();
+    expect(settingsReads).toBe(2);
+    expect(w.text()).not.toContain('Connection saved.');
+    expect(w.get('[data-testid="mcp-save"]').attributes('disabled')).toBeDefined();
+    resolveReadback(ok(current));
+    await flushPromises();
+    expect(w.text()).toContain('Connection saved.');
+    expect(w.find('[data-testid="mcp-save"]').exists()).toBe(false);
+    expect(w.get('[data-testid="mcp-runtime"]').text()).toContain(
+      'Running URL: http://effective.lan:8001/mcp',
+    );
+    expect(w.get('[data-testid="mcp-bind-address"]').text()).toContain('192.168.1.50');
+    expect(w.get('[data-testid="mcp-connection-url"]').text()).toContain('Automatic');
+    expect(w.get('[data-testid="mcp-blocker"]').text()).toContain('Restart required.');
+    expect(w.get('[data-testid="mcp-create"]').attributes('disabled')).toBeDefined();
+    expect(w.get('[data-testid="mcp-copy-prompt"]').attributes('disabled')).toBeDefined();
+    expect(ApiService.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains an uncertain save draft and requires fresh status before an explicit retry', async () => {
+    running();
+    current.settings.public_url = '';
+    vi.mocked(ApiService.post).mockRejectedValue(new Error('timeout: internal detail'));
+    const w = await panel();
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    await w.get('[data-testid="mcp-host"]').setValue('192.168.1.50');
+    await w.get('[data-testid="mcp-save"]').trigger('click');
+    await flushPromises();
+    expect(w.text()).toContain('may have been saved');
+    expect(w.text()).toContain('not retried');
+    expect(w.text()).not.toContain('internal detail');
+    expect(w.text()).not.toContain('Connection saved.');
+    expect(w.get<HTMLInputElement>('[data-testid="mcp-host"]').element.value).toBe('192.168.1.50');
+    expect(w.get<HTMLInputElement>('[data-testid="mcp-url"]').element.value).toBe('');
+    expect(w.get('[data-testid="mcp-save"]').attributes('disabled')).toBeDefined();
+    expect(w.get('[data-testid="mcp-create"]').attributes('disabled')).toBeDefined();
+    await w.get('[data-testid="mcp-save"]').trigger('click');
+    expect(ApiService.post).toHaveBeenCalledTimes(1);
+    current = {
+      settings: settings({ enabled: true, host: '192.168.1.50', public_url: '' }),
+      runtime: { ...current.runtime, restart_required: true },
+    };
+    await w.get('[data-testid="mcp-refresh"]').trigger('click');
+    await flushPromises();
+    expect(w.get<HTMLInputElement>('[data-testid="mcp-host"]').element.value).toBe('192.168.1.50');
+    expect(w.get<HTMLInputElement>('[data-testid="mcp-url"]').element.value).toBe('');
+    expect(w.get('[data-testid="mcp-save"]').attributes('disabled')).toBeUndefined();
+    expect(w.get('[data-testid="mcp-blocker"]').text()).toContain('Restart required.');
+    expect(w.text()).not.toContain('Connection saved.');
+    expect(ApiService.post).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { status: 400, error_code: 'validation_error', error: 'Bind address is invalid.' },
+    { status: 403, error_code: 'owner_required', error: 'Owner access required.' },
+    { status: 409, error_code: 'config_conflict', error: 'Configuration changed. Refresh status.' },
+    { status: 503, error_code: 'persist_failed', error: 'Could not persist configuration.' },
+  ])(
+    'shows the safe $status rejection without discarding the draft or claiming a save',
+    async (failure) => {
+      running();
+      const response = { success: false, error: failure.error, error_code: failure.error_code };
+      vi.mocked(ApiService.post).mockResolvedValue(response);
+      const w = await panel();
+      await w.get('[data-testid="mcp-edit"]').trigger('click');
+      await w.get('[data-testid="mcp-host"]').setValue('192.168.1.50');
+      await w.get('[data-testid="mcp-save"]').trigger('click');
+      await flushPromises();
+      const options = vi.mocked(ApiService.post).mock.calls[0][2];
+      // Normal ApiService exceptions erase HTTP envelopes; admit known safe failures here.
+      expect(options?.validateStatus?.(failure.status)).toBe(true);
+      expect(options?.validateStatus?.(200)).toBe(true);
+      expect(options?.validateStatus?.(500)).toBe(false);
+      expect(w.text()).toContain(failure.error);
+      expect(w.text()).not.toContain('Connection saved.');
+      expect(w.text()).not.toContain('may have been saved');
+      expect(w.get<HTMLInputElement>('[data-testid="mcp-host"]').element.value).toBe(
+        '192.168.1.50',
+      );
+      expect(ApiService.post).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    { label: 'missing saved flag', data: { saved: undefined } },
+    { label: 'false saved flag', data: { saved: false } },
+    { label: 'string saved flag', data: { saved: 'true' } },
+    { label: 'missing settings', data: { settings: undefined } },
+    { label: 'wrong host', data: { settings: settings({ enabled: true, host: 'other.lan' }) } },
+    {
+      label: 'wrong URL',
+      data: { settings: settings({ enabled: true, public_url: 'http://other.lan:8001/mcp' }) },
+    },
+    { label: 'disabled opt-in', data: { settings: settings() } },
+    { label: 'missing runtime', data: { runtime: undefined } },
+    { label: 'invalid runtime flag', data: { runtime: runtime({ restart_required: 'false' }) } },
+    { label: 'unconfirmed error with known persistence', success: false, data: {} },
+    {
+      label: 'invalid fresh runtime',
+      data: {},
+      readback: { runtime: runtime({ restart_required: 'false' }) },
+    },
+    {
+      label: 'mismatching fresh settings',
+      data: {},
+      readback: { settings: settings({ enabled: true, host: 'other.lan' }) },
+    },
+  ])('withholds save confirmation for $label and keeps the draft for review', async (overrides) => {
+    running();
+    current.settings.public_url = '';
+    const response = {
+      success: overrides.success ?? true,
+      data: { ...current, saved: true, ...overrides.data },
+    };
+    vi.mocked(ApiService.post).mockResolvedValue(response);
+    const w = await panel();
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    if (overrides.readback) {
+      vi.mocked(ApiService.get).mockImplementation(async (path) =>
+        ok(path === '/mcp/settings' ? { ...current, ...overrides.readback } : { tokens: [] }),
+      );
+    }
+    await w.get('[data-testid="mcp-save"]').trigger('click');
+    await flushPromises();
+    expect(w.text()).not.toContain('Connection saved.');
+    expect(w.text()).toContain('could not be verified');
+    expect(w.get<HTMLInputElement>('[data-testid="mcp-host"]').element.value).toBe('0.0.0.0');
+    expect(w.get<HTMLInputElement>('[data-testid="mcp-url"]').element.value).toBe('');
+    expect(w.get('[data-testid="mcp-save"]').attributes('disabled')).toBeDefined();
+    expect(ApiService.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps uncertain-save guidance visible after canceling and reopening the connection editor', async () => {
+    running();
+    vi.mocked(ApiService.post).mockRejectedValue(new Error('timeout'));
+    const w = await panel();
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    await w.get('[data-testid="mcp-save"]').trigger('click');
+    await flushPromises();
+    await w.get('[data-testid="mcp-discard"]').trigger('click');
+    expect(w.text()).toContain('may have been saved');
+    expect(w.get('[data-testid="mcp-copy-prompt"]').attributes('disabled')).toBeDefined();
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    expect(w.text()).toContain('Refresh status before saving again');
+    expect(w.get('[data-testid="mcp-save"]').attributes('disabled')).toBeDefined();
+    expect(ApiService.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves a dirty connection draft across GET refresh and cancels back to the refreshed settings', async () => {
+    running();
+    const w = await panel();
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    await w.get('[data-testid="mcp-host"]').setValue('192.168.1.50');
+    await w.get('[data-testid="mcp-url"]').setValue('');
+    current.settings = settings({
+      enabled: true,
+      host: '192.168.1.60',
+      public_url: 'http://changed.lan:8001/mcp',
+    });
+    await w.get('[data-testid="mcp-refresh"]').trigger('click');
+    await flushPromises();
+    expect(w.get<HTMLInputElement>('[data-testid="mcp-host"]').element.value).toBe('192.168.1.50');
+    expect(w.get<HTMLInputElement>('[data-testid="mcp-url"]').element.value).toBe('');
+    expect((w.get('textarea').element as HTMLTextAreaElement).value).toContain(
+      'http://effective.lan:8001/mcp',
+    );
+    await w.get('[data-testid="mcp-discard"]').trigger('click');
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    expect(w.get<HTMLInputElement>('[data-testid="mcp-host"]').element.value).toBe('192.168.1.60');
+    expect(w.get<HTMLInputElement>('[data-testid="mcp-url"]').element.value).toBe(
+      'http://changed.lan:8001/mcp',
+    );
+    expect(ApiService.post).not.toHaveBeenCalled();
+  });
+
+  it('confirms a no-op automatic save without inventing a restart or replacing the blank override', async () => {
+    running();
+    current.settings.public_url = '';
+    vi.mocked(ApiService.post).mockResolvedValue(ok({ ...current, saved: true }));
+    const w = await panel();
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    await w.get('[data-testid="mcp-save"]').trigger('click');
+    await flushPromises();
+    expect(w.text()).toContain('Connection saved.');
+    expect(w.find('[data-testid="mcp-blocker"]').exists()).toBe(false);
+    expect(w.get('[data-testid="mcp-copy-prompt"]').attributes('disabled')).toBeUndefined();
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    expect(w.get<HTMLInputElement>('[data-testid="mcp-url"]').element.value).toBe('');
+    expect(vi.mocked(ApiService.post).mock.calls[0][1]).toEqual({
+      host: '0.0.0.0',
+      public_url: '',
+    });
+  });
+
+  it('retains the draft when a successful save response cannot be read back', async () => {
+    running();
+    vi.mocked(ApiService.post).mockResolvedValue(ok({ ...current, saved: true }));
+    const w = await panel();
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    vi.mocked(ApiService.get).mockRejectedValue(new Error('offline'));
+    await w.get('[data-testid="mcp-save"]').trigger('click');
+    await flushPromises();
+    expect(w.text()).not.toContain('Connection saved.');
+    expect(w.text()).toContain('could not be verified');
+    expect(w.get<HTMLInputElement>('[data-testid="mcp-url"]').element.value).toBe(
+      current.settings.public_url,
+    );
+    expect(w.get('[data-testid="mcp-save"]').attributes('disabled')).toBeDefined();
+    expect(w.get('[data-testid="mcp-copy-prompt"]').attributes('disabled')).toBeDefined();
+    expect(ApiService.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not hide a real listener failure behind restart-required after a verified connection save', async () => {
+    running();
+    const w = await panel();
+    await w.get('[data-testid="mcp-edit"]').trigger('click');
+    await w.get('[data-testid="mcp-host"]').setValue('192.168.1.50');
+    current = {
+      settings: { ...current.settings, host: '192.168.1.50' },
+      runtime: runtime({ state: 'failed', reason: 'bind_failed', restart_required: true }),
+    };
+    vi.mocked(ApiService.post).mockResolvedValue(ok({ ...current, saved: true }));
+    await w.get('[data-testid="mcp-save"]').trigger('click');
+    await flushPromises();
+    expect(w.text()).toContain('Connection saved.');
+    expect(w.get('[data-testid="mcp-blocker"]').text()).toContain('MCP failed to start.');
+    expect(w.get('[data-testid="mcp-blocker"]').text()).not.toContain('Restart required.');
+    expect(w.text()).toContain('bind_failed');
+    expect(w.get('[data-testid="mcp-copy-prompt"]').attributes('disabled')).toBeDefined();
   });
 
   it('defaults the native token type to Read-only and explicitly sends that grant', async () => {
@@ -683,7 +1004,7 @@ describe('MCP settings (new API design fixtures)', () => {
     expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe(prompt);
   });
 
-  it('leaves the token-only page without a settings-save guard or writes', async () => {
+  it('leaves unissued token details without a connection-save guard or writes', async () => {
     running();
     const w = await panel();
     await w.get('[data-testid="mcp-token-name"]').setValue('Unissued agent');

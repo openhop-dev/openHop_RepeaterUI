@@ -1,26 +1,56 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { onBeforeRouteLeave } from 'vue-router';
 import ApiService from '@/utils/api';
 import Spinner from '@/components/ui/Spinner.vue';
+import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 
 import CopyLabel from '@/components/ui/CopyLabel.vue';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
-import type { MCPAgentToken } from '@/generated/openapi';
+import type {
+  MCPAgentToken,
+  MCPConnectionSaveResponse,
+  MCPRuntime,
+  MCPSettingsResponse,
+} from '@/generated/openapi';
 
-// Read-only status projection; server configuration is managed outside this panel.
-interface Settings {
+// Only connection overrides are editable; YAML still owns enablement and policy.
+type Settings = MCPSettingsResponse['data']['settings'] & {
   enabled: boolean;
+  host: string;
+  public_url: string;
   permissions: { monitoring: boolean };
-}
-interface Runtime {
-  state: string;
-  reason: string;
-  effective_endpoint: string | null;
-  restart_required: boolean;
-}
+};
+type Runtime = MCPRuntime;
 interface SettingsData {
   settings: Settings;
   runtime: Runtime;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isSettingsData(value: unknown): value is SettingsData {
+  if (!isRecord(value) || !isRecord(value.settings) || !isRecord(value.runtime)) return false;
+  const settings = value.settings;
+  const runtime = value.runtime;
+  return (
+    typeof settings.enabled === 'boolean' &&
+    typeof settings.host === 'string' &&
+    !!settings.host.trim() &&
+    typeof settings.public_url === 'string' &&
+    isRecord(settings.permissions) &&
+    typeof settings.permissions.monitoring === 'boolean' &&
+    typeof runtime.state === 'string' &&
+    ['disabled', 'starting', 'running', 'failed', 'stopping', 'stopped', 'unavailable'].includes(
+      runtime.state,
+    ) &&
+    typeof runtime.reason === 'string' &&
+    (runtime.effective_endpoint === null || typeof runtime.effective_endpoint === 'string') &&
+    typeof runtime.restart_required === 'boolean'
+  );
 }
 type TokenInfo = MCPAgentToken;
 type TokenAccess = TokenInfo['access'];
@@ -68,6 +98,31 @@ const config = ref<Settings | null>(null);
 const runtime = ref<Runtime | null>(null);
 const loading = ref(false);
 const error = ref('');
+const isEditing = ref(false);
+const isSaving = ref(false);
+const saveNeedsRefresh = ref(false);
+const connectionError = ref('');
+const connectionMessage = ref('');
+const connectionDraft = ref({ host: '0.0.0.0', public_url: '' });
+
+function startEditing() {
+  if (editDisabled.value || !config.value) return;
+  connectionDraft.value = {
+    host: config.value.host,
+    public_url: config.value.public_url,
+  };
+  if (!saveNeedsRefresh.value) connectionError.value = '';
+  connectionMessage.value = '';
+  isEditing.value = true;
+}
+
+function cancelEditing() {
+  if (isSaving.value) return;
+  isEditing.value = false;
+  if (!saveNeedsRefresh.value) connectionError.value = '';
+  connectionMessage.value = '';
+}
+
 const restartRequired = computed(() => runtime.value?.restart_required ?? false);
 const creating = ref(false);
 const tokenName = ref('');
@@ -120,7 +175,7 @@ function cancelRevoke() {
 }
 
 async function revokeToken() {
-  if (!revokeTarget.value || revoking.value) return;
+  if (!revokeTarget.value || revoking.value || isSaving.value) return;
   const id = revokeTarget.value.id;
   revoking.value = true;
   tokenError.value = '';
@@ -241,6 +296,21 @@ watch(dialogKind, async (kind, previous) => {
 const tokenCopy = useCopyToClipboard();
 const promptCopy = useCopyToClipboard();
 const copyError = ref('');
+const editDisabled = computed(
+  () =>
+    loading.value ||
+    !!error.value ||
+    !config.value?.enabled ||
+    creating.value ||
+    revoking.value ||
+    tokensLoading.value ||
+    !!rawToken.value ||
+    !!revokeTarget.value ||
+    isSaving.value,
+);
+const saveDisabled = computed(
+  () => !isEditing.value || editDisabled.value || saveNeedsRefresh.value,
+);
 let disposed = false;
 const ready = computed(
   () =>
@@ -249,6 +319,8 @@ const ready = computed(
     runtime.value?.state === 'running' &&
     !!runtime.value.effective_endpoint &&
     !restartRequired.value &&
+    !isSaving.value &&
+    !saveNeedsRefresh.value &&
     !loading.value,
 );
 const statusBlocker = computed(() => {
@@ -369,28 +441,119 @@ onBeforeUnmount(() => {
   dialogReturnFocus = null;
   dismissToken();
 });
-async function loadData() {
-  if (loading.value) return;
+async function loadData(): Promise<boolean> {
+  if (loading.value) return false;
   loading.value = true;
   error.value = '';
   try {
-    const response = await ApiService.get<SettingsData>('/mcp/settings');
-    if (disposed) return;
-    if (!response.success || !response.data) {
+    const response = await ApiService.get<MCPSettingsResponse['data']>('/mcp/settings');
+    if (disposed) return false;
+    if (response.success !== true || !isSettingsData(response.data)) {
       error.value = response.error || 'Could not load MCP settings.';
       runtime.value = null;
-      return;
+      return false;
     }
     config.value = response.data.settings;
     runtime.value = response.data.runtime;
+    if (saveNeedsRefresh.value) {
+      connectionError.value =
+        'The previous save was not confirmed. Review the refreshed status before saving again.';
+      saveNeedsRefresh.value = false;
+    }
+    return true;
   } catch {
-    if (disposed) return;
+    if (disposed) return false;
     runtime.value = null;
     error.value = 'Could not load MCP settings. Check the connection and refresh.';
+    return false;
   } finally {
     loading.value = false;
   }
 }
+
+function markUncertainSave() {
+  saveNeedsRefresh.value = true;
+  connectionError.value =
+    'The connection may have been saved, but could not be verified. Your draft is kept. Refresh status before saving again. This request was not retried.';
+}
+
+async function saveChanges(): Promise<boolean> {
+  if (saveDisabled.value) return false;
+  const request = {
+    host: connectionDraft.value.host,
+    public_url: connectionDraft.value.public_url,
+  };
+  isSaving.value = true;
+  connectionError.value = '';
+  connectionMessage.value = '';
+  try {
+    // Preserve the backend's safe rejection envelope instead of losing it in handleError.
+    const response = await ApiService.post<MCPConnectionSaveResponse['data']>(
+      '/mcp/settings',
+      request,
+      {
+        validateStatus: (status) =>
+          (status >= 200 && status < 300) || [400, 403, 409, 503].includes(status),
+      },
+    );
+    if (disposed) return false;
+    if (response.success === false && response.data?.saved !== true) {
+      connectionError.value = response.error || 'Could not save the connection.';
+      return false;
+    }
+    if (
+      response.success !== true ||
+      response.data?.saved !== true ||
+      !isSettingsData(response.data) ||
+      response.data.settings.enabled !== true ||
+      response.data.settings?.host !== request.host ||
+      response.data.settings?.public_url !== request.public_url
+    ) {
+      markUncertainSave();
+      return false;
+    }
+    const confirmed = await loadData();
+    if (disposed) return false;
+    if (
+      !confirmed ||
+      config.value?.enabled !== true ||
+      config.value.host !== request.host ||
+      config.value.public_url !== request.public_url
+    ) {
+      markUncertainSave();
+      return false;
+    }
+    isEditing.value = false;
+    connectionMessage.value = 'Connection saved.';
+    return true;
+  } catch {
+    if (!disposed) {
+      runtime.value = null;
+      markUncertainSave();
+    }
+    return false;
+  } finally {
+    isSaving.value = false;
+  }
+}
+
+// Do not abandon an in-flight save or strand a navigation behind its busy dialog.
+onBeforeRouteLeave(() => (isSaving.value ? false : undefined));
+
+const {
+  showUnsavedModal,
+  requestLeave: requestDraftLeave,
+  handleDiscard,
+  handleSave,
+  handleCancel,
+} = useUnsavedChanges(isEditing, isSaving, cancelEditing, saveChanges);
+
+function requestLeave(callback: () => void, cancel?: () => void) {
+  if (isSaving.value) cancel?.();
+  else requestDraftLeave(callback, cancel);
+}
+
+defineExpose({ requestLeave, isEditing });
 
 onMounted(() => {
   document.addEventListener('keydown', handleDialogKeydown, true);
@@ -401,6 +564,14 @@ onMounted(() => {
 </script>
 
 <template>
+  <UnsavedChangesModal
+    :show="showUnsavedModal"
+    :is-saving="isSaving"
+    label="MCP connection settings"
+    @discard="handleDiscard"
+    @save="handleSave"
+    @cancel="handleCancel"
+  />
   <Teleport to="body">
     <div
       v-if="revokeTarget"
@@ -504,7 +675,7 @@ onMounted(() => {
         <button
           data-testid="mcp-refresh"
           class="cfg-btn-secondary"
-          :disabled="loading || creating"
+          :disabled="loading || creating || revoking || isSaving"
           @click="loadData"
         >
           Refresh status
@@ -517,9 +688,38 @@ onMounted(() => {
     <p v-if="error" class="alert-error text-sm" role="alert">{{ error }}</p>
 
     <div data-testid="mcp-runtime" class="cfg-card p-4 space-y-2">
-      <h3 class="font-semibold text-content-primary">
-        Effective status: {{ loading ? 'loading' : (runtime?.state ?? 'unavailable') }}
-      </h3>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="font-semibold text-content-primary">
+          Effective status: {{ loading ? 'loading' : (runtime?.state ?? 'unavailable') }}
+        </h3>
+        <button
+          v-if="!isEditing"
+          data-testid="mcp-edit"
+          class="cfg-btn-primary"
+          :disabled="editDisabled"
+          @click="startEditing"
+        >
+          Edit
+        </button>
+        <div v-else class="flex flex-wrap gap-2">
+          <button
+            data-testid="mcp-discard"
+            class="cfg-btn-secondary"
+            :disabled="isSaving"
+            @click="cancelEditing"
+          >
+            Cancel
+          </button>
+          <button
+            data-testid="mcp-save"
+            class="cfg-btn-primary inline-flex items-center gap-2"
+            :disabled="saveDisabled"
+            @click="saveChanges"
+          >
+            <Spinner v-if="isSaving" size="sm" color="current" />{{ isSaving ? 'Saving…' : 'Save' }}
+          </button>
+        </div>
+      </div>
       <p v-if="statusBlocker" data-testid="mcp-blocker" class="alert-warning text-sm" role="status">
         {{ statusBlocker }}
       </p>
@@ -536,6 +736,59 @@ onMounted(() => {
       >
         Running URL: {{ runtime.effective_endpoint }}
       </p>
+      <div v-if="config" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+        <label v-if="isEditing" class="block text-sm text-content-primary">
+          Bind address
+          <input
+            v-model="connectionDraft.host"
+            data-testid="mcp-host"
+            :disabled="isSaving"
+            class="cfg-input"
+          />
+          <span class="text-xs text-content-secondary">Default: 0.0.0.0 (all interfaces).</span>
+        </label>
+        <p v-else data-testid="mcp-bind-address" class="text-sm text-content-secondary break-words">
+          Bind address: {{ config.host }}
+        </p>
+        <label v-if="isEditing" class="block text-sm text-content-primary">
+          Connection URL
+          <input
+            v-model="connectionDraft.public_url"
+            data-testid="mcp-url"
+            :disabled="isSaving"
+            class="cfg-input"
+            placeholder="Automatic"
+          />
+          <span class="text-xs text-content-secondary"
+            >Leave blank for automatic LAN detection.</span
+          >
+        </label>
+        <p
+          v-else
+          data-testid="mcp-connection-url"
+          class="text-sm text-content-secondary break-words"
+        >
+          Connection URL:
+          {{ config.public_url || 'Automatic' }}
+          <span v-if="!config.public_url && !loading && !error && runtime?.effective_endpoint">
+            · {{ runtime.effective_endpoint }}
+          </span>
+        </p>
+      </div>
+      <p v-if="isEditing" class="text-xs text-content-secondary">
+        Connection changes require a repeater service restart; saving does not restart it.
+      </p>
+      <p
+        v-if="isEditing && connectionDraft.public_url !== config?.public_url"
+        data-testid="mcp-token-resource-warning"
+        class="text-xs text-content-secondary"
+      >
+        After changing the connection URL, create replacement tokens for your agents.
+      </p>
+      <p v-if="connectionError" class="alert-error text-sm" role="alert">{{ connectionError }}</p>
+      <p v-if="connectionMessage" class="alert-success text-sm" role="status">
+        {{ connectionMessage }}
+      </p>
     </div>
 
     <section class="cfg-card p-4 sm:p-6 space-y-3">
@@ -545,7 +798,7 @@ onMounted(() => {
           data-testid="mcp-refresh-tokens"
           ref="refreshTokensButton"
           class="cfg-btn-secondary"
-          :disabled="tokensLoading || creating || revoking"
+          :disabled="tokensLoading || creating || revoking || isSaving"
           @click="loadTokens"
         >
           Refresh tokens
@@ -598,7 +851,7 @@ onMounted(() => {
           </div>
           <button
             class="cfg-btn-danger"
-            :disabled="tokensLoading || creating || revoking"
+            :disabled="tokensLoading || creating || revoking || isSaving"
             @click="revokeTarget = token"
           >
             Revoke…

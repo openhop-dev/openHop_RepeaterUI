@@ -40,7 +40,7 @@ export interface MCPRuntime {
   restart_required: boolean;
 }
 
-/** Safe desired-state settings from YAML. This status endpoint is read-only; supported partial configuration imports require restart. Raw agent tokens are runtime state, never configuration fields. */
+/** Safe desired-state settings from YAML. Enablement remains YAML-only. The owner connection editor can save only host/public_url and requires restart. Raw agent tokens are runtime state, never configuration fields. */
 export interface MCPSettings {
   /** @default false */
   enabled?: boolean;
@@ -58,7 +58,7 @@ export interface MCPSettings {
   /** @default "/mcp" */
   path?: string;
   /**
-   * Canonical agent-reachable MCP URL, normally HTTP on a private LAN address. The setting name does not imply public hosting.
+   * Optional canonical agent-reachable MCP URL override. Empty means automatic local-LAN detection at startup; runtime.effective_endpoint is the current usable URL. The setting name does not imply public hosting.
    * @maxLength 2048
    * @default ""
    */
@@ -81,9 +81,22 @@ export interface MCPSettings {
 export interface MCPSettingsResponse {
   success: boolean;
   data: {
-    /** Safe desired-state settings from YAML. This status endpoint is read-only; supported partial configuration imports require restart. Raw agent tokens are runtime state, never configuration fields. */
+    /** Safe desired-state settings from YAML. Enablement remains YAML-only. The owner connection editor can save only host/public_url and requires restart. Raw agent tokens are runtime state, never configuration fields. */
     settings: MCPSettings;
     runtime: MCPRuntime;
+  };
+}
+
+export interface MCPConnectionSaveResponse {
+  success: boolean;
+  error?: string;
+  error_code?: string;
+  data: {
+    /** Safe desired-state settings from YAML. Enablement remains YAML-only. The owner connection editor can save only host/public_url and requires restart. Raw agent tokens are runtime state, never configuration fields. */
+    settings: MCPSettings;
+    runtime: MCPRuntime;
+    /** Known persistence, not proof that a service restart occurred. Can be true in a save_unconfirmed error result. */
+    saved: boolean;
   };
 }
 
@@ -135,7 +148,7 @@ export interface MCPHealth {
     | 'startup_cancelled'
     | 'stopping'
     | 'stopped';
-  /** Validated public resource URL of the currently running listener; null otherwise. */
+  /** Validated agent connection URL of the currently running listener, automatically resolved or explicitly overridden; null otherwise. */
   effective_endpoint: string | null;
   /** @maxItems 1 */
   capability_groups: 'monitoring'[];
@@ -1426,6 +1439,41 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         path: `/mcp/settings`,
         method: 'GET',
         secure: true,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description Requires an owner WebUI session and manual YAML opt-in already enabled. Accepts only host and public_url; an empty public_url restores automatic local-LAN detection at the next restart. Does not enable, restart or live-rebind MCP. Preserves unrelated saved configuration. A transport failure or save_unconfirmed result must not be automatically retried.
+     *
+     * @tags MCP
+     * @name SettingsCreate
+     * @summary Save the MCP bind address and optional connection URL override
+     * @request POST:/mcp/settings
+     * @secure
+     */
+    settingsCreate: (
+      data: {
+        /**
+         * Listener bind address; normally 0.0.0.0.
+         * @minLength 1
+         * @maxLength 253
+         */
+        host: string;
+        /**
+         * Empty for automatic detection, otherwise an exact canonical agent URL with the configured path.
+         * @maxLength 2048
+         */
+        public_url: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<MCPConnectionSaveResponse, void>({
+        path: `/mcp/settings`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
         format: 'json',
         ...params,
       }),
