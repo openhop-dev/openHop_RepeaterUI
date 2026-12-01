@@ -1,6 +1,7 @@
 <script lang="ts">
 import type { RadioPanelData } from '@/composables/useAirtimeSeries';
 import type { PacketStatsPayload } from '@/utils/radioAnalytics';
+import MetricsStorageBadge from '@/components/ui/MetricsStorageBadge.vue';
 
 // Module-level cache — survives page navigation, outlives component instances.
 // Keyed on the radio profiles and window it was computed for, not just fetch
@@ -286,8 +287,11 @@ defineExpose({ panels, fetchChartData });
 
 <template>
   <div class="glass-card rounded-[10px] ui-card-padding">
-    <h3 class="text-content-primary text-lg lg:text-xl font-semibold mb-3 lg:mb-4">
+    <h3
+      class="text-content-primary text-lg lg:text-xl font-semibold mb-3 lg:mb-4 flex items-center gap-2"
+    >
       {{ t('airtime.title') }}
+      <MetricsStorageBadge variant="dot" />
     </h3>
     <p
       class="text-content-secondary dark:text-content-primary text-xs lg:text-sm uppercase mb-3 lg:mb-4"

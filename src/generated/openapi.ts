@@ -2127,6 +2127,13 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
           /** Configured USB/TCP radio labels whose live modem link is down; empty when connected or not configured. */
           modem_disconnected?: string[];
           sensors?: SensorSummary;
+          /** Where packets and statistics are stored (repeater-volatile.db, metrics.rrd). */
+          metrics_storage?: {
+            /** True when stored on a RAM-backed filesystem (tmpfs, ramfs), so the data is lost at restart. False when persistent or when detection is impossible. */
+            volatile?: boolean;
+            /** Unix timestamp of the oldest data available. */
+            since?: number | null;
+          };
           /** Safe loaded-YAML opt-in plus optional-listener lifecycle and effective validated endpoint/groups. No credentials or raw exceptions. */
           mcp?: MCPHealth;
         },
