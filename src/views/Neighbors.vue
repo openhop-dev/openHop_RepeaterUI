@@ -14,6 +14,7 @@ import NeighborScopesModal from '@/components/modals/NeighborScopesModal.vue';
 import MeshCoreQrModal from '@/components/modals/MeshCoreQrModal.vue';
 import NetworkMap from '@/components/neighbors/NetworkMap.vue';
 import NeighborTable from '@/components/neighbors/NeighborTable.vue';
+import MetricsStorageBadge from '@/components/ui/MetricsStorageBadge.vue';
 import { getPreference, setPreference } from '@/utils/preferences';
 import {
   buildMeshCoreAddContactUrl,
@@ -869,6 +870,8 @@ onUnmounted(() => {
                 </svg>
               </button>
             </div>
+
+            <MetricsStorageBadge />
 
             <!-- Hours Selector -->
             <div class="flex items-center gap-2">

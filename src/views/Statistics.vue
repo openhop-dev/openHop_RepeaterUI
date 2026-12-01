@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, onBeforeUnmount, computed, nextTick, toRaw, markRaw, watch } from 'vue';
 import { usePacketStore } from '@/stores/packets';
+import MetricsStorageBadge from '@/components/ui/MetricsStorageBadge.vue';
 import { streamingGet } from '@/utils/streamingFetch';
 import { mapNoiseFloorValue } from '@/utils/noiseFloor';
 import SparklineChart from '@/components/ui/Sparkline.vue';
@@ -1158,6 +1159,8 @@ onBeforeUnmount(() => {
 
       <div class="flex flex-wrap items-center gap-3 sm:gap-4">
         <RadioScopeSelector v-model="radioScope" :radios="radioProfiles" />
+
+        <MetricsStorageBadge />
 
         <!-- Time Range Selector -->
         <div class="flex items-center gap-2 sm:gap-3">

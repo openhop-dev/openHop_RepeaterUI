@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MetricsStorageBadge from '@/components/ui/MetricsStorageBadge.vue';
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue';
 import {
   Chart as ChartJS,
@@ -851,6 +852,7 @@ onBeforeUnmount(() => {
         >
           RX score details
         </button>
+        <MetricsStorageBadge />
         <label for="history-hours" class="text-sm text-content-secondary">History Window</label>
         <select
           id="history-hours"

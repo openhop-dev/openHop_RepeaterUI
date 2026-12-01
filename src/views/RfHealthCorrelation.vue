@@ -23,6 +23,7 @@ import IncidentDetailsModal from '@/components/modals/IncidentDetailsModal.vue';
 import { useManagedPolling } from '@/composables/useManagedPolling';
 import ApiService, { type LbtDiagnosticsApiResponse, type LbtDiagnosticsPayload } from '@/utils/api';
 import { streamingGet } from '@/utils/streamingFetch';
+import MetricsStorageBadge from '@/components/ui/MetricsStorageBadge.vue';
 import { ALL_RADIOS, useRadioScope } from '@/composables/useRadioProfiles';
 
 ChartJS.register(
@@ -2103,6 +2104,7 @@ onBeforeUnmount(() => {
 
       <div class="flex flex-wrap items-center gap-2 sm:gap-3">
         <RadioScopeSelector v-model="radioScope" :radios="radioProfiles" :allow-all="false" />
+        <MetricsStorageBadge />
         <!-- Its own group so a narrow pane never wraps the label away from the control. -->
         <div class="flex items-center gap-2">
           <label class="text-content-secondary text-xs sm:text-sm">Window:</label>
