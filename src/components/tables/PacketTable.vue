@@ -7,6 +7,7 @@ import PacketDetailsModal from '@/components/modals/PacketDetailsModal.vue';
 import Spinner from '@/components/ui/Spinner.vue';
 import HopConnector from '@/components/ui/HopConnector.vue';
 import SignalBars from '@/components/ui/SignalBars.vue';
+import MetricsStorageBadge from '@/components/ui/MetricsStorageBadge.vue';
 import { useSignalQuality } from '@/composables/useSignalQuality';
 import { getPreference, setPreference } from '@/utils/preferences';
 
@@ -1034,6 +1035,7 @@ onBeforeUnmount(() => {
         >
           {{ formatArchiveRange }}
         </span>
+        <MetricsStorageBadge v-if="props.mode === 'archive'" class="ml-auto" />
         <!-- <transition name="fade">
           <div v-if="showLoadingIndicator" class="absolute -right-6 top-1/2 -translate-y-1/2 text-primary loading-indicator">
             <div class="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>

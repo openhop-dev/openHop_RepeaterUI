@@ -70,6 +70,8 @@ export const useSystemStore = defineStore('system', () => {
   const hasStats = computed(() => stats.value !== null);
   const version = computed(() => stats.value?.version ?? 'Unknown');
   const coreVersion = computed(() => stats.value?.core_version ?? 'Unknown');
+  const metricsStorage = computed(() => stats.value?.metrics_storage ?? null);
+  const metricsAreVolatile = computed(() => metricsStorage.value?.volatile === true);
   const noiseFloorDbm = computed(() => stats.value?.noise_floor_dbm ?? null);
   // Radio id -> latest sample. Empty on a single-radio node, where the scalar
   // above is the whole story.
@@ -396,6 +398,8 @@ export const useSystemStore = defineStore('system', () => {
     hasStats,
     version,
     coreVersion,
+    metricsStorage,
+    metricsAreVolatile,
     noiseFloorDbm,
     noiseFloorByRadio,
     dutyCyclePercentage,
