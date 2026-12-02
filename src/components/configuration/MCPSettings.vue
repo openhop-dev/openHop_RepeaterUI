@@ -354,7 +354,7 @@ const createDisabled = computed(
 );
 const setupPrompt = computed(() =>
   ready.value
-    ? `Connect your MCP client to this existing openHop Repeater. The server is already running; configure only your client connection. Do not install, start, upgrade, restart, or reconfigure the server.
+    ? `Connect your MCP client to this existing openHop Repeater. The server is already running; configure only your client connection. During connection setup: Do not install, start, upgrade, restart, or reconfigure the server.
 
 Streamable HTTP MCP endpoint: ${runtime.value!.effective_endpoint}
 
@@ -372,7 +372,15 @@ If secure credential handling is unsupported, stop automatic setup and explain t
 
 6. Use only tools permitted by this token's actual grant. Read-only credentials cannot write. After initial verification, make writes only when the operator explicitly requests them and the token grants openhop:write. Configuration and control actions may cause radio transmissions or restart the repeater; confirm disruptive actions with the operator. Token administration is owner WebUI only; never upgrade credentials or manage tokens through an agent.
 
-7. Report separately what actually completed: configured, authenticated, tools discovered, and verified by a real read. Give only a concise result or sanitized error and any unmet requirement, never raw credential-bearing diagnostics. Do not claim a working connection from configuration or discovery alone.`
+7. For later operator-requested topology changes, use discovery to inspect saved radio/fabric configuration separately from loaded/running topology and retain the opaque current revision. Build bounded typed edits to add, remove or rename radios, or change the default radio, fabric routing or RF settings using the advertised schemas. Use the advertised non-mutating topology preview; it validates without persistence, hardware I/O, restarts or transmissions. Review validation results, exact targets, reference updates and restart requirements before applying. A topology apply requires the current expected revision: pass the inspected revision unchanged and persist for restart without silently changing live routing. Renames must update references. Stale or concurrent changes must fail without mutation; inspect and preview again instead of overwriting them.
+
+Reuse stored TCP-radio credentials only through discovered supported server-side references, not HTTP Basic sensor passwords. Never retrieve or copy stored credential values or request them in chat.
+
+If a required topology inspection or preview capability is missing, report the gap and request an explicitly authorized alternative; never silently fall back to shell, raw YAML or owner APIs. This is not a blanket ban on separately authorized recovery or simple mode controls advertised by older servers; do not require a topology preview for unrelated controls.
+
+8. After any requested write, perform fresh readback and report saved, applied, restart-required and unknown separately. Do not automatically retry an uncertain write; inspect fresh state before requesting any further action. Restart scheduling is not completion. Only after an explicitly authorized restart, reconnect and perform fresh post-restart inspection of the same radio IDs, default radio, fabric routing and effective RF settings against the saved desired state. Use bounded per-radio diagnostics: cached transport state where supported and local physical-egress outcomes are not proof of remote delivery. If readiness, application or restart completion cannot be verified, report it as unverified; do not send radio traffic merely to verify setup.
+
+9. Report separately what actually completed: configured, authenticated, tools discovered, and verified by a real read. Give only a concise result or sanitized error and any unmet requirement, never raw credential-bearing diagnostics. Do not claim a working connection from configuration or discovery alone.`
     : '',
 );
 
@@ -925,6 +933,12 @@ onMounted(() => {
       <p class="text-sm text-content-secondary">
         Copy the secret-free prompt separately from the token. Your agent needs network access to
         the running URL and a Streamable HTTP MCP client.
+      </p>
+      <p data-testid="mcp-management-help" class="text-sm text-content-secondary">
+        Discover available native tools to inspect saved configuration, running topology and
+        per-radio diagnostics. Read/write agents can manage radios, the default radio and fabric
+        routing only on your request and within their actual grant. Use a discovered read-only
+        preview for topology changes before saving for restart; saved does not mean running.
       </p>
       <button
         data-testid="mcp-copy-prompt"

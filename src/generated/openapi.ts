@@ -458,6 +458,8 @@ export interface ErrorResponse {
   success?: boolean;
   /** Error message */
   error?: string;
+  /** Optional stable machine-readable error code */
+  error_code?: string;
 }
 
 export interface NeighborScopeRecord {
@@ -2342,7 +2344,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
           restart_required?: boolean;
           data?: RadioFrontendApplyResult;
         },
-        any
+        ErrorResponse
       >({
         path: `/radio_frontend`,
         method: 'POST',
@@ -2412,7 +2414,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<SuccessResponse, any>({
+      this.request<SuccessResponse, ErrorResponse>({
         path: `/update_radio_config`,
         method: 'POST',
         body: data,
@@ -3351,7 +3353,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<SuccessResponse, any>({
+      this.request<SuccessResponse, ErrorResponse>({
         path: `/save_cad_settings`,
         method: 'POST',
         body: data,
@@ -5773,7 +5775,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @secure
      */
     configImportCreate: (data: ConfigImportRequest, params: RequestParams = {}) =>
-      this.request<ConfigImportResult, ConfigImportResult | void>({
+      this.request<ConfigImportResult, ConfigImportResult | void | ErrorResponse>({
         path: `/config_import`,
         method: 'POST',
         body: data,

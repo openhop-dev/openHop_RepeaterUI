@@ -104,6 +104,20 @@ function running() {
   };
 }
 
+async function copiedSetupPrompt(wrapper: VueWrapper): Promise<string> {
+  const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText },
+  });
+  await wrapper.get('[data-testid="mcp-copy-prompt"]').trigger('click');
+  await flushPromises();
+  expect(writeText).toHaveBeenCalledTimes(1);
+  const prompt = writeText.mock.calls[0][0];
+  expect(prompt).toBe(wrapper.get<HTMLTextAreaElement>('textarea').element.value);
+  return prompt;
+}
+
 describe('MCP settings (new API design fixtures)', () => {
   it('keeps only compact connection overrides behind Edit with server-resolved automatic URL', async () => {
     running();
@@ -142,6 +156,33 @@ describe('MCP settings (new API design fixtures)', () => {
     expect(w.text()).not.toContain('config.yaml');
     expect(ApiService.post).not.toHaveBeenCalled();
   });
+
+  it.each(['read_only', 'read_write'])(
+    'explains discovered radio management without adding controls for %s',
+    async (access) => {
+      running();
+      const w = await panel();
+      await w.get('[data-testid="mcp-token-access"]').setValue(access);
+      const help = w.get('[data-testid="mcp-management-help"]').text();
+      expect(help).toContain('Discover available native tools');
+      expect(help).toContain('saved configuration');
+      expect(help).toContain('running topology');
+      expect(help).toContain('per-radio diagnostics');
+      expect(help).toContain('Read/write');
+      expect(help).toContain('your request');
+      expect(help).toContain('actual grant');
+      expect(help).toContain('read-only preview');
+      expect(help).toContain('saving for restart');
+      expect(w.findAll('select')).toHaveLength(1);
+      expect(w.find('input[type="password"]').exists()).toBe(false);
+      expect(
+        w
+          .findAll('button')
+          .some((button) => /add radio|remove radio|preview topology/i.test(button.text())),
+      ).toBe(false);
+      expect(ApiService.post).not.toHaveBeenCalled();
+    },
+  );
 
   it('warns about replacement tokens only when the connection URL override changes', async () => {
     running();
@@ -1013,7 +1054,7 @@ describe('MCP settings (new API design fixtures)', () => {
     await flushPromises();
     await w.get('[data-testid="mcp-edit"]').trigger('click');
     await w.get('[data-testid="mcp-url"]').setValue('http://unsaved.example.test/mcp');
-    const prompt = w.get<HTMLTextAreaElement>('textarea').element.value;
+    const prompt = await copiedSetupPrompt(w);
     expect(prompt.match(/https?:\/\/\S+/g)).toEqual([current.runtime.effective_endpoint]);
     expect(prompt).not.toContain(previous!);
     expect(prompt).not.toContain('http://unsaved.example.test/mcp');
@@ -1117,6 +1158,112 @@ describe('MCP settings (new API design fixtures)', () => {
     await w.get('[data-testid="mcp-token-access"]').setValue('read_write');
     expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe(prompt);
   });
+
+  it.each(['read_only', 'read_write'])(
+    'copies discovery-led topology preview instructions without granting draft %s authority',
+    async (access) => {
+      running();
+      const w = await panel();
+      await w.get('[data-testid="mcp-token-access"]').setValue(access);
+      await w.get('[data-testid="mcp-token-name"]').setValue('Unissued management agent');
+      const prompt = await copiedSetupPrompt(w);
+      expect(prompt).toContain(
+        'During connection setup: Do not install, start, upgrade, restart, or reconfigure the server',
+      );
+      expect(prompt).toContain(
+        'During initial verification do not change configuration, send radio traffic, restart the repeater, or invoke administrative APIs',
+      );
+      expect(prompt).toContain('Read-only credentials cannot write');
+      expect(prompt).toContain('writes only when the operator explicitly requests them');
+      expect(prompt).toContain('the token grants openhop:write');
+      expect(prompt).toContain('For later operator-requested topology changes');
+      expect(prompt).toContain(
+        'inspect saved radio/fabric configuration separately from loaded/running topology',
+      );
+      expect(prompt).toContain('opaque current revision');
+      expect(prompt).toContain('bounded typed edits');
+      expect(prompt).toContain('add, remove or rename radios');
+      expect(prompt).toContain('default radio, fabric routing or RF settings');
+      expect(prompt).toContain('advertised non-mutating topology preview');
+      expect(prompt).toContain('without persistence, hardware I/O, restarts or transmissions');
+      expect(prompt).toContain('Review validation results');
+      expect(prompt).toContain('current expected revision');
+      expect(prompt).toContain('pass the inspected revision unchanged');
+      expect(prompt).toContain('persist for restart without silently changing live routing');
+      expect(prompt).toContain('Renames must update references');
+      expect(prompt).toContain('Stale or concurrent changes must fail without mutation');
+      expect(prompt).toContain('report the gap and request an explicitly authorized alternative');
+      expect(prompt).toContain('never silently fall back to shell, raw YAML or owner APIs');
+      expect(prompt).toContain('separately authorized recovery or simple mode controls');
+      expect(prompt).toContain('do not require a topology preview for unrelated controls');
+      expect(prompt).not.toContain('Unissued management agent');
+      expect(prompt).not.toMatch(/\b(?:get|inspect|preview|apply|update|set|restart)_[a-z_]+\b/);
+      await w
+        .get('[data-testid="mcp-token-access"]')
+        .setValue(access === 'read_only' ? 'read_write' : 'read_only');
+      expect(await copiedSetupPrompt(w)).toBe(prompt);
+      expect(ApiService.post).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([tokenInfo, writableTokenInfo])(
+    'copies server-side TCP credential reference guidance without disclosing the $access token',
+    async (info) => {
+      running();
+      const secret = 'synthetic-management-mcp-secret';
+      vi.mocked(ApiService.post).mockResolvedValue(ok({ token: secret, token_info: info }));
+      const w = await panel();
+      await w.get('[data-testid="mcp-token-access"]').setValue(info.access);
+      await w.get('[data-testid="mcp-token-name"]').setValue(info.name);
+      await w.get('[data-testid="mcp-create"]').trigger('click');
+      await flushPromises();
+      expect(document.querySelector<HTMLInputElement>('[data-testid="mcp-raw-token"]')?.value).toBe(
+        secret,
+      );
+      const prompt = await copiedSetupPrompt(w);
+      expect(prompt).toContain(
+        'Reuse stored TCP-radio credentials only through discovered supported server-side references',
+      );
+      expect(prompt).toContain('not HTTP Basic sensor passwords');
+      expect(prompt).toContain(
+        'Never retrieve or copy stored credential values or request them in chat',
+      );
+      expect(prompt).not.toContain(secret);
+      expect(prompt).not.toContain(info.name);
+      expect(ApiService.post).toHaveBeenCalledExactlyOnceWith('/mcp/create_token', {
+        name: info.name,
+        access: info.access,
+        expires_days: 365,
+      });
+    },
+  );
+
+  it.each(['read_only', 'read_write'])(
+    'copies fresh write and restart verification guidance for %s without executing controls',
+    async (access) => {
+      running();
+      const w = await panel();
+      await w.get('[data-testid="mcp-token-access"]').setValue(access);
+      const prompt = await copiedSetupPrompt(w);
+      expect(prompt).toContain('After any requested write, perform fresh readback');
+      expect(prompt).toContain('saved, applied, restart-required and unknown separately');
+      expect(prompt).toContain('Do not automatically retry an uncertain write');
+      expect(prompt).toContain('inspect fresh state before requesting any further action');
+      expect(prompt).toContain('Restart scheduling is not completion');
+      expect(prompt).toContain('after an explicitly authorized restart');
+      expect(prompt).toContain('reconnect and perform fresh post-restart inspection');
+      expect(prompt).toContain(
+        'same radio IDs, default radio, fabric routing and effective RF settings',
+      );
+      expect(prompt).toContain('against the saved desired state');
+      expect(prompt).toContain('bounded per-radio diagnostics');
+      expect(prompt).toContain('cached transport state where supported');
+      expect(prompt).toContain('local physical-egress outcomes are not proof of remote delivery');
+      expect(prompt).toContain('report it as unverified');
+      expect(prompt).toContain('do not send radio traffic merely to verify setup');
+      expect(ApiService.post).not.toHaveBeenCalled();
+    },
+  );
 
   it('leaves unissued token details without a connection-save guard or writes', async () => {
     running();
