@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 
 const buildScript = `
   import { build } from 'vite';
@@ -14,6 +15,7 @@ const buildScript = `
       name: 'configuration-edit-probe', enforce: 'pre',
       transform(code, id) {
         if (id.endsWith('/LetsMeshSettings.vue')) {
+          if (process.argv[2] === 'broken') throw new Error('intentional build failure');
           if (process.argv[2] === 'probe') {
             return code.replace("'Save Settings'", "'Save Settings (probe)'");
           }
@@ -42,12 +44,33 @@ it('keeps unrelated production assets unchanged after a Configuration edit', () 
     execFileSync(process.execPath, ['--input-type=module', '-e', buildScript, destination, variant], {
       env: { ...process.env, NODE_ENV: 'production' },
     });
-    return snapshot(destination);
+    const files = snapshot(destination);
+    expect(files.has('frontend-build.json')).toBe(true);
+    const manifest = JSON.parse(readFileSync(join(destination, 'frontend-build.json'), 'utf8'));
+    const assets = new Map(files);
+    assets.delete('frontend-build.json');
+    expect(manifest.files).toEqual(Object.fromEntries([...assets].map(([path, content]) => [
+      path, createHash('sha256').update(Buffer.from(content, 'base64')).digest('hex'),
+    ])));
+    expect(manifest.source.commit).toBe(execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim());
+    expect(manifest.source.dirty ?? false).toBe(execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim() !== '');
+    // The provenance must change with the asset checksums; compare chunks separately.
+    files.delete('frontend-build.json');
+    return files;
   };
 
   try {
     const before = compile('before');
     expect(compile('identical')).toEqual(before);
+
+    // A failed build must not relabel output left by a previous source revision.
+    const previousManifestPath = join(root, 'before', 'frontend-build.json');
+    const previousManifest = JSON.parse(readFileSync(previousManifestPath, 'utf8'));
+    previousManifest.source.commit = '0'.repeat(40);
+    const previousManifestText = JSON.stringify(previousManifest);
+    writeFileSync(previousManifestPath, previousManifestText);
+    expect(() => compile('before', 'broken')).toThrow();
+    expect(readFileSync(previousManifestPath, 'utf8')).toBe(previousManifestText);
 
     const after = compile('edited', 'probe');
     const dependencyEdit = compile('dependency', 'dependency');
