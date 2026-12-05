@@ -3,7 +3,7 @@ import { ref, computed, watch } from 'vue';
 
 const ALL_PACKET_TYPES = [
   'REQ', 'RESPONSE', 'TXT_MSG', 'ACK', 'ADVERT', 'GRP_TXT',
-  'GRP_DATA', 'ANON_REQ', 'PATH', 'TRACE', 'RAW_CUSTOM',
+  'GRP_DATA', 'ANON_REQ', 'PATH', 'TRACE', 'MULTIPART', 'CONTROL', 'RAW_CUSTOM',
 ];
 
 interface Broker {
