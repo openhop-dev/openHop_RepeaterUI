@@ -36,6 +36,8 @@ export default defineConfig(async ({ command, mode }) => {
     build: {
       outDir: '../openhop_repeater/repeater/web/html',
       emptyOutDir: true,
+      // Keep chunk imports stable so one page edit does not rename unrelated bundles.
+      chunkImportMap: true,
       chunkSizeWarningLimit: 5000,
     },
   }
