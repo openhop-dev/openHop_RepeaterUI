@@ -273,6 +273,7 @@ function syncForm() {
   customBrokers.value = Array.isArray(c.brokers)
     ? (c.brokers as Record<string, unknown>[]).map(b => ({
         ...mkBroker(b as Partial<Omit<CustomBroker, '_id'>>),
+        disallowedInput: Array.isArray(b.disallowed_packet_types) ? [...b.disallowed_packet_types] : [],
         previous_name: typeof b.name === 'string' ? b.name : undefined,
       }))
     : [];

@@ -700,13 +700,13 @@ defineExpose({
 watch(
   () => props.adverts,
   () => {
-    if (map && hasValidCoordinates.value) {
+    if (hasValidCoordinates.value && (map || props.adverts.length > 0)) {
       setTimeout(() => {
         initializeOpenStreetMap();
       }, 100);
     }
   },
-  { immediate: false },
+  { immediate: false, deep: true },
 );
 
 // If base coordinates arrive after mount (slow stats response on marginal links),
