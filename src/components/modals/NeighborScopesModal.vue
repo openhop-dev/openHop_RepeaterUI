@@ -1,12 +1,17 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useNeighborLocale } from '@/composables/useNeighborLocale';
 import { computed } from 'vue';
 import { Tag } from '@lucide/vue';
 import Spinner from '@/components/ui/Spinner.vue';
-import { formatPubkey, formatTimestamp, formatTimeAgo } from '@/utils/formatters';
-import { describeScopes, UNSCOPED_WILDCARD } from '@/utils/neighborScopes';
+import { formatPubkey } from '@/utils/formatters';
+import { UNSCOPED_WILDCARD } from '@/utils/neighborScopes';
 import type { NeighborScopeRecord } from '@/generated/openapi';
 
 defineOptions({ name: 'NeighborScopesModal' });
+const { t } = useI18n();
+const { describeScopes, formatTimestamp, formatTimeAgo } = useNeighborLocale();
+
 
 interface Neighbor {
   pubkey: string;
@@ -94,27 +99,29 @@ const addScope = (name: string) => {
   <Teleport to="body">
     <Transition name="modal">
       <div v-if="show && neighbor" class="modal-backdrop" @click.self="close">
-        <div class="modal-card-glass max-w-md overflow-hidden" @click.stop>
+        <div class="modal-card-glass max-w-md max-h-[90dvh] flex flex-col overflow-hidden" @click.stop>
           <!-- Header -->
           <div
-            class="bg-gradient-to-r from-primary/20 to-accent-cyan/20 border-b border-stroke-subtle dark:border-stroke/opacity-light px-6 py-4"
+            class="bg-gradient-to-r from-primary/20 to-accent-cyan/20 border-b border-stroke-subtle dark:border-stroke/opacity-light px-4 sm:px-6 py-4 shrink-0"
           >
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex items-start gap-3">
                 <div class="p-2 bg-accent-cyan/opacity-medium dark:bg-primary/opacity-medium rounded-lg">
                   <Tag class="w-5 h-5 text-accent-cyan dark:text-primary" :stroke-width="2" />
                 </div>
-                <div>
-                  <h2 class="text-xl font-bold text-content-primary">Region Scopes</h2>
+                <div class="min-w-0 break-words [overflow-wrap:anywhere]">
+                  <h2 class="text-xl font-bold text-content-primary">{{ t('neighbors.scopeHeading') }}</h2>
                   <p class="text-sm text-content-secondary dark:text-content-muted">
-                    {{ neighbor.node_name || 'Unknown Node' }}
+                    {{ neighbor.node_name || t('neighbors.unknownNode') }}
                     <span class="font-mono text-xs">({{ formatPubkey(neighbor.pubkey) }})</span>
                   </p>
                 </div>
               </div>
               <button
                 @click="close"
-                class="p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary"
+                type="button"
+                :aria-label="t('neighbors.closeScopes')"
+                class="min-h-11 min-w-11 shrink-0 p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary"
               >
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
@@ -129,11 +136,11 @@ const addScope = (name: string) => {
           </div>
 
           <!-- Content -->
-          <div class="p-6 space-y-4">
+          <div class="p-4 sm:p-6 space-y-4 overflow-y-auto min-h-0">
             <!-- Scopes -->
             <div>
               <div class="text-content-secondary dark:text-content-muted text-sm mb-2">
-                Scopes served
+                {{ t('neighbors.scopesServed') }}
               </div>
 
               <template v-if="display.state === 'scoped'">
@@ -142,7 +149,7 @@ const addScope = (name: string) => {
                     v-for="badge in scopeBadges"
                     :key="badge.name"
                     :class="[
-                      'inline-flex items-center gap-1 pl-2 rounded-full text-xs border',
+                      'max-w-full inline-flex items-center gap-1 pl-2 rounded-full text-xs border',
                       badge.canAdd ? 'pr-1' : 'pr-2',
                       badge.shared
                         ? 'bg-accent-green/opacity-medium border-accent-green/opacity-heavy text-accent-green'
@@ -150,19 +157,19 @@ const addScope = (name: string) => {
                     ]"
                     :title="
                       badge.shared
-                        ? `This repeater also serves ${badge.name}`
+                        ? t('neighbors.scopeShared', { name: badge.name })
                         : badge.canAdd
-                          ? `Add ${badge.name} to this repeater`
-                          : `This repeater does not flood unscoped traffic`
+                          ? t('neighbors.scopeAdd', { name: badge.name })
+                          : t('neighbors.scopeNoFlood')
                     "
                   >
-                    <span class="py-1">{{ badge.name }}</span>
+                    <span class="min-w-0 py-1 break-words [overflow-wrap:anywhere]">{{ badge.name }}</span>
                     <button
                       v-if="badge.canAdd"
                       type="button"
-                      class="flex items-center justify-center w-5 h-5 rounded-full text-accent-green hover:bg-accent-green/opacity-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      class="flex items-center justify-center w-11 h-11 sm:w-5 sm:h-5 shrink-0 rounded-full text-accent-green hover:bg-accent-green/opacity-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       :disabled="addingScope !== null"
-                      :aria-label="`Add ${badge.name} to this repeater`"
+                      :aria-label="t('neighbors.scopeAdd', { name: badge.name })"
                       @click="addScope(badge.name)"
                     >
                       <Spinner v-if="badge.busy" size="xs" color="current" />
@@ -183,12 +190,10 @@ const addScope = (name: string) => {
                     </button>
                   </span>
                 </div>
-                <p class="text-content-muted text-xs mt-2">
-                  <span class="text-accent-green">Green</span> is a scope this repeater also
-                  serves; press
-                  <span class="text-accent-green font-medium">+</span> to start serving one it
-                  does not.
-                </p>
+                <i18n-t keypath="neighbors.scopeLegend" tag="p" class="text-content-muted text-xs mt-2">
+                  <template #green><span class="text-accent-green">{{ t('neighbors.green') }}</span></template>
+                  <template #plus><span class="text-accent-green font-medium">+</span></template>
+                </i18n-t>
               </template>
 
               <div v-else-if="display.state === 'unscoped'" class="flex items-center gap-2">
@@ -198,15 +203,15 @@ const addScope = (name: string) => {
                   *
                 </span>
                 <span class="text-content-secondary dark:text-content-muted text-sm">
-                  Unscoped traffic only
+                  {{ t('neighbors.unscopedTraffic') }}
                 </span>
               </div>
 
               <p v-else class="text-content-muted text-sm">
                 {{
                   display.state === 'unknown'
-                    ? 'This repeater has not been asked for its scopes yet.'
-                    : display.summary + '. No scopes have ever been recorded for it.'
+                    ? t('neighbors.neverAsked')
+                    : t('neighbors.noScopesRecorded', { summary: display.summary })
                 }}
               </p>
             </div>
@@ -217,15 +222,15 @@ const addScope = (name: string) => {
               class="text-xs text-content-muted space-y-1 border-t border-stroke-subtle dark:border-stroke/opacity-light pt-3"
             >
               <div v-if="respondedAt" class="flex items-center justify-between gap-3">
-                <span>Answered</span>
+                <span>{{ t('neighbors.answered') }}</span>
                 <span :title="respondedAt.absolute">{{ respondedAt.relative }}</span>
               </div>
               <div v-if="queriedAt" class="flex items-center justify-between gap-3">
-                <span>Last query</span>
+                <span>{{ t('neighbors.lastQuery') }}</span>
                 <span :title="queriedAt.absolute">
                   {{ queriedAt.relative }}
                   <template v-if="record && record.status !== 'responded'">
-                    — {{ record.status === 'timeout' ? 'no reply' : 'could not send' }}
+                    — {{ record.status === 'timeout' ? t('neighbors.timeout') : t('neighbors.sendFailed') }}
                   </template>
                 </span>
               </div>
@@ -250,8 +255,7 @@ const addScope = (name: string) => {
                 />
               </svg>
               <p class="text-xs text-content-secondary dark:text-content-muted leading-relaxed">
-                These scopes are from an earlier answer — the most recent query did not get a
-                reply, so they may be out of date.
+                {{ t('neighbors.staleWarning') }}
               </p>
             </div>
 
@@ -274,8 +278,7 @@ const addScope = (name: string) => {
                 />
               </svg>
               <p class="text-xs text-content-secondary dark:text-content-muted leading-relaxed">
-                This repeater was last heard multi-hop. The scope request is sent direct with no
-                path, so it will only be answered by a neighbour in radio range.
+                {{ t('neighbors.multiHopWarning') }}
               </p>
             </div>
 
@@ -291,25 +294,25 @@ const addScope = (name: string) => {
             <div v-if="loading" class="flex items-center gap-3 text-sm">
               <Spinner size="sm" />
               <div>
-                <p class="text-content-primary">Asking for scopes…</p>
+                <p class="text-content-primary">{{ t('neighbors.asking') }}</p>
                 <p class="text-content-muted text-xs">
-                  One direct request; the reply usually lands within a few seconds.
+                  {{ t('neighbors.queryDescription') }}
                 </p>
               </div>
             </div>
           </div>
 
           <!-- Footer -->
-          <div class="border-t border-stroke-subtle dark:border-stroke/opacity-light px-6 py-4">
-            <div class="flex gap-3">
-              <button type="button" class="modal-btn-cancel" @click="close">Close</button>
+          <div class="border-t border-stroke-subtle dark:border-stroke/opacity-light px-4 sm:px-6 py-4 shrink-0">
+            <div class="flex flex-col min-[390px]:flex-row gap-3">
+              <button type="button" class="modal-btn-cancel" @click="close">{{ t('neighbors.close') }}</button>
               <button
                 type="button"
                 class="modal-btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
                 :disabled="loading"
                 @click="runQuery"
               >
-                {{ display.state === 'unknown' ? 'Query Scopes' : 'Query Again' }}
+                {{ display.state === 'unknown' ? t('neighbors.queryScopes') : t('neighbors.queryAgain') }}
               </button>
             </div>
           </div>

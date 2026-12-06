@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, inject } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import type { NavItemConfig } from '@/config/navigation'
 import { NAV_ACTION_HANDLERS_KEY } from '@/config/navActionHandlers'
@@ -16,6 +17,8 @@ const props = defineProps<{
 }>()
 
 const route = useRoute()
+const { t } = useI18n()
+const label = computed(() => props.item.labelKey ? t(props.item.labelKey) : props.item.label)
 const router = useRouter()
 
 const depth = computed(() => props.depth ?? 0)
@@ -129,7 +132,7 @@ const iconClass = computed(() =>
   }">
     <button :class="buttonClass" @click="handleClick">
       <component :is="item.icon" v-if="item.icon" :class="iconClass" />
-      <span class="nav-label flex-1 text-left">{{ item.label }}</span>
+      <span class="nav-label flex-1 text-left">{{ label }}</span>
       <ChevronDown
         v-if="isGroup"
         :class="['w-3 h-3 flex-shrink-0 transition-transform duration-200 text-content-muted', visibleExpanded ? 'rotate-180' : '']"

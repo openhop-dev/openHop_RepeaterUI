@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { computed, ref, watch } from 'vue';
 import { useSystemStore } from '@/stores/system';
 import { useSignalQuality } from '@/composables/useSignalQuality';
 import Spinner from '@/components/ui/Spinner.vue';
 import SignalBars from '@/components/ui/SignalBars.vue';
+
+const { t } = useI18n();
 
 interface PingResult {
   target_id: string;
@@ -62,7 +65,7 @@ const calculateToA = computed(() => {
 });
 
 const getRTTStatus = computed(() => {
-  if (!props.result) return { color: 'text-content-muted', label: 'Unknown' };
+  if (!props.result) return { color: 'text-content-muted', label: t('ping.unknown') };
 
   const rtt = props.result.rtt_ms;
   const toaMs = calculateToA.value;
@@ -76,12 +79,12 @@ const getRTTStatus = computed(() => {
 
   // Very lenient thresholds for LoRa mesh networks with potential congestion
   if (rtt < expectedRTT * 2.5)
-    return { color: 'text-accent-green', label: 'Fast' };
+    return { color: 'text-accent-green', label: t('ping.fast') };
   if (rtt < expectedRTT * 4)
-    return { color: 'text-accent-amber', label: 'Normal' };
+    return { color: 'text-accent-amber', label: t('ping.normal') };
   if (rtt < expectedRTT * 7)
-    return { color: 'text-accent-orange', label: 'Slow' };
-  return { color: 'text-accent-red', label: 'Very Slow' };
+    return { color: 'text-accent-orange', label: t('ping.slow') };
+  return { color: 'text-accent-red', label: t('ping.verySlow') };
 });
 
 
@@ -102,7 +105,8 @@ const getSignalStrength = computed(() => {
 const effectiveHashMode = computed<0 | 1 | 2>(() => {
   if (!props.result) return 0;
   if (props.result.path_hash_mode !== undefined) {
-    return props.result.path_hash_mode as 0 | 1 | 2;
+    const mode = props.result.path_hash_mode;
+    return mode === 1 || mode === 2 ? mode : 0;
   }
   // Infer from widest hop string length (strip leading "0x" if present)
   const maxLen = props.result.path.reduce((max, hop) => {
@@ -115,11 +119,6 @@ const effectiveHashMode = computed<0 | 1 | 2>(() => {
 });
 
 const isMultiByteMode = computed(() => effectiveHashMode.value > 0);
-
-const hashModeLabel = computed(() => {
-  const labels: Record<number, string> = { 0: '1-byte', 1: '2-byte', 2: '3-byte' };
-  return labels[effectiveHashMode.value] ?? '1-byte';
-});
 
 // Animate packet traveling through path when result arrives
 watch(
@@ -186,16 +185,19 @@ const close = () => {
         @click.self="close"
       >
         <div
-          class="modal-card-glass max-w-md overflow-hidden"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="t('ping.title')"
+          class="modal-card-glass max-w-md max-h-[90dvh] flex flex-col overflow-hidden"
           @click.stop
         >
           <!-- Header -->
           <div
-            class="bg-gradient-to-r from-primary/20 to-accent-cyan/20 border-b border-stroke-subtle dark:border-stroke/opacity-light px-6 py-4"
+            class="bg-gradient-to-r from-primary/20 to-accent-cyan/20 border-b border-stroke-subtle dark:border-stroke/opacity-light px-4 sm:px-6 py-4 shrink-0"
           >
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-3">
-                <div class="p-2 bg-accent-cyan/opacity-medium dark:bg-primary/opacity-medium rounded-lg">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0 flex items-start gap-3">
+                <div class="hidden min-[390px]:block shrink-0 p-2 bg-accent-cyan/opacity-medium dark:bg-primary/opacity-medium rounded-lg">
                   <svg
                     class="w-5 h-5 text-accent-cyan dark:text-primary"
                     fill="none"
@@ -210,9 +212,9 @@ const close = () => {
                     />
                   </svg>
                 </div>
-                <div>
+                <div class="min-w-0 [overflow-wrap:anywhere]">
                   <h2 class="text-xl font-bold text-content-primary">
-                    Ping Result
+                    {{ t('ping.title') }}
                   </h2>
                   <p v-if="nodeName" class="text-sm text-content-secondary dark:text-content-muted">
                     {{ nodeName }}
@@ -220,8 +222,10 @@ const close = () => {
                 </div>
               </div>
               <button
+                type="button"
+                :aria-label="t('ping.closeLabel')"
                 @click="close"
-                class="p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary"
+                class="min-h-11 min-w-11 shrink-0 p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary"
               >
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
@@ -236,13 +240,13 @@ const close = () => {
           </div>
 
           <!-- Content -->
-          <div class="p-6">
+          <div class="min-h-0 overflow-y-auto p-4 sm:p-6 [overflow-wrap:anywhere]">
             <!-- Loading State -->
             <div v-if="loading" class="text-center py-8">
               <Spinner size="lg" class="mx-auto mb-4" />
-              <p class="text-content-secondary dark:text-content-muted">Sending ping...</p>
+              <p class="text-content-secondary dark:text-content-muted">{{ t('ping.sending') }}</p>
               <p class="text-content-muted text-sm mt-1">
-                Waiting for response...
+                {{ t('ping.waiting') }}
               </p>
             </div>
 
@@ -265,7 +269,7 @@ const close = () => {
                   />
                 </svg>
               </div>
-              <h3 class="text-accent-red font-semibold mb-2">Ping Failed</h3>
+              <h3 class="text-accent-red font-semibold mb-2">{{ t('ping.failed') }}</h3>
               <p class="text-content-secondary dark:text-content-muted text-sm">{{ error }}</p>
             </div>
 
@@ -275,8 +279,8 @@ const close = () => {
               <div
                 class="p-4"
               >
-                <div class="flex items-center gap-2 mb-2">
-                  <span class="text-content-secondary dark:text-content-muted text-sm">Round-Trip Time</span>
+                <div class="flex flex-wrap items-center gap-2 mb-2">
+                  <span class="text-content-secondary dark:text-content-muted text-sm">{{ t('ping.rtt') }}</span>
                   <span
                     :class="[
                       'text-xs font-medium px-2 py-1 rounded-full',
@@ -296,7 +300,7 @@ const close = () => {
               </div>
 
               <!-- Signal Metrics -->
-              <div class="grid grid-cols-3 gap-3">
+              <div class="grid grid-cols-2 min-[480px]:grid-cols-3 gap-3">
                 <!-- RSSI -->
                 <div
                   class="p-4"
@@ -321,13 +325,13 @@ const close = () => {
 
                 <!-- Signal Strength -->
                 <div
-                  class="p-4"
+                  class="col-span-2 min-[480px]:col-span-1 p-4"
                 >
-                  <div class="text-content-secondary dark:text-content-muted text-sm mb-2">Signal</div>
+                  <div class="text-content-secondary dark:text-content-muted text-sm mb-2">{{ t('ping.signal') }}</div>
                   <div class="flex items-center gap-2">
                     <SignalBars :bars="getSignalStrength.bars" :color="getSignalStrength.color" />
                     <span class="text-sm font-medium" :class="getSignalStrength.color">
-                      {{ getSignalStrength.quality }}
+                      {{ t('packets.' + getSignalStrength.quality.toLowerCase()) }}
                     </span>
                   </div>
                 </div>
@@ -353,12 +357,10 @@ const close = () => {
                 </svg>
                 <div class="text-xs leading-relaxed">
                   <p class="font-semibold text-accent-amber mb-0.5">
-                    {{ hashModeLabel }} path hashes active
+                    {{ t('ping.hashesActive', { bytes: effectiveHashMode + 1 }) }}
                   </p>
                   <p class="text-content-secondary dark:text-content-muted">
-                    This result uses multi-byte path hashes. The repeater being traced must be
-                    running firmware that supports multi-byte path hashes. Repeaters on older
-                    firmware will not respond to or correctly route these trace packets.
+                    {{ t('ping.warning') }}
                   </p>
                 </div>
               </div>
@@ -368,10 +370,12 @@ const close = () => {
                 class="p-4"
               >
                 <div class="text-content-secondary dark:text-content-muted text-sm mb-3">
-                  Network Path
+                  {{ t('ping.path') }}
                 </div>
                 <div class="relative">
-                  <div class="flex items-center gap-2 overflow-x-auto pb-2">
+                  <div tabindex="0"
+                    :aria-label="t('ping.path')"
+                    class="max-w-full flex items-center gap-2 overflow-x-auto pb-2">
                     <div
                       v-for="(hop, index) in result.path"
                       :key="index"
@@ -428,29 +432,29 @@ const close = () => {
                   </div>
                 </div>
                 <div
-                  class="text-content-muted text-xs mt-2 flex items-center justify-between"
+                  class="text-content-muted text-xs mt-2 flex flex-wrap items-center justify-between gap-2"
                 >
-                  <span>{{ result.path.length }} hop{{ result.path.length !== 1 ? 's' : '' }}</span>
+                  <span>{{ t('ping.hops', result.path.length) }}</span>
                   <span v-if="isAnimating" class="text-accent-cyan dark:text-primary animate-pulse"
-                    >● Tracing route...</span
+                    >{{ t('ping.tracing') }}</span
                   >
                 </div>
               </div>
 
               <!-- Metadata -->
               <div
-                class="flex items-center justify-between text-xs text-content-muted pt-2"
+                class="flex flex-wrap items-center justify-between gap-2 text-xs text-content-muted pt-2"
               >
-                <span>Target: {{ result.target_id }}</span>
-                <span>Tag: #{{ result.tag }}</span>
+                <span>{{ t('ping.target', { target: result.target_id }) }}</span>
+                <span>{{ t('ping.tag', { tag: result.tag }) }}</span>
               </div>
             </div>
           </div>
 
           <!-- Footer -->
-          <div class="border-t border-stroke-subtle dark:border-stroke/opacity-light px-6 py-4">
+          <div class="border-t border-stroke-subtle dark:border-stroke/opacity-light px-4 sm:px-6 py-4 shrink-0">
             <div class="modal-actions">
-              <button type="button" class="modal-btn-primary" @click="close">Close</button>
+              <button type="button" class="min-h-11 modal-btn-primary" @click="close">{{ t('ping.close') }}</button>
             </div>
           </div>
         </div>

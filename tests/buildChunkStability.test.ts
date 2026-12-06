@@ -17,7 +17,9 @@ const buildScript = `
         if (id.endsWith('/LetsMeshSettings.vue')) {
           if (process.argv[2] === 'broken') throw new Error('intentional build failure');
           if (process.argv[2] === 'probe') {
-            return code.replace("'Save Settings'", "'Save Settings (probe)'");
+            const label = "t('settings.LetsMeshSettings.saveSettings')";
+            if (!code.includes(label)) throw new Error('Configuration edit probe did not match');
+            return code.replace(label, label + " + ' (probe)'");
           }
           if (process.argv[2] === 'dependency') {
             return code.replace('<script setup lang="ts">', '<script setup lang="ts">\\nimport BuildProbe from "@/views/Help.vue";\\nconsole.log(BuildProbe);');

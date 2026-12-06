@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import Spinner from '@/components/ui/Spinner.vue';
 import { formatPubkey } from '@/utils/formatters';
+
+const { t } = useI18n();
 
 defineOptions({ name: 'DiscoveredRegions' });
 
@@ -32,26 +35,25 @@ const emit = defineEmits<{
 }>();
 
 const reportedBy = (region: DiscoveredRegion) =>
-  `Reported by ${region.neighbors.length} neighbour${region.neighbors.length === 1 ? '' : 's'}: ` +
-  region.neighbors.map((pubkey) => formatPubkey(pubkey)).join(', ');
+  t('settings.DiscoveredRegions.reportedBy', { count: region.neighbors.length, neighbors: region.neighbors.map((pubkey) => formatPubkey(pubkey)).join(', ') });
 </script>
 
 <template>
-  <div class="cfg-section space-y-4 h-full flex flex-col">
-    <div class="flex items-start justify-between gap-3">
-      <div>
-        <h3 class="text-lg font-semibold text-content-primary">Discovered Regions</h3>
+  <div class="cfg-section min-w-0 max-w-full space-y-4 h-full flex flex-col">
+    <div class="flex flex-col sm:flex-row items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h3 class="text-lg font-semibold text-content-primary">{{ t('settings.DiscoveredRegions.discoveredRegions') }}</h3>
         <p class="text-content-secondary dark:text-content-muted text-xs mt-1">
-          Regions neighbouring repeaters reported when their scopes were queried.
+          {{ t('settings.DiscoveredRegions.regionsNeighbouringRepeatersReportedWhenTheirScopesWere') }}
         </p>
       </div>
       <button
-        class="cfg-btn-secondary flex-shrink-0"
+        class="min-h-11 min-w-11 max-w-full cfg-btn-secondary flex-shrink-0"
         :disabled="loading"
-        title="Re-read the stored scope answers"
+        :title="t('settings.DiscoveredRegions.reReadTheStoredScopeAnswers')"
         @click="emit('refresh')"
       >
-        Refresh
+        {{ t('settings.DiscoveredRegions.refresh') }}
       </button>
     </div>
 
@@ -59,23 +61,22 @@ const reportedBy = (region: DiscoveredRegion) =>
     <div v-if="loading" class="flex items-center py-8">
       <Spinner />
       <span class="ml-2 text-content-secondary dark:text-content-muted">
-        Loading discovered regions…
+        {{ t('settings.DiscoveredRegions.loadingDiscoveredRegions') }}
       </span>
     </div>
 
     <!-- Error -->
     <div v-else-if="error" class="text-center py-8">
-      <div class="text-accent-red mb-2">⚠️ Could not load discovered regions</div>
+      <div class="text-accent-red mb-2">{{ t('settings.DiscoveredRegions.couldNotLoadDiscoveredRegions') }}</div>
       <div class="text-content-secondary dark:text-content-muted text-sm">{{ error }}</div>
-      <button class="cfg-btn-secondary mt-4" @click="emit('refresh')">Retry</button>
+      <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary mt-4" @click="emit('refresh')">{{ t('settings.DiscoveredRegions.retry') }}</button>
     </div>
 
     <!-- Empty -->
     <div v-else-if="regions.length === 0" class="text-center py-8">
-      <div class="text-content-muted mb-2">No regions discovered yet</div>
+      <div class="text-content-muted mb-2">{{ t('settings.DiscoveredRegions.noRegionsDiscoveredYet') }}</div>
       <div class="text-content-muted/opacity-heavy text-sm">
-        Query a repeater's scopes from the Neighbors page, or wait for the next neighbours
-        publication cycle.
+        {{ t('settings.DiscoveredRegions.queryARepeaterSScopesFromTheNeighbors') }}
       </div>
     </div>
 
@@ -114,8 +115,7 @@ const reportedBy = (region: DiscoveredRegion) =>
               <span class="truncate">{{ region.name }}</span>
             </div>
             <div class="text-content-muted text-[10px] sm:text-xs truncate" :title="reportedBy(region)">
-              {{ region.neighbors.length }}
-              neighbour{{ region.neighbors.length === 1 ? '' : 's' }}
+              {{ t('settings.DiscoveredRegions.neighborCount', region.neighbors.length) }}
             </div>
           </div>
 
@@ -123,15 +123,15 @@ const reportedBy = (region: DiscoveredRegion) =>
             v-if="region.carried"
             class="text-accent-green text-xs whitespace-nowrap flex-shrink-0"
           >
-            Carried
+            {{ t('settings.DiscoveredRegions.carried') }}
           </span>
           <button
             v-else
             type="button"
-            class="flex items-center justify-center w-6 h-6 flex-shrink-0 rounded-full text-accent-green hover:bg-accent-green/opacity-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            class="min-h-11 min-w-11 max-w-full flex items-center justify-center w-6 h-6 flex-shrink-0 rounded-full text-accent-green hover:bg-accent-green/opacity-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             :disabled="!canAdd"
-            :aria-label="`Add region ${region.name}`"
-            :title="canAdd ? `Add ${region.name} to the region list` : 'Click Edit Settings first'"
+            :aria-label="t('settings.DiscoveredRegions.addRegionValue', { p0: region.name })"
+            :title="canAdd ? t('settings.DiscoveredRegions.addValueToTheRegionList', { p0: region.name }) : t('settings.DiscoveredRegions.clickEditSettingsFirst')"
             @click="emit('add', region.name)"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -147,11 +147,10 @@ const reportedBy = (region: DiscoveredRegion) =>
       </ul>
       <p class="text-content-muted text-xs">
         <template v-if="canAdd">
-          <span class="text-accent-green font-medium">+</span> adds a region to the list on the
-          left; it is created when you save.
+          <span class="text-accent-green font-medium">+</span> {{ t('settings.DiscoveredRegions.addsARegionToTheListOnThe') }}
         </template>
         <template v-else>
-          Click "Edit Settings" to add a discovered region to the list on the left.
+          {{ t('settings.DiscoveredRegions.clickEditSettingsToAddADiscoveredRegion') }}
         </template>
       </p>
     </template>

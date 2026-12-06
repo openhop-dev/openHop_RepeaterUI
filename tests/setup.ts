@@ -4,6 +4,10 @@
  * Any module that reads them at import time (pinia's devtools hook, our config
  * cache) throws before a single test runs. Replace them with in-memory Storage.
  */
+import { beforeEach } from 'vitest';
+import { config } from '@vue/test-utils';
+import { i18n, setLocale } from '@/i18n';
+
 function createMemoryStorage(): Storage {
   const entries = new Map<string, string>();
   return {
@@ -30,3 +34,9 @@ for (const key of ['localStorage', 'sessionStorage'] as const) {
     Object.defineProperty(target, key, { value: storage, configurable: true, writable: true });
   }
 }
+
+config.global.plugins.push(i18n);
+beforeEach(() => {
+  setLocale('en');
+  localStorage.removeItem('openhop.locale');
+});

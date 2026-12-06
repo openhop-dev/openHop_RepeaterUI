@@ -5,7 +5,6 @@ import DashboardLayout from '@/layouts/DashboardLayout.vue';
 import { useTheme } from '@/composables/useTheme';
 import { useConnectionLifecycle } from '@/composables/useConnectionLifecycle';
 import ConnectionSnackbar from '@/components/ui/ConnectionSnackbar.vue';
-import BootstrapModal from '@/components/modals/BootstrapModal.vue';
 import { useAppRuntimeStore } from '@/stores/appRuntime';
 
 const route = useRoute();
@@ -56,8 +55,7 @@ onUnmounted(() => {
   <!-- Direct render for login page (no layout) -->
   <router-view v-else />
 
-  <ConnectionSnackbar />
-  <BootstrapModal v-if="showLayout" />
+  <ConnectionSnackbar :show-startup="showLayout" />
 </template>
 
 <style>
