@@ -24,7 +24,12 @@ export function getClientId(): string {
  * Get stored JWT token
  */
 export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    // A storage policy must leave the login page accessible, not grant access.
+    return null;
+  }
 }
 
 /**

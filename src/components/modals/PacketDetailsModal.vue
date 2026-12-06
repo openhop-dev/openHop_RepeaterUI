@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { computed, ref, watch } from 'vue';
 import { useSignalQuality } from '@/composables/useSignalQuality';
 import SignalBars from '@/components/ui/SignalBars.vue';
 import ApiService from '@/utils/api';
 defineOptions({ name: 'PacketDetailsModal' });
+const { t, locale } = useI18n();
 
 const { getSignalQuality } = useSignalQuality();
 
@@ -235,7 +237,7 @@ const lookupNameByHashStart = (hashStart: string): NameLookupMatch | null => {
 
 // Format timestamp
 const formatFullTime = (timestamp: number) => {
-  return new Date(timestamp * 1000).toLocaleString();
+  return new Date(timestamp * 1000).toLocaleString(locale.value);
 };
 
 // Get status styling
@@ -247,10 +249,10 @@ const getStatusClass = (packet: Packet) => {
 };
 
 const getStatusText = (packet: Packet) => {
-  if (!packet.transmitted) return 'Dropped';
-  if (packet.is_duplicate) return 'Duplicate';
-  if (packet.drop_reason) return 'Dropped';
-  return 'Forwarded';
+  if (!packet.transmitted) return t('packets.dropped');
+  if (packet.is_duplicate) return t('packets.duplicate');
+  if (packet.drop_reason) return t('packets.dropped');
+  return t('packets.forwarded');
 };
 
 interface PacketDifference {
@@ -307,14 +309,14 @@ const formatComparableValue = (
     return `${normalized}${suffix}`;
   }
   if (typeof value === 'boolean') {
-    return value ? 'Yes' : 'No';
+    return value ? t('packets.yes') : t('packets.no');
   }
   return value || 'N/A';
 };
 
 const formatPathForCompare = (path?: string[] | string | null): string => {
   const parsed = parsePathString(path);
-  if (parsed.length === 0) return 'None';
+  if (parsed.length === 0) return t('packets.none');
   return parsed.join(' → ').toUpperCase();
 };
 
@@ -339,16 +341,21 @@ const formatEffectivePathForCompare = (packet: Packet): string => {
 
 const collectPacketDifferences = (base: Packet, duplicate: Packet): PacketDifference[] => {
   const differences: PacketDifference[] = [];
-  const addDifference = (label: string, currentValue: string, duplicateValue: string) => {
-    if (currentValue !== duplicateValue) {
+  const addDifference = (
+    label: string,
+    currentValue: string,
+    duplicateValue: string,
+    different = currentValue !== duplicateValue,
+  ) => {
+    if (different) {
       differences.push({ label, currentValue, duplicateValue });
     }
   };
 
-  addDifference('Type', getPacketTypeName(base.type), getPacketTypeName(duplicate.type));
-  addDifference('Route', getRouteName(base.route), getRouteName(duplicate.route));
-  addDifference('Status', getStatusText(base), getStatusText(duplicate));
-  addDifference('Length', `${base.length}B`, `${duplicate.length}B`);
+  addDifference(t('packets.type'), getPacketTypeName(base.type), getPacketTypeName(duplicate.type));
+  addDifference(t('packets.route'), getRouteName(base.route), getRouteName(duplicate.route));
+  addDifference(t('packets.status'), getStatusText(base), getStatusText(duplicate));
+  addDifference(t('packets.length'), `${base.length}B`, `${duplicate.length}B`);
   addDifference(
     'RSSI',
     formatComparableValue(base.rssi, ' dBm', 0),
@@ -360,35 +367,38 @@ const collectPacketDifferences = (base: Packet, duplicate: Packet): PacketDiffer
     formatComparableValue(duplicate.snr, ' dB', 1),
   );
   addDifference(
-    'Score',
+    t('packets.score'),
     formatComparableValue(base.score, '', 2),
     formatComparableValue(duplicate.score, '', 2),
   );
   addDifference(
-    'TX Delay',
+    t('packets.txDelay'),
     formatComparableValue(base.tx_delay_ms, ' ms', 1),
     formatComparableValue(duplicate.tx_delay_ms, ' ms', 1),
   );
   addDifference(
-    'RX Radio',
-    formatComparableValue(base.rx_radio_id || 'N/A'),
-    formatComparableValue(duplicate.rx_radio_id || 'N/A'),
+    t('packets.rxRadio'),
+    formatComparableValue(base.rx_radio_id || '—'),
+    formatComparableValue(duplicate.rx_radio_id || '—'),
+    (base.rx_radio_id || null) !== (duplicate.rx_radio_id || null),
   );
   addDifference(
-    'TX Radio',
-    formatComparableValue(base.tx_radio_id || 'N/A'),
-    formatComparableValue(duplicate.tx_radio_id || 'N/A'),
+    t('packets.txRadio'),
+    formatComparableValue(base.tx_radio_id || '—'),
+    formatComparableValue(duplicate.tx_radio_id || '—'),
+    (base.tx_radio_id || null) !== (duplicate.tx_radio_id || null),
   );
-  addDifference('Source', formatComparableValue(base.src_hash), formatComparableValue(duplicate.src_hash));
+  addDifference(t('packets.source'), formatComparableValue(base.src_hash), formatComparableValue(duplicate.src_hash));
   addDifference(
-    'Destination',
-    formatComparableValue(base.dst_hash || 'Broadcast'),
-    formatComparableValue(duplicate.dst_hash || 'Broadcast'),
+    t('packets.destination'),
+    formatComparableValue(base.dst_hash || t('packets.broadcast')),
+    formatComparableValue(duplicate.dst_hash || t('packets.broadcast')),
   );
   addDifference(
-    'Drop Reason',
-    formatComparableValue(base.drop_reason || 'None'),
-    formatComparableValue(duplicate.drop_reason || 'None'),
+    t('packets.dropReason'),
+    formatComparableValue(base.drop_reason || '—'),
+    formatComparableValue(duplicate.drop_reason || '—'),
+    (base.drop_reason || null) !== (duplicate.drop_reason || null),
   );
   return differences;
 };
@@ -436,7 +446,7 @@ const getPacketTypeName = (type: number) => {
     10: 'Multi-part Packet',
     15: 'Custom Packet',
   };
-  return types[type] || `Unknown Type (${type})`;
+  return types[type] || t('packets.unknownType', { type });
 };
 
 // Route type mapping (MeshCore official specification)
@@ -447,12 +457,12 @@ const getRouteName = (route: number) => {
     2: 'Direct',
     3: 'Transport Direct',
   };
-  return routes[route] || `Unknown Route (${route})`;
+  return routes[route] || t('packets.unknownRoute', { route });
 };
 
 // Format payload with line breaks every 32 characters
 const formatPayload = (payload?: string) => {
-  if (!payload) return 'None';
+  if (!payload) return t('packets.none');
   // Format with more hex bytes per line for better width utilization
   // Group by 2-character hex bytes, then create lines of 32 bytes (64 hex chars)
   const cleanPayload = payload.replace(/\s+/g, '').toUpperCase();
@@ -497,16 +507,16 @@ const parseAdvertPayload = (
       if (payloadHex.length >= offset + 64) {
         const pubKeyHex = payloadHex.slice(offset, offset + 64);
         sections.push({
-          name: 'Public Key',
+          name: t('packets.publicKey'),
           byteRange: `${(baseOffset + offset) / 2}-${(baseOffset + offset + 63) / 2}`,
           hexData: pubKeyHex.match(/.{8}/g)?.join(' ') || pubKeyHex,
-          description: 'Ed25519 public key of the node (32 bytes)',
+          description: t('packets.publicKeyDescription'),
           fields: [
             {
               bits: '0-255',
-              name: 'Ed25519 Public Key',
+              name: t('packets.ed25519PublicKey'),
               value: `${pubKeyHex.slice(0, 16)}...${pubKeyHex.slice(-16)}`,
-              binary: '32 bytes (256 bits)',
+              binary: t('packets.byteBits', { bytes: 32, bits: 256 }),
             },
           ],
         });
@@ -520,15 +530,15 @@ const parseAdvertPayload = (
         const date = new Date(timestamp * 1000);
 
         sections.push({
-          name: 'Timestamp',
+          name: t('packets.timestamp'),
           byteRange: `${(baseOffset + offset) / 2}-${(baseOffset + offset + 7) / 2}`,
           hexData: timestampHex.match(/.{2}/g)?.join(' ') || timestampHex,
-          description: 'Unix timestamp of advertisement',
+          description: t('packets.timestampDescription'),
           fields: [
             {
               bits: '0-31',
-              name: 'Unix Timestamp',
-              value: `${timestamp} (${date.toLocaleString()})`,
+              name: t('packets.unixTimestamp'),
+              value: `${timestamp} (${date.toLocaleString(locale.value)})`,
               binary: timestamp.toString(2).padStart(32, '0'),
             },
           ],
@@ -540,16 +550,16 @@ const parseAdvertPayload = (
       if (payloadHex.length >= offset + 128) {
         const signatureHex = payloadHex.slice(offset, offset + 128);
         sections.push({
-          name: 'Signature',
+          name: t('packets.signature'),
           byteRange: `${(baseOffset + offset) / 2}-${(baseOffset + offset + 127) / 2}`,
           hexData: signatureHex.match(/.{8}/g)?.join(' ') || signatureHex,
-          description: 'Ed25519 signature of public key, timestamp, and appdata',
+          description: t('packets.signatureDescription'),
           fields: [
             {
               bits: '0-511',
-              name: 'Ed25519 Signature',
+              name: t('packets.ed25519Signature'),
               value: `${signatureHex.slice(0, 16)}...${signatureHex.slice(-16)}`,
-              binary: '64 bytes (512 bits)',
+              binary: t('packets.byteBits', { bytes: 64, bits: 512 }),
             },
           ],
         });
@@ -564,16 +574,16 @@ const parseAdvertPayload = (
     } else {
       // This appears to be just AppData portion - try to parse it directly
       sections.push({
-        name: 'ADVERT AppData (Partial)',
+        name: t('packets.partialAdvert'),
         byteRange: `${baseOffset / 2}-${baseOffset / 2 + payloadBytes - 1}`,
         hexData: payloadHex.match(/.{2}/g)?.join(' ') || payloadHex,
-        description: `Partial ADVERT data - appears to be just AppData portion (${payloadBytes} bytes)`,
+        description: t('packets.partialAdvertDescription', { bytes: payloadBytes }),
         fields: [
           {
             bits: `0-${payloadBytes * 8 - 1}`,
-            name: 'Partial Data',
-            value: `${payloadBytes} bytes - attempting to decode as AppData`,
-            binary: `${payloadBytes} bytes (${payloadBytes * 8} bits)`,
+            name: t('packets.partialData'),
+            value: t('packets.partialDecode', { bytes: payloadBytes }),
+            binary: t('packets.byteBits', { bytes: payloadBytes, bits: payloadBytes * 8 }),
           },
         ],
       });
@@ -583,16 +593,16 @@ const parseAdvertPayload = (
     }
   } catch (error) {
     sections.push({
-      name: 'ADVERT Parse Error',
+      name: t('packets.advertParseError'),
       byteRange: 'N/A',
       hexData: payloadHex.slice(0, 32) + '...',
-      description: 'Failed to parse ADVERT payload structure',
+      description: t('packets.advertParseDescription'),
       fields: [
         {
           bits: 'N/A',
-          name: 'Error',
-          value: `Parse error: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          binary: 'Invalid',
+          name: t('packets.error'),
+          value: t('packets.parseErrorDetail', { error: error instanceof Error ? error.message : t('common.unknownError') }),
+          binary: t('packets.invalid'),
         },
       ],
     });
@@ -623,13 +633,13 @@ const parseAppData = (
       name: 'AppData',
       byteRange: `${baseOffset / 2}-${baseOffset / 2 + appDataBytes - 1}`,
       hexData: appDataHex.match(/.{2}/g)?.join(' ') || appDataHex,
-      description: `Node advertisement application data (${appDataBytes} bytes)`,
+      description: t('packets.nodeAppData', { bytes: appDataBytes }),
       fields: [
         {
           bits: `0-${appDataBytes * 8 - 1}`,
-          name: 'Application Data',
-          value: `${appDataBytes} bytes (contains flags, location, name, etc.)`,
-          binary: `${appDataBytes} bytes (${appDataBytes * 8} bits)`,
+          name: t('packets.applicationData'),
+          value: t('packets.appDataContent', { bytes: appDataBytes }),
+          binary: t('packets.byteBits', { bytes: appDataBytes, bits: appDataBytes * 8 }),
         },
       ],
     });
@@ -647,25 +657,25 @@ const parseAppData = (
       const hasFeature2 = !!(flagsByte & 0x40);
       const hasName = !!(flagsByte & 0x80);
 
-      if (flagsByte & 0x01) flagDescriptions.push('is chat node');
-      if (flagsByte & 0x02) flagDescriptions.push('is repeater');
-      if (flagsByte & 0x04) flagDescriptions.push('is room server');
-      if (flagsByte & 0x08) flagDescriptions.push('is sensor');
-      if (hasLocation) flagDescriptions.push('has location');
-      if (hasFeature1) flagDescriptions.push('has feature 1');
-      if (hasFeature2) flagDescriptions.push('has feature 2');
-      if (hasName) flagDescriptions.push('has name');
+      if (flagsByte & 0x01) flagDescriptions.push(t('packets.flagChat'));
+      if (flagsByte & 0x02) flagDescriptions.push(t('packets.flagRepeater'));
+      if (flagsByte & 0x04) flagDescriptions.push(t('packets.flagRoom'));
+      if (flagsByte & 0x08) flagDescriptions.push(t('packets.flagSensor'));
+      if (hasLocation) flagDescriptions.push(t('packets.flagLocation'));
+      if (hasFeature1) flagDescriptions.push(t('packets.flagFeature1'));
+      if (hasFeature2) flagDescriptions.push(t('packets.flagFeature2'));
+      if (hasName) flagDescriptions.push(t('packets.flagName'));
 
       sections.push({
-        name: 'AppData Flags',
+        name: t('packets.appDataFlags'),
         byteRange: `${(baseOffset + appDataOffset) / 2}`,
         hexData: `0x${appDataHex.slice(appDataOffset, appDataOffset + 2)}`,
-        description: 'Flags indicating which optional fields are present',
+        description: t('packets.flagsDescription'),
         fields: [
           {
             bits: '0-7',
-            name: 'Flags',
-            value: flagDescriptions.join(', ') || 'none',
+            name: t('packets.flags'),
+            value: flagDescriptions.join(', ') || t('packets.none'),
             binary: flagsByte.toString(2).padStart(8, '0'),
           },
         ],
@@ -698,21 +708,21 @@ const parseAppData = (
         const longitude = lngSigned / 1000000.0;
 
         sections.push({
-          name: 'Location Data',
+          name: t('packets.locationData'),
           byteRange: `${(baseOffset + appDataOffset) / 2}-${(baseOffset + appDataOffset + 15) / 2}`,
           hexData: `${latHex.match(/.{2}/g)?.join(' ') || latHex} ${lngHex.match(/.{2}/g)?.join(' ') || lngHex}`,
-          description: 'GPS coordinates (latitude and longitude)',
+          description: t('packets.locationDescription'),
           fields: [
             {
               bits: '0-31',
-              name: 'Latitude',
-              value: `${latitude.toFixed(6)}° (raw: ${latSigned})`,
+              name: t('packets.latitude'),
+              value: t('packets.rawCoordinate', { coordinate: latitude.toFixed(6), raw: latSigned }),
               binary: latSigned.toString(2).padStart(32, '0'),
             },
             {
               bits: '32-63',
-              name: 'Longitude',
-              value: `${longitude.toFixed(6)}° (raw: ${lngSigned})`,
+              name: t('packets.longitude'),
+              value: t('packets.rawCoordinate', { coordinate: longitude.toFixed(6), raw: lngSigned }),
               binary: lngSigned.toString(2).padStart(32, '0'),
             },
           ],
@@ -726,14 +736,14 @@ const parseAppData = (
         const feature1Value = parseInt(feature1Hex, 16);
 
         sections.push({
-          name: 'Feature 1',
+          name: t('packets.feature1'),
           byteRange: `${(baseOffset + appDataOffset) / 2}-${(baseOffset + appDataOffset + 3) / 2}`,
           hexData: feature1Hex.match(/.{2}/g)?.join(' ') || feature1Hex,
-          description: 'Reserved feature 1 (2 bytes)',
+          description: t('packets.feature1Description'),
           fields: [
             {
               bits: '0-15',
-              name: 'Feature 1 Value',
+              name: t('packets.feature1Value'),
               value: `${feature1Value}`,
               binary: feature1Value.toString(2).padStart(16, '0'),
             },
@@ -748,14 +758,14 @@ const parseAppData = (
         const feature2Value = parseInt(feature2Hex, 16);
 
         sections.push({
-          name: 'Feature 2',
+          name: t('packets.feature2'),
           byteRange: `${(baseOffset + appDataOffset) / 2}-${(baseOffset + appDataOffset + 3) / 2}`,
           hexData: feature2Hex.match(/.{2}/g)?.join(' ') || feature2Hex,
-          description: 'Reserved feature 2 (2 bytes)',
+          description: t('packets.feature2Description'),
           fields: [
             {
               bits: '0-15',
-              name: 'Feature 2 Value',
+              name: t('packets.feature2Value'),
               value: `${feature2Value}`,
               binary: feature2Value.toString(2).padStart(16, '0'),
             },
@@ -777,16 +787,16 @@ const parseAppData = (
           .replace(/\.+$/, ''); // Remove trailing dots
 
         sections.push({
-          name: 'Node Name',
+          name: t('packets.nodeName'),
           byteRange: `${(baseOffset + appDataOffset) / 2}-${(baseOffset + appDataHex.length - 1) / 2}`,
           hexData: nameHex.match(/.{2}/g)?.join(' ') || nameHex,
-          description: `Node name string (${nameBytes.length} bytes)`,
+          description: t('packets.nodeNameDescription', { bytes: nameBytes.length }),
           fields: [
             {
               bits: `0-${nameBytes.length * 8 - 1}`,
-              name: 'Node Name',
+              name: t('packets.nodeName'),
               value: `"${nameString}"`,
-              binary: `ASCII text (${nameBytes.length} bytes)`,
+              binary: t('packets.asciiText', { bytes: nameBytes.length }),
             },
           ],
         });
@@ -794,16 +804,16 @@ const parseAppData = (
     }
   } catch (error) {
     sections.push({
-      name: 'AppData Parse Error',
+      name: t('packets.appDataParseError'),
       byteRange: 'N/A',
       hexData: appDataHex.slice(0, Math.min(32, appDataHex.length)),
-      description: 'Failed to parse AppData structure',
+      description: t('packets.appDataParseDescription'),
       fields: [
         {
           bits: 'N/A',
-          name: 'Error',
-          value: `Parse error: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          binary: 'Invalid',
+          name: t('packets.error'),
+          value: t('packets.parseErrorDetail', { error: error instanceof Error ? error.message : t('common.unknownError') }),
+          binary: t('packets.invalid'),
         },
       ],
     });
@@ -844,7 +854,7 @@ const getPathDisplayName = (
 ) => {
   if (isLocal) {
     return {
-      name: 'This repeater',
+      name: t('packets.thisRepeater'),
       matchDetail: '',
       matchConfidence: null,
       matchCandidates: [],
@@ -853,21 +863,21 @@ const getPathDisplayName = (
   if (resolvedMatch) {
     return {
       name: resolvedMatch.name,
-      matchDetail: `${resolvedMatch.confidencePercent}% key match`,
+      matchDetail: t('packets.keyMatch', { confidence: resolvedMatch.confidencePercent }),
       matchConfidence: resolvedMatch.confidencePercent,
       matchCandidates: resolvedMatch.candidates,
     };
   }
   if (!hashValue) {
     return {
-      name: 'Unknown contact',
+      name: t('packets.unknownContact'),
       matchDetail: '',
       matchConfidence: null,
       matchCandidates: [],
     };
   }
   return {
-    name: 'Unknown contact',
+    name: t('packets.unknownContact'),
     matchDetail: '',
     matchConfidence: null,
     matchCandidates: [],
@@ -1052,26 +1062,26 @@ const parsePacketStructure = (
         };
 
         sections.push({
-          name: 'Header',
+          name: t('packets.header'),
           byteRange: '0',
           hexData: `0x${headerByte}`,
-          description: 'Contains routing type, payload type, and payload version',
+          description: t('packets.headerDescription'),
           fields: [
             {
               bits: '0-1',
-              name: 'Route Type',
-              value: routeTypeNames[routeType] || 'Unknown',
+              name: t('packets.routeType'),
+              value: routeTypeNames[routeType] || t('packets.unknown'),
               binary: routeType.toString(2).padStart(2, '0'),
             },
             {
               bits: '2-5',
-              name: 'Payload Type',
-              value: payloadTypeNames[payloadType] || 'Unknown',
+              name: t('packets.payloadType'),
+              value: payloadTypeNames[payloadType] || t('packets.unknown'),
               binary: payloadType.toString(2).padStart(4, '0'),
             },
             {
               bits: '6-7',
-              name: 'Version',
+              name: t('packets.version'),
               value: payloadVersion.toString(),
               binary: payloadVersion.toString(2).padStart(2, '0'),
             },
@@ -1087,20 +1097,20 @@ const parsePacketStructure = (
           const code2 = parseInt(transportHex.slice(4, 8), 16);
 
           sections.push({
-            name: 'Transport Codes',
+            name: t('packets.transportCodes'),
             byteRange: '1-4',
             hexData: `${transportHex.slice(0, 4)} ${transportHex.slice(4, 8)}`,
-            description: '2x 16-bit transport codes for routing optimization',
+            description: t('packets.transportDescription'),
             fields: [
               {
                 bits: '0-15',
-                name: 'Code 1',
+                name: t('packets.code1'),
                 value: code1.toString(),
                 binary: code1.toString(2).padStart(16, '0'),
               },
               {
                 bits: '16-31',
-                name: 'Code 2',
+                name: t('packets.code2'),
                 value: code2.toString(),
                 binary: code2.toString(2).padStart(16, '0'),
               },
@@ -1118,20 +1128,20 @@ const parsePacketStructure = (
           const pathByteLen = hopCount * hashSize;
 
           sections.push({
-            name: 'Path Length',
+            name: t('packets.pathLength'),
             byteRange: `${offset / 2}`,
             hexData: `0x${pathLenByte}`,
-            description: `${hopCount} hop${hopCount !== 1 ? 's' : ''}, ${hashSize}-byte hash${hashSize > 1 ? 'es' : ''} (${pathByteLen} bytes)`,
+            description: t('packets.pathLengthDescription', { hops: hopCount, size: hashSize, bytes: pathByteLen }, hopCount),
             fields: [
               {
                 bits: '6-7',
-                name: 'Hash Size',
-                value: `${hashSize}-byte`,
+                name: t('packets.hashSize'),
+                value: t('packets.hashBytes', { size: hashSize }),
                 binary: ((pathLenRaw >> 6) & 0x03).toString(2).padStart(2, '0'),
               },
               {
                 bits: '0-5',
-                name: 'Hop Count',
+                name: t('packets.hopCount'),
                 value: `${hopCount}`,
                 binary: (pathLenRaw & 0x3f).toString(2).padStart(6, '0'),
               },
@@ -1147,15 +1157,15 @@ const parsePacketStructure = (
             const groupedHashes = pathHex.match(groupRegex) || [];
 
             sections.push({
-              name: 'Path Data',
+              name: t('packets.pathData'),
               byteRange: `${offset / 2}-${(offset + pathByteLen * 2 - 2) / 2}`,
               hexData: groupedHashes.join(' ') || pathHex,
-              description: `${hopCount} × ${hashSize}-byte routing hash${hopCount !== 1 ? 'es' : ''}`,
+              description: t('packets.routingHashes', { count: hopCount, size: hashSize }, hopCount),
               fields: groupedHashes.map((hash: string, i: number) => ({
                 bits: `${i * hashSize * 8}-${(i + 1) * hashSize * 8 - 1}`,
-                name: `Hop ${i + 1}`,
+                name: t('packets.hopNumber', { number: i + 1 }),
                 value: hash.toUpperCase(),
-                binary: `${hashSize} byte${hashSize > 1 ? 's' : ''}`,
+                binary: t('packets.byteCount', hashSize),
               })),
             });
             offset += pathByteLen * 2;
@@ -1174,16 +1184,16 @@ const parsePacketStructure = (
           } else {
             // Generic payload parsing for other types
             sections.push({
-              name: 'Payload Data',
+              name: t('packets.payloadData'),
               byteRange: `${offset / 2}-${offset / 2 + payloadBytes - 1}`,
               hexData: payloadHex.match(/.{2}/g)?.join(' ') || payloadHex,
-              description: 'Application data content',
+              description: t('packets.applicationDescription'),
               fields: [
                 {
                   bits: `0-${payloadBytes * 8 - 1}`,
-                  name: 'Application Data',
-                  value: `${payloadBytes} bytes`,
-                  binary: `${payloadBytes} bytes (${payloadBytes * 8} bits)`,
+                  name: t('packets.applicationData'),
+                  value: t('packets.byteCount', payloadBytes),
+                  binary: t('packets.byteBits', { bytes: payloadBytes, bits: payloadBytes * 8 }),
                 },
               ],
             });
@@ -1225,26 +1235,26 @@ const parsePacketStructure = (
         };
 
         sections.push({
-          name: 'Header',
+          name: t('packets.header'),
           byteRange: '0',
           hexData: `0x${cleanHeader}`,
-          description: 'Contains routing type, payload type, and payload version',
+          description: t('packets.headerDescription'),
           fields: [
             {
               bits: '0-1',
-              name: 'Route Type',
-              value: routeTypeNames[routeType] || 'Unknown',
+              name: t('packets.routeType'),
+              value: routeTypeNames[routeType] || t('packets.unknown'),
               binary: routeType.toString(2).padStart(2, '0'),
             },
             {
               bits: '2-5',
-              name: 'Payload Type',
-              value: payloadTypeNames[payloadType] || 'Unknown',
+              name: t('packets.payloadType'),
+              value: payloadTypeNames[payloadType] || t('packets.unknown'),
               binary: payloadType.toString(2).padStart(4, '0'),
             },
             {
               bits: '6-7',
-              name: 'Version',
+              name: t('packets.version'),
               value: payloadVersion.toString(),
               binary: payloadVersion.toString(2).padStart(2, '0'),
             },
@@ -1254,16 +1264,16 @@ const parsePacketStructure = (
         // Transport codes (if available in separate field)
         if (packet.transport_codes) {
           sections.push({
-            name: 'Transport Codes',
+            name: t('packets.transportCodes'),
             byteRange: '1-4',
             hexData: packet.transport_codes,
-            description: '2x 16-bit transport codes for routing optimization',
+            description: t('packets.transportDescription'),
             fields: [
               {
                 bits: '0-31',
-                name: 'Transport Codes',
+                name: t('packets.transportCodes'),
                 value: packet.transport_codes,
-                binary: 'Available in separate field',
+                binary: t('packets.separateField'),
               },
             ],
           });
@@ -1272,16 +1282,16 @@ const parsePacketStructure = (
         // Path information (using original_path/forwarded_path)
         if (packet.original_path && packet.original_path.length > 0) {
           sections.push({
-            name: 'Original Path',
+            name: t('packets.originalPath'),
             byteRange: '?',
             hexData: packet.original_path.join(' '),
-            description: `Original routing path (${packet.original_path.length} nodes)`,
+            description: t('packets.originalPathDescription', packet.original_path.length),
             fields: [
               {
                 bits: '0-?',
-                name: 'Path Nodes',
-                value: `${packet.original_path.length} nodes`,
-                binary: 'Available as node list',
+                name: t('packets.pathNodes'),
+                value: t('packets.nodes', packet.original_path.length),
+                binary: t('packets.nodeList'),
               },
             ],
           });
@@ -1289,16 +1299,16 @@ const parsePacketStructure = (
 
         if (packet.forwarded_path && packet.forwarded_path.length > 0) {
           sections.push({
-            name: 'Forwarded Path',
+            name: t('packets.forwardedPath'),
             byteRange: '?',
             hexData: packet.forwarded_path.join(' '),
-            description: `Forwarded routing path (${packet.forwarded_path.length} nodes)`,
+            description: t('packets.forwardedPathDescription', packet.forwarded_path.length),
             fields: [
               {
                 bits: '0-?',
-                name: 'Path Nodes',
-                value: `${packet.forwarded_path.length} nodes`,
-                binary: 'Available as node list',
+                name: t('packets.pathNodes'),
+                value: t('packets.nodes', packet.forwarded_path.length),
+                binary: t('packets.nodeList'),
               },
             ],
           });
@@ -1319,16 +1329,16 @@ const parsePacketStructure = (
         } else {
           // Generic payload parsing for other packet types
           sections.push({
-            name: 'Payload Data',
+            name: t('packets.payloadData'),
             byteRange: `0-${payloadBytes - 1}`,
             hexData: cleanPayload.match(/.{2}/g)?.join(' ') || cleanPayload,
-            description: `Application data content (${payloadBytes} bytes)`,
+            description: t('packets.applicationBytes', { bytes: payloadBytes }),
             fields: [
               {
                 bits: `0-${payloadBytes * 8 - 1}`,
-                name: 'Application Data',
-                value: `${payloadBytes} bytes`,
-                binary: `${payloadBytes} bytes (${payloadBytes * 8} bits)`,
+                name: t('packets.applicationData'),
+                value: t('packets.byteCount', payloadBytes),
+                binary: t('packets.byteBits', { bytes: payloadBytes, bits: payloadBytes * 8 }),
               },
             ],
           });
@@ -1338,16 +1348,16 @@ const parsePacketStructure = (
   } catch {
     // Fallback for errors
     sections.push({
-      name: 'Parse Error',
+      name: t('packets.parseError'),
       byteRange: 'N/A',
-      hexData: 'Error',
-      description: 'Unable to parse packet structure',
+      hexData: t('packets.error'),
+      description: t('packets.parseDescription'),
       fields: [
         {
           bits: 'N/A',
-          name: 'Error',
-          value: 'Parse failed',
-          binary: 'Invalid',
+          name: t('packets.error'),
+          value: t('packets.parseFailed'),
+          binary: t('packets.invalid'),
         },
       ],
     });
@@ -1383,27 +1393,27 @@ const getLbtCongestionLevel = (attempts: number) => {
       level: 'none',
       color: 'text-accent-green',
       bgColor: 'bg-accent-green/opacity-medium',
-      label: 'Clear Channel',
+      label: t('packets.clearChannel'),
     };
   if (attempts <= 1)
     return {
       level: 'low',
       color: 'text-accent-cyan',
       bgColor: 'bg-accent-cyan/opacity-medium',
-      label: 'Light Traffic',
+      label: t('packets.lightTraffic'),
     };
   if (attempts <= 2)
     return {
       level: 'moderate',
       color: 'text-accent-amber',
       bgColor: 'bg-accent-amber/opacity-medium',
-      label: 'Moderate Congestion',
+      label: t('packets.moderateCongestion'),
     };
   return {
     level: 'high',
     color: 'text-accent-orange',
     bgColor: 'bg-accent-orange/opacity-medium',
-    label: 'Heavy Congestion',
+    label: t('packets.heavyCongestion'),
   };
 };
 
@@ -1487,7 +1497,7 @@ watch(
             <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between p-4 sm:p-6 lg:p-8 pb-3 sm:pb-4 shrink-0 gap-3 sm:gap-4">
               <div class="min-w-0 flex-1">
                 <h2 class="text-lg sm:text-2xl font-bold text-content-primary mb-1">
-                  Packet Details
+                  {{ t('packets.details') }}
                 </h2>
                 <div class="flex flex-wrap gap-2 mt-2">
                   <span class="inline-flex items-center rounded-full bg-accent-cyan/opacity-light text-accent-cyan px-2 py-0.5 text-[11px] sm:text-xs font-medium max-w-full truncate">
@@ -1499,15 +1509,16 @@ watch(
                 </div>
               </div>
               <div class="w-full sm:w-auto flex flex-wrap items-center justify-between sm:justify-end gap-2 pt-1 sm:pt-0">
-                <div v-if="showPacketNavigation" class="flex items-center gap-2">
+                <div v-if="showPacketNavigation" class="packet-navigation flex items-center gap-2">
                   <div
                     class="flex items-center rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium overflow-hidden bg-background-mute dark:bg-white/opacity-subtle"
                   >
                     <button
                       type="button"
-                      class="w-8 h-8 flex items-center justify-center text-content-secondary dark:text-content-muted hover:text-primary hover:bg-primary/opacity-light transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      class="w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center text-content-secondary dark:text-content-muted hover:text-primary hover:bg-primary/opacity-light transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                       :disabled="!canGoPrevious"
-                      title="Previous packet (↑)"
+                      :title="t('packets.previousPacket')"
+                      :aria-label="t('packets.previousPacket')"
                       @click="showPreviousPacket"
                     >
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1521,9 +1532,10 @@ watch(
                     </button>
                     <button
                       type="button"
-                      class="w-8 h-8 flex items-center justify-center text-content-secondary dark:text-content-muted hover:text-primary hover:bg-primary/opacity-light transition-colors border-l border-stroke-subtle dark:border-stroke/opacity-medium disabled:opacity-40 disabled:cursor-not-allowed"
+                      class="w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center text-content-secondary dark:text-content-muted hover:text-primary hover:bg-primary/opacity-light transition-colors border-l border-stroke-subtle dark:border-stroke/opacity-medium disabled:opacity-40 disabled:cursor-not-allowed"
                       :disabled="!canGoNext"
-                      title="Next packet (↓)"
+                      :title="t('packets.nextPacket')"
+                      :aria-label="t('packets.nextPacket')"
                       @click="showNextPacket"
                     >
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1543,13 +1555,13 @@ watch(
                 <!-- Binary Toggle Button -->
                 <button
                   @click="showBinaryValues = !showBinaryValues"
-                  class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 rounded-lg transition-all duration-200"
+                  class="min-h-11 sm:min-h-0 flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 rounded-lg transition-all duration-200"
                   :class="
                     showBinaryValues
                       ? 'bg-accent-cyan/opacity-medium border border-accent-cyan/opacity-medium text-accent-cyan'
                       : 'bg-background-mute dark:bg-white/opacity-subtle border border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted'
                   "
-                  :title="showBinaryValues ? 'Hide binary values' : 'Show binary values'"
+                  :title="showBinaryValues ? t('packets.hideBinary') : t('packets.showBinary')"
                 >
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
@@ -1559,15 +1571,15 @@ watch(
                       d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"
                     ></path>
                   </svg>
-                  <span class="text-xs font-medium">Binary</span>
+                  <span class="text-xs font-medium">{{ t('packets.binary') }}</span>
                 </button>
                 <!-- Close Button -->
                 <button
                   type="button"
                   @click="emit('close')"
-                  aria-label="Close packet details"
-                  title="Close"
-                  class="w-9 h-9 flex items-center justify-center rounded-lg bg-background-mute dark:bg-white/opacity-light hover:bg-stroke-subtle dark:hover:bg-white/opacity-medium transition-colors duration-200 text-content-secondary dark:text-content-primary hover:text-content-primary dark:hover:text-content-primary"
+                  :aria-label="t('packets.closeDetails')"
+                  :title="t('packets.close')"
+                  class="w-11 h-11 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg bg-background-mute dark:bg-white/opacity-light hover:bg-stroke-subtle dark:hover:bg-white/opacity-medium transition-colors duration-200 text-content-secondary dark:text-content-primary hover:text-content-primary dark:hover:text-content-primary"
                 >
                   <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
@@ -1589,16 +1601,16 @@ watch(
                   class="text-base sm:text-lg font-semibold text-content-primary mb-4 flex items-center"
                 >
                   <div class="w-2 h-2 rounded-full bg-accent-cyan/opacity-light mr-3"></div>
-                  Basic Information
+                  {{ t('packets.basic') }}
                 </h3>
                 <div class="glass-card bg-background-mute/opacity-heavy dark:bg-white/opacity-subtle rounded-[15px] p-4">
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div class="space-y-3">
                       <div
-                        class="flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+                        class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
                       >
                         <span class="text-content-secondary dark:text-content-muted text-sm"
-                          >Timestamp</span
+                          >{{ t('packets.timestamp') }}</span
                         >
                         <span
                           class="text-content-primary font-mono text-sm"
@@ -1606,10 +1618,10 @@ watch(
                         >
                       </div>
                       <div
-                        class="flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+                        class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
                       >
                         <span class="text-content-secondary dark:text-content-muted text-sm"
-                          >Packet Hash</span
+                          >{{ t('packets.packetHash') }}</span
                         >
                         <span
                           class="text-content-primary font-mono text-xs break-all"
@@ -1618,10 +1630,10 @@ watch(
                       </div>
                       <div
                         v-if="packet.header"
-                        class="flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+                        class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
                       >
                         <span class="text-content-secondary dark:text-content-muted text-sm"
-                          >Header</span
+                          >{{ t('packets.header') }}</span
                         >
                         <span
                           class="text-content-primary font-mono text-xs"
@@ -1631,30 +1643,30 @@ watch(
                     </div>
                     <div class="space-y-3">
                       <div
-                        class="flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+                        class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
                       >
                         <span class="text-content-secondary dark:text-content-muted text-sm"
-                          >Type</span
+                          >{{ t('packets.type') }}</span
                         >
                         <span class="text-content-primary font-semibold"
                           >{{ packet.type }} ({{ getPacketTypeName(packet.type) }})</span
                         >
                       </div>
                       <div
-                        class="flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+                        class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
                       >
                         <span class="text-content-secondary dark:text-content-muted text-sm"
-                          >Route</span
+                          >{{ t('packets.route') }}</span
                         >
                         <span class="text-content-primary font-semibold"
                           >{{ packet.route }} ({{ getRouteName(packet.route) }})</span
                         >
                       </div>
                       <div
-                        class="flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+                        class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
                       >
                         <span class="text-content-secondary dark:text-content-muted text-sm"
-                          >Status</span
+                          >{{ t('packets.status') }}</span
                         >
                         <span class="font-semibold" :class="getStatusClass(packet)">{{
                           getStatusText(packet)
@@ -1671,7 +1683,7 @@ watch(
                   class="text-base sm:text-lg font-semibold text-content-primary mb-4 flex items-center"
                 >
                   <div class="w-2 h-2 rounded-full bg-accent-amber/opacity-heavy mr-3"></div>
-                  Linked Duplicates ({{ linkedDuplicateSummaries.length }})
+                  {{ t('packets.linkedDuplicates', { count: linkedDuplicateSummaries.length }) }}
                 </h3>
                 <div
                   class="bg-background-mute/opacity-heavy dark:bg-white/opacity-subtle rounded-[15px] p-4 border border-stroke-subtle dark:border-stroke/opacity-light space-y-3"
@@ -1683,7 +1695,7 @@ watch(
                   >
                     <div class="flex items-center justify-between gap-2 mb-2">
                       <span class="text-content-primary text-sm font-semibold">
-                        Duplicate #{{ duplicateIndex + 1 }}
+                        {{ t('packets.duplicateNumber', { number: duplicateIndex + 1 }) }}
                       </span>
                       <span class="text-content-secondary dark:text-content-muted text-xs font-mono">
                         {{ formatFullTime(duplicateSummary.packet.timestamp) }}
@@ -1692,7 +1704,7 @@ watch(
 
                     <div class="mb-2 flex flex-wrap items-start justify-between gap-2 py-1 border-b border-stroke-subtle/60 dark:border-stroke/opacity-light">
                       <span class="text-content-secondary dark:text-content-muted text-xs">
-                        Path
+                        {{ t('packets.path') }}
                       </span>
                       <span class="text-content-primary text-xs font-mono break-all text-right">
                         {{ duplicateSummary.effectivePath }}
@@ -1714,7 +1726,7 @@ watch(
                       </div>
                     </div>
                     <p v-else class="text-content-secondary dark:text-content-muted text-xs italic">
-                      No additional field differences beyond timestamp.
+                      {{ t('packets.noDifferences') }}
                     </p>
                   </div>
                 </div>
@@ -1726,25 +1738,25 @@ watch(
                   class="text-base sm:text-lg font-semibold text-content-primary mb-4 flex items-center"
                 >
                   <div class="w-2 h-2 rounded-full bg-accent-orange/opacity-light mr-3"></div>
-                  Payload Data
+                  {{ t('packets.payloadData') }}
                 </h3>
                 <div
                   class="bg-background-mute/opacity-heavy dark:bg-white/opacity-subtle rounded-[15px] p-4 border border-stroke-subtle dark:border-stroke/opacity-light"
                 >
                   <div class="space-y-3">
                     <div
-                      class="flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+                      class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
                     >
                       <span class="text-content-secondary dark:text-content-muted text-sm"
-                        >Payload Length</span
+                        >{{ t('packets.payloadLength') }}</span
                       >
                       <span class="text-content-primary"
-                        >{{ packet.payload_length || packet.length }} bytes</span
+                        >{{ t('packets.byteCount', packet.payload_length || packet.length) }}</span
                       >
                     </div>
                     <div v-if="packet.payload" class="pt-2">
                       <div class="text-content-secondary dark:text-content-muted text-sm mb-3">
-                        Payload Analysis
+                        {{ t('packets.payloadAnalysis') }}
                       </div>
 
                       <!-- Raw Hex Display -->
@@ -1754,7 +1766,7 @@ watch(
                         <div
                           class="text-content-secondary dark:text-content-muted text-xs mb-2 font-semibold"
                         >
-                          Raw Hex Data
+                          {{ t('packets.rawHex') }}
                         </div>
                         <div class="w-full overflow-x-auto">
                           <pre
@@ -1784,7 +1796,7 @@ watch(
                             {{ section.name }}
                           </h4>
                           <span class="text-content-muted text-xs"
-                            >Bytes {{ section.byteRange }}</span
+                            >{{ t('packets.bytesLabel') }} {{ section.byteRange }}</span
                           >
                         </div>
 
@@ -1804,10 +1816,10 @@ watch(
                             class="hidden md:grid gap-3 p-3 bg-background-mute dark:bg-white/opacity-subtle text-content-secondary dark:text-content-muted text-xs font-semibold uppercase tracking-wide"
                             :class="showBinaryValues ? 'grid-cols-4' : 'grid-cols-3'"
                           >
-                            <div class="min-w-0">Bits</div>
-                            <div class="min-w-0">Field</div>
-                            <div class="min-w-0">Value</div>
-                            <div v-if="showBinaryValues" class="min-w-0">Binary</div>
+                            <div class="min-w-0">{{ t('packets.bits') }}</div>
+                            <div class="min-w-0">{{ t('packets.field') }}</div>
+                            <div class="min-w-0">{{ t('packets.value') }}</div>
+                            <div v-if="showBinaryValues" class="min-w-0">{{ t('packets.binary') }}</div>
                           </div>
 
                           <!-- Desktop Field Rows -->
@@ -1848,7 +1860,7 @@ watch(
                               <div>
                                 <span
                                   class="text-content-secondary dark:text-content-muted text-xs uppercase tracking-wide"
-                                  >Bits:</span
+                                  >{{ t('packets.bits') }}</span
                                 >
                                 <div class="text-accent-cyan text-sm font-mono break-words">
                                   {{ field.bits }}
@@ -1857,7 +1869,7 @@ watch(
                               <div>
                                 <span
                                   class="text-content-secondary dark:text-content-muted text-xs uppercase tracking-wide"
-                                  >Field:</span
+                                  >{{ t('packets.field') }}</span
                                 >
                                 <div
                                   class="text-content-primary text-sm break-words"
@@ -1869,7 +1881,7 @@ watch(
                             <div>
                               <span
                                 class="text-content-secondary dark:text-content-muted text-xs uppercase tracking-wide"
-                                >Value:</span
+                                >{{ t('packets.value') }}</span
                               >
                               <div
                                 class="text-content-primary text-sm font-semibold break-all"
@@ -1881,7 +1893,7 @@ watch(
                             <div v-if="showBinaryValues">
                               <span
                                 class="text-content-secondary dark:text-content-muted text-xs uppercase tracking-wide"
-                                >Binary:</span
+                                >{{ t('packets.binary') }}</span
                               >
                               <div
                                 class="text-accent-orange text-xs font-mono break-all"
@@ -1904,9 +1916,9 @@ watch(
                     </div>
                     <div v-else class="py-2">
                       <span class="text-content-secondary dark:text-content-muted text-sm"
-                        >Payload:</span
+                        >{{ t('packets.payload') }}</span
                       >
-                      <span class="text-content-muted ml-2">None</span>
+                      <span class="text-content-muted ml-2">{{ t('packets.none') }}</span>
                     </div>
                   </div>
                 </div>
@@ -1918,7 +1930,7 @@ watch(
                   class="text-base sm:text-lg font-semibold text-content-primary mb-4 flex items-center"
                 >
                   <div class="w-2 h-2 rounded-full status-dot-secondary mr-3"></div>
-                  Path Information
+                  {{ t('packets.pathInformation') }}
                 </h3>
                 <div
                   class="bg-background-mute/opacity-heavy dark:bg-white/opacity-subtle rounded-[15px] p-4 border border-stroke-subtle dark:border-stroke/opacity-light"
@@ -1927,10 +1939,10 @@ watch(
                     <!-- Source and Destination -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div
-                        class="flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+                        class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
                       >
                         <span class="text-content-secondary dark:text-content-muted text-sm"
-                          >Source Hash</span
+                          >{{ t('packets.sourceHash') }}</span
                         >
                         <span
                           class="text-content-primary font-mono text-xs"
@@ -1940,14 +1952,14 @@ watch(
                               : ''
                           "
                         >
-                          {{ packet.src_hash || 'Unknown' }}
+                          {{ packet.src_hash || t('packets.unknown') }}
                         </span>
                       </div>
                       <div
-                        class="flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+                        class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
                       >
                         <span class="text-content-secondary dark:text-content-muted text-sm"
-                          >Destination Hash</span
+                          >{{ t('packets.destinationHash') }}</span
                         >
                         <span
                           class="text-content-primary font-mono text-xs"
@@ -1957,7 +1969,7 @@ watch(
                               : ''
                           "
                         >
-                          {{ packet.dst_hash || 'Broadcast' }}
+                          {{ packet.dst_hash || t('packets.broadcast') }}
                         </span>
                       </div>
                     </div>
@@ -1966,28 +1978,28 @@ watch(
                     <div v-if="getPathRows(packet).length > 0" class="py-2">
                       <div class="flex flex-wrap items-center gap-2 mb-3">
                         <span class="text-content-secondary dark:text-content-muted text-sm font-medium">
-                          Repeater Path View
+                          {{ t('packets.pathView') }}
                         </span>
                         <span class="text-xs px-2 py-0.5 rounded-full bg-accent-cyan/opacity-light text-accent-cyan">
-                          {{ getPathRows(packet).length }} hops
+                          {{ t('packets.hops', getPathRows(packet).length) }}
                         </span>
                         <span
                           v-if="getBestPathMatchConfidence(packet) != null"
                           class="text-xs px-2 py-0.5 rounded-full bg-accent-amber/opacity-medium text-accent-amber"
                         >
-                          Best match {{ getBestPathMatchConfidence(packet) }}%
+                          {{ t('packets.bestMatch', { confidence: getBestPathMatchConfidence(packet) }) }}
                         </span>
                         <span
                           v-if="hasLowConfidencePathMatch(packet)"
                           class="text-xs px-2 py-0.5 rounded-full bg-accent-red/opacity-medium text-accent-red"
                         >
-                          Low confidence
+                          {{ t('packets.lowConfidence') }}
                         </span>
                         <span
                           v-if="contactLookupLoading"
                           class="text-xs px-2 py-0.5 rounded-full bg-background-mute text-content-muted"
                         >
-                          Resolving names...
+                          {{ t('packets.resolving') }}
                         </span>
                       </div>
 
@@ -1996,7 +2008,7 @@ watch(
                           <div
                             v-for="(row, rowIndex) in getPathRows(packet)"
                             :key="`timeline-${row.hop}`"
-                            class="relative z-10 grid grid-cols-[42px_1fr] sm:grid-cols-[52px_1fr] gap-3 items-center"
+                            class="relative z-10 grid grid-cols-[42px_minmax(0,1fr)] sm:grid-cols-[52px_minmax(0,1fr)] gap-3 items-center"
                           >
                             <div class="relative flex items-center justify-center self-stretch">
                               <div
@@ -2022,9 +2034,9 @@ watch(
                                 <div class="min-w-0 flex-1">
                                   <div
                                     class="text-xs sm:text-sm font-bold text-content-primary truncate"
-                                    :title="row.name || 'Unknown contact'"
+                                    :title="row.name || t('packets.unknownContact')"
                                   >
-                                    {{ row.name || 'Unknown contact' }}
+                                    {{ row.name || t('packets.unknownContact') }}
                                   </div>
                                   <div
                                     v-if="row.matchDetail"
@@ -2051,15 +2063,15 @@ watch(
                                   >
                                     {{
                                       isPathMatchExpanded(row.hop)
-                                        ? 'Hide possible matches'
-                                        : `Show ${row.matchCandidates.length - 1} possible matches`
+                                        ? t('packets.hideMatches')
+                                        : t('packets.showMatches', { count: row.matchCandidates.length - 1 })
                                     }}
                                   </button>
                                   <div
                                     v-else-if="row.localMatch"
                                     class="text-[10px] sm:text-[11px] leading-tight mt-0.5 text-accent-cyan"
                                   >
-                                    current repeater
+                                    {{ t('packets.currentRepeater') }}
                                   </div>
                                   <div
                                     v-if="
@@ -2093,7 +2105,7 @@ watch(
                                         : 'bg-background-mute dark:bg-white/opacity-subtle border-primary/opacity-heavy text-content-primary'
                                       : 'bg-background-mute/opacity-heavy border-stroke-subtle text-content-muted'
                                   "
-                                  :title="row.hash || 'No hop'"
+                                  :title="row.hash || t('packets.noHop')"
                                 >
                                   {{ row.hash || '-' }}
                                 </div>
@@ -2135,7 +2147,7 @@ watch(
                   class="text-base sm:text-lg font-semibold text-content-primary mb-4 flex items-center"
                 >
                   <div class="w-2 h-2 rounded-full bg-accent-green/opacity-light mr-3"></div>
-                  Signal & Processing
+                  {{ t('packets.signalProcessing') }}
                 </h3>
                 <div class="glass-card bg-background-mute/opacity-heavy dark:bg-white/opacity-subtle rounded-[15px] p-4">
                   <!-- RF Metrics -->
@@ -2166,7 +2178,7 @@ watch(
                       class="text-center p-3 glass-card bg-background-mute dark:bg-white/opacity-subtle rounded-[10px] col-span-2 md:col-span-1"
                     >
                       <div class="text-content-secondary dark:text-content-muted text-xs mb-1">
-                        Score
+                        {{ t('packets.score') }}
                       </div>
                       <div class="text-lg font-bold text-content-primary">
                         {{ typeof packet.score === 'number' ? packet.score.toFixed(3) : 'N/A' }}
@@ -2177,21 +2189,21 @@ watch(
                   <!-- Signal Quality Visualization -->
                   <div v-if="packet.rssi != null" class="mb-4">
                     <div class="text-content-secondary dark:text-content-muted text-sm mb-2">
-                      Signal Quality
+                      {{ t('packets.signalQuality') }}
                     </div>
                     <div class="flex items-center gap-2">
                       <SignalBars :bars="getSignalQuality(packet.rssi).bars" :color="getSignalQuality(packet.rssi).color" />
                       <span class="text-sm font-medium" :class="getSignalQuality(packet.rssi).color">
-                        {{ getSignalQuality(packet.rssi).quality }}
+                        {{ t('packets.' + getSignalQuality(packet.rssi).quality.toLowerCase()) }}
                       </span>
                     </div>
                   </div>
                   <div v-else class="mb-4">
                     <div class="text-content-secondary dark:text-content-muted text-sm mb-2">
-                      Signal Quality
+                      {{ t('packets.signalQuality') }}
                     </div>
                     <div class="text-content-muted text-sm italic">
-                      N/A (TX Packet)
+                      {{ t('packets.naTx') }}
                     </div>
                   </div>
 
@@ -2205,7 +2217,7 @@ watch(
                     class="mb-4"
                   >
                     <div class="text-content-secondary dark:text-content-muted text-sm mb-3">
-                      Path SNR Details ({{ packet.path_snr_details.length }} hops)
+                      {{ t('packets.pathSnr', packet.path_snr_details.length) }}
                     </div>
                     <div class="space-y-2">
                       <div
@@ -2256,7 +2268,7 @@ watch(
                           d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
                         ></path>
                       </svg>
-                      Listen Before Talk (LBT) Metrics
+                      {{ t('packets.lbtMetrics') }}
                     </div>
 
                     <!-- LBT Summary Cards -->
@@ -2266,7 +2278,7 @@ watch(
                         class="text-center p-3 glass-card bg-background-mute dark:bg-white/opacity-subtle rounded-[10px] col-span-2 md:col-span-1"
                       >
                         <div class="text-content-secondary dark:text-content-muted text-xs mb-1">
-                          CAD Attempts
+                          {{ t('packets.cadAttempts') }}
                         </div>
                         <div
                           class="text-2xl font-bold text-content-primary"
@@ -2280,7 +2292,7 @@ watch(
                         class="text-center p-3 glass-card bg-background-mute dark:bg-white/opacity-subtle rounded-[10px]"
                       >
                         <div class="text-content-secondary dark:text-content-muted text-xs mb-1">
-                          Total LBT Delay
+                          {{ t('packets.totalLbtDelay') }}
                         </div>
                         <div
                           class="text-2xl font-bold text-content-primary"
@@ -2295,7 +2307,7 @@ watch(
                           }}
                         </div>
                         <div class="text-content-muted text-xs mt-1">
-                          {{ parseLbtDelays(packet.lbt_backoff_delays_ms).length }} backoffs
+                          {{ t('packets.backoffs', parseLbtDelays(packet.lbt_backoff_delays_ms).length) }}
                         </div>
                       </div>
 
@@ -2304,7 +2316,7 @@ watch(
                         class="text-center p-3 glass-card bg-background-mute dark:bg-white/opacity-subtle rounded-[10px]"
                       >
                         <div class="text-content-secondary dark:text-content-muted text-xs mb-1">
-                          Channel Status
+                          {{ t('packets.channelStatus') }}
                         </div>
                         <div
                           class="text-lg font-bold"
@@ -2314,10 +2326,10 @@ watch(
                               : 'text-accent-green'
                           "
                         >
-                          {{ packet.lbt_channel_busy ? 'BUSY' : 'CLEAR' }}
+                          {{ packet.lbt_channel_busy ? t('packets.busy') : t('packets.clear') }}
                         </div>
                         <div class="text-content-muted text-xs mt-1">
-                          {{ packet.lbt_channel_busy ? 'Waited for clear' : 'Immediate TX' }}
+                          {{ packet.lbt_channel_busy ? t('packets.waitedForClear') : t('packets.immediateTx') }}
                         </div>
                       </div>
                     </div>
@@ -2330,7 +2342,7 @@ watch(
                       <div
                         class="text-content-secondary dark:text-content-muted text-xs mb-3 font-semibold"
                       >
-                        Backoff Pattern (Exponential with Jitter)
+                        {{ t('packets.backoffPattern') }}
                       </div>
 
                       <!-- Timeline visualization -->
@@ -2343,7 +2355,7 @@ watch(
                           <!-- Attempt number -->
                           <div class="flex-shrink-0 w-16 text-right">
                             <span class="text-content-secondary dark:text-content-muted text-xs"
-                              >Attempt {{ index + 1 }}</span
+                              >{{ t('packets.attempt', { number: index + 1 }) }}</span
                             >
                           </div>
 
@@ -2402,10 +2414,10 @@ watch(
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div class="space-y-2">
                       <div
-                        class="flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+                        class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
                       >
                         <span class="text-content-secondary dark:text-content-muted text-sm"
-                          >TX Delay</span
+                          >{{ t('packets.txDelay') }}</span
                         >
                         <span class="text-content-primary">
                           {{
@@ -2416,10 +2428,10 @@ watch(
                         </span>
                       </div>
                       <div
-                        class="flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+                        class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
                       >
                         <span class="text-content-secondary dark:text-content-muted text-sm"
-                          >Transmitted</span
+                          >{{ t('packets.transmitted') }}</span
                         >
                         <span
                           :class="
@@ -2428,14 +2440,14 @@ watch(
                               : 'text-accent-red'
                           "
                         >
-                          {{ packet.transmitted ? 'Yes' : 'No' }}
+                          {{ packet.transmitted ? t('packets.yes') : t('packets.no') }}
                         </span>
                       </div>
                       <div
-                        class="flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+                        class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
                       >
                         <span class="text-content-secondary dark:text-content-muted text-sm"
-                          >RX Radio</span
+                          >{{ t('packets.rxRadio') }}</span
                         >
                         <span class="text-content-primary font-mono text-xs">
                           {{ packet.rx_radio_id || 'N/A' }}
@@ -2444,20 +2456,20 @@ watch(
                     </div>
                     <div class="space-y-2">
                       <div
-                        class="flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+                        class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
                       >
                         <span class="text-content-secondary dark:text-content-muted text-sm"
-                          >TX Radio</span
+                          >{{ t('packets.txRadio') }}</span
                         >
                         <span class="text-content-primary font-mono text-xs">
                           {{ packet.transmitted ? (packet.tx_radio_id || 'N/A') : '-' }}
                         </span>
                       </div>
                       <div
-                        class="flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+                        class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
                       >
                         <span class="text-content-secondary dark:text-content-muted text-sm"
-                          >Is Duplicate</span
+                          >{{ t('packets.isDuplicate') }}</span
                         >
                         <span
                           :class="
@@ -2466,15 +2478,15 @@ watch(
                               : 'text-content-muted'
                           "
                         >
-                          {{ packet.is_duplicate ? 'Yes' : 'No' }}
+                          {{ packet.is_duplicate ? t('packets.yes') : t('packets.no') }}
                         </span>
                       </div>
                       <div
                         v-if="packet.drop_reason"
-                        class="flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+                        class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
                       >
                         <span class="text-content-secondary dark:text-content-muted text-sm"
-                          >Drop Reason</span
+                          >{{ t('packets.dropReason') }}</span
                         >
                         <span class="text-accent-red text-sm">{{
                           packet.drop_reason
@@ -2493,10 +2505,10 @@ watch(
               <button
                 type="button"
                 @click="emit('close')"
-                aria-label="Close packet details"
-                class="w-full sm:w-auto px-6 py-2 bg-gradient-to-r from-cyan-500/20 to-cyan-400/20 hover:from-cyan-500/30 hover:to-cyan-400/30 border border-accent-cyan/opacity-medium rounded-[10px] text-content-primary transition-all duration-200 backdrop-blur-sm"
+                :aria-label="t('packets.closeDetails')"
+                class="min-h-11 w-full sm:w-auto px-6 py-2 bg-gradient-to-r from-cyan-500/20 to-cyan-400/20 hover:from-cyan-500/30 hover:to-cyan-400/30 border border-accent-cyan/opacity-medium rounded-[10px] text-content-primary transition-all duration-200 backdrop-blur-sm"
               >
-                Close
+                {{ t('packets.close') }}
               </button>
             </div>
           </div>
@@ -2507,6 +2519,25 @@ watch(
 </template>
 
 <style scoped>
+@media (max-width: 639px) {
+  .packet-field-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.375rem;
+  }
+
+  .packet-field-row > span {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 380px) {
+  .packet-navigation {
+    width: 100%;
+  }
+}
+
 /* Modal transitions */
 .modal-enter-active {
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);

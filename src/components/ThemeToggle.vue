@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { useTheme } from '@/composables/useTheme';
+import { useI18n } from 'vue-i18n';
 
 const { theme, isCustomTheme, toggleTheme } = useTheme();
+const { t } = useI18n();
 </script>
 
 <template>
@@ -9,8 +11,8 @@ const { theme, isCustomTheme, toggleTheme } = useTheme();
     v-if="!isCustomTheme"
     @click="toggleTheme"
     class="topbar-icon-btn"
-    :aria-label="theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
-    :title="theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
+    :aria-label="theme === 'dark' ? t('theme.light') : t('theme.dark')"
+    :title="theme === 'dark' ? t('theme.light') : t('theme.dark')"
   >
     <!-- Sun icon (visible in dark mode) -->
     <svg

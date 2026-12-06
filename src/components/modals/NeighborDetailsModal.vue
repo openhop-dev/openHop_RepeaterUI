@@ -1,16 +1,22 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useNeighborLocale } from '@/composables/useNeighborLocale';
 import { ref, watch, computed, onUnmounted } from 'vue';
 import { useSignalQuality } from '@/composables/useSignalQuality';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
 import CopyLabel from '@/components/ui/CopyLabel.vue';
-import { formatRSSI, formatSNR, formatTimestamp, formatRouteType } from '@/utils/formatters';
+import { formatRSSI, formatSNR, formatRouteType } from '@/utils/formatters';
 import SignalBars from '@/components/ui/SignalBars.vue';
 import L from 'leaflet';
 import { createMapBaseLayer } from '@/utils/mapTiles';
 import { escapeHtml } from '@/utils/escapeHtml';
+import { refreshPopupWithoutPanning, setPopupCloseLabel } from '@/utils/mapPopup';
 import 'leaflet/dist/leaflet.css';
 
 defineOptions({ name: 'NeighborDetailsModal' });
+const { t, locale } = useI18n();
+const { contactTypeLabel: formatContactType, formatTimestamp } = useNeighborLocale();
+
 
 const { getSignalQuality } = useSignalQuality();
 const { copy: _copyCoords, copied: coordsCopied } = useCopyToClipboard();
@@ -66,17 +72,6 @@ onUnmounted(() => {
   cleanupMap();
   document.body.style.overflow = '';
 });
-
-const formatContactType = (contactType: string) => {
-  const types: Record<string, string> = {
-    Unknown: 'Unknown',
-    'Chat Node': 'Chat Node',
-    Repeater: 'Repeater',
-    'Room Server': 'Room Server',
-    'Hybrid Node': 'Hybrid Node',
-  };
-  return types[contactType] || contactType;
-};
 
 const getContactTypeColor = (contactType: string) => {
   const colors: Record<string, string> = {
@@ -147,6 +142,8 @@ const initMap = () => {
   });
 
   baseLayer = createMapBaseLayer(map);
+  updateMiniMapLanguage();
+  map.on('popupopen', (event: L.PopupEvent) => setPopupCloseLabel(event.popup, t('map.closePopup')));
 
   // Add neighbor marker
   const neighborIcon = L.divIcon({
@@ -159,7 +156,7 @@ const initMap = () => {
   L.marker([props.neighbor.latitude!, props.neighbor.longitude!], { icon: neighborIcon })
     .addTo(map)
     .bindPopup(
-      `<b>${escapeHtml(props.neighbor.node_name || 'Unknown')}</b><br>${escapeHtml(props.neighbor.pubkey.slice(0, 8))}...`,
+      () => `<b>${escapeHtml(props.neighbor?.node_name || t('neighbors.unknownNode'))}</b><br>${escapeHtml(props.neighbor?.pubkey.slice(0, 8) || '')}...`,
     );
 
   // Add base station marker and line if valid coordinates are available
@@ -187,7 +184,7 @@ const initMap = () => {
 
     L.marker([props.baseLatitude!, props.baseLongitude!], { icon: baseIcon })
       .addTo(map)
-      .bindPopup('<b>Base Station</b>');
+      .bindPopup(() => `<b>${escapeHtml(t('map.base'))}</b>`);
 
     // Draw line between base and neighbor
     L.polyline(
@@ -211,6 +208,25 @@ const initMap = () => {
     map.fitBounds(bounds, { padding: [50, 50] });
   }
 };
+
+const updateMiniMapLanguage = () => {
+  const zoom = map?.zoomControl?.getContainer();
+  for (const [selector, key] of [
+    ['.leaflet-control-zoom-in', 'map.zoomIn'],
+    ['.leaflet-control-zoom-out', 'map.zoomOut'],
+  ]) {
+    zoom?.querySelector(selector)?.setAttribute('title', t(key));
+    zoom?.querySelector(selector)?.setAttribute('aria-label', t(key));
+  }
+  map?.eachLayer((layer) => {
+    const popup = layer.getPopup?.();
+    if (popup?.isOpen()) {
+      refreshPopupWithoutPanning(popup);
+      setPopupCloseLabel(popup, t('map.closePopup'));
+    }
+  });
+};
+watch(locale, updateMiniMapLanguage);
 
 // Close modal on escape key
 const handleKeyDown = (event: KeyboardEvent) => {
@@ -271,10 +287,10 @@ const signalQuality = computed(() => {
             class="bg-white dark:bg-surface-elevated backdrop-blur-xl rounded-[20px] shadow-2xl border border-stroke-subtle dark:border-white/opacity-light flex flex-col h-full overflow-hidden"
           >
             <!-- Header -->
-            <div class="flex items-center justify-between p-8 pb-4 flex-shrink-0">
+            <div class="flex items-start justify-between gap-3 p-4 sm:p-8 pb-4 shrink-0 max-h-[40vh] overflow-y-auto">
               <div class="flex-1 min-w-0">
-                <h2 class="text-2xl font-bold text-content-primary mb-1">
-                  {{ neighbor.node_name || 'Unknown Node' }}
+                <h2 class="text-xl sm:text-2xl font-bold text-content-primary mb-1 break-all">
+                  {{ neighbor.node_name || t('neighbors.unknownNode') }}
                 </h2>
                 <p
                   class="text-content-secondary dark:text-content-muted text-sm font-mono break-all"
@@ -282,11 +298,13 @@ const signalQuality = computed(() => {
                   {{ neighbor.pubkey }}
                 </p>
               </div>
-              <div class="flex items-center gap-2">
+              <div class="shrink-0 flex items-center gap-2">
                 <!-- Close Button -->
                 <button
+                  type="button"
+                  :aria-label="t('neighbors.closeDetails')"
                   @click="emit('close')"
-                  class="w-8 h-8 flex items-center justify-center rounded-full bg-background-mute dark:bg-white/opacity-light hover:bg-stroke-subtle dark:hover:bg-white/opacity-medium transition-colors duration-200 text-content-secondary dark:text-content-primary"
+                  class="w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center rounded-full bg-background-mute dark:bg-white/opacity-light hover:bg-stroke-subtle dark:hover:bg-white/opacity-medium transition-colors duration-200 text-content-secondary dark:text-content-primary"
                 >
                   <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
@@ -301,16 +319,16 @@ const signalQuality = computed(() => {
             </div>
 
             <!-- Content Area -->
-            <div class="flex-1 overflow-y-auto custom-scrollbar px-8">
+            <div class="flex-1 overflow-y-auto custom-scrollbar px-4 sm:px-8">
               <!-- Basic Information -->
               <div class="mb-6">
-                <h3 class="text-lg font-semibold text-content-primary mb-4">Basic Information</h3>
+                <h3 class="text-lg font-semibold text-content-primary mb-4">{{ t('neighbors.basic') }}</h3>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div
                     class="glass-card bg-background-mute dark:bg-black/opacity-medium p-4 rounded-[12px]"
                   >
                     <div class="text-content-muted text-xs uppercase tracking-wide mb-1">
-                      Contact Type
+                      {{ t('neighbors.contactType') }}
                     </div>
                     <div class="font-medium" :class="getContactTypeColor(neighbor.contact_type)">
                       {{ formatContactType(neighbor.contact_type) }}
@@ -321,7 +339,7 @@ const signalQuality = computed(() => {
                     class="glass-card bg-background-mute dark:bg-black/opacity-medium p-4 rounded-[12px]"
                   >
                     <div class="text-content-muted text-xs uppercase tracking-wide mb-1">
-                      Route Type
+                      {{ t('neighbors.routeType') }}
                     </div>
                     <div class="text-content-primary font-medium">
                       {{ formatRouteType(neighbor.route_type) }}
@@ -332,13 +350,13 @@ const signalQuality = computed(() => {
                     class="glass-card bg-background-mute dark:bg-black/opacity-medium p-4 rounded-[12px]"
                   >
                     <div class="text-content-muted text-xs uppercase tracking-wide mb-1">
-                      Zero Hop
+                      {{ t('neighbors.zeroHop') }}
                     </div>
                     <div
                       class="font-medium"
                       :class="neighbor.zero_hop ? 'text-accent-green' : 'text-content-muted'"
                     >
-                      {{ neighbor.zero_hop ? 'Yes' : 'No' }}
+                      {{ neighbor.zero_hop ? t('neighbors.yes') : t('neighbors.no') }}
                     </div>
                   </div>
 
@@ -346,7 +364,7 @@ const signalQuality = computed(() => {
                     class="glass-card bg-background-mute dark:bg-black/opacity-medium p-4 rounded-[12px]"
                   >
                     <div class="text-content-muted text-xs uppercase tracking-wide mb-1">
-                      Advert Count
+                      {{ t('neighbors.advertCount') }}
                     </div>
                     <div class="text-content-primary font-medium">
                       {{ neighbor.advert_count.toLocaleString() }}
@@ -357,7 +375,7 @@ const signalQuality = computed(() => {
 
               <!-- Signal Quality -->
               <div class="mb-6">
-                <h3 class="text-lg font-semibold text-content-primary mb-4">Signal Quality</h3>
+                <h3 class="text-lg font-semibold text-content-primary mb-4">{{ t('neighbors.signalQuality') }}</h3>
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div
                     class="glass-card bg-background-mute dark:bg-black/opacity-medium p-4 rounded-[12px]"
@@ -382,12 +400,12 @@ const signalQuality = computed(() => {
                     class="glass-card bg-background-mute dark:bg-black/opacity-medium p-4 rounded-[12px]"
                   >
                     <div class="text-content-muted text-xs uppercase tracking-wide mb-1">
-                      Signal Strength
+                      {{ t('neighbors.signalStrength') }}
                     </div>
                     <div class="flex items-center gap-2">
                       <SignalBars :bars="signalQuality.bars" :color="signalQuality.color" />
                       <span class="text-sm font-medium" :class="signalQuality.color">
-                        {{ signalQuality.quality }}
+                        {{ t('packets.' + signalQuality.quality.toLowerCase()) }}
                       </span>
                     </div>
                   </div>
@@ -396,13 +414,13 @@ const signalQuality = computed(() => {
 
               <!-- Timestamps -->
               <div class="mb-6">
-                <h3 class="text-lg font-semibold text-content-primary mb-4">Timeline</h3>
+                <h3 class="text-lg font-semibold text-content-primary mb-4">{{ t('neighbors.timeline') }}</h3>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div
                     class="glass-card bg-background-mute dark:bg-black/opacity-medium p-4 rounded-[12px]"
                   >
                     <div class="text-content-muted text-xs uppercase tracking-wide mb-1">
-                      First Seen
+                      {{ t('neighbors.firstSeen') }}
                     </div>
                     <div class="text-content-primary text-sm">
                       {{ formatTimestamp(neighbor.first_seen) }}
@@ -413,7 +431,7 @@ const signalQuality = computed(() => {
                     class="glass-card bg-background-mute dark:bg-black/opacity-medium p-4 rounded-[12px]"
                   >
                     <div class="text-content-muted text-xs uppercase tracking-wide mb-1">
-                      Last Seen
+                      {{ t('neighbors.lastSeen') }}
                     </div>
                     <div class="text-content-primary text-sm">
                       {{ formatTimestamp(neighbor.last_seen) }}
@@ -424,14 +442,14 @@ const signalQuality = computed(() => {
 
               <!-- Location Information - only show if coordinates exist -->
               <div v-if="hasCoordinates" class="mb-6">
-                <h3 class="text-lg font-semibold text-content-primary mb-4">Location</h3>
+                <h3 class="text-lg font-semibold text-content-primary mb-4">{{ t('neighbors.location') }}</h3>
 
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                   <div
                     class="glass-card bg-background-mute dark:bg-black/opacity-medium p-4 rounded-[12px]"
                   >
                     <div class="text-content-muted text-xs uppercase tracking-wide mb-1">
-                      Latitude
+                      {{ t('neighbors.latitude') }}
                     </div>
                     <div class="text-content-primary font-mono text-sm">
                       {{ neighbor.latitude?.toFixed(6) }}
@@ -442,7 +460,7 @@ const signalQuality = computed(() => {
                     class="glass-card bg-background-mute dark:bg-black/opacity-medium p-4 rounded-[12px]"
                   >
                     <div class="text-content-muted text-xs uppercase tracking-wide mb-1">
-                      Longitude
+                      {{ t('neighbors.longitude') }}
                     </div>
                     <div class="text-content-primary font-mono text-sm">
                       {{ neighbor.longitude?.toFixed(6) }}
@@ -453,7 +471,7 @@ const signalQuality = computed(() => {
                     class="glass-card bg-background-mute dark:bg-black/opacity-medium p-4 rounded-[12px]"
                   >
                     <div class="text-content-muted text-xs uppercase tracking-wide mb-1">
-                      {{ distance !== null ? 'Distance' : 'Coordinates' }}
+                      {{ distance !== null ? t('neighbors.distance') : t('neighbors.coordinates') }}
                     </div>
                     <div v-if="distance !== null" class="text-content-primary font-medium">
                       {{ `${distance.toFixed(2)} km` }}
@@ -486,13 +504,13 @@ const signalQuality = computed(() => {
 
             <!-- Footer -->
             <div
-              class="p-8 pt-4 border-t border-stroke-subtle dark:border-white/opacity-light flex-shrink-0"
+              class="p-4 sm:p-8 pt-4 border-t border-stroke-subtle dark:border-white/opacity-light flex-shrink-0"
             >
               <button
                 @click="emit('close')"
                 class="w-full px-4 py-2.5 rounded-lg font-medium transition-colors bg-primary/opacity-medium hover:bg-primary/opacity-medium border border-primary/opacity-heavy text-primary"
               >
-                Close
+                {{ t('neighbors.close') }}
               </button>
             </div>
           </div>

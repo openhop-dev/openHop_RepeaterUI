@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { uiMessage, useUiMessageRef, UiMessageError } from '@/composables/useScreenMessages';
+import { useI18n } from 'vue-i18n';
+import { de as dateLocaleDe, enGB as dateLocaleEn } from 'date-fns/locale';
+const { t, locale } = useI18n();
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue';
 import {
   Chart as ChartJS,
@@ -65,12 +69,12 @@ const sortDir = ref<SortDir>('desc');
 const linksLoading = ref(true);
 const linksRefreshing = ref(false);
 const linksLoadedOnce = ref(false);
-const linksError = ref<string | null>(null);
+const linksError = useUiMessageRef(t, null);
 
 const historyLoading = ref(false);
 const historyRefreshing = ref(false);
 const historyLoadedOnce = ref(false);
-const historyError = ref<string | null>(null);
+const historyError = useUiMessageRef(t, null);
 
 const scatterCanvasRef = ref<HTMLCanvasElement | null>(null);
 const rssiCanvasRef = ref<HTMLCanvasElement | null>(null);
@@ -98,7 +102,7 @@ const cssVar = (name: string, fallback: string): string => {
 
 const formatTime = (value: number): string => {
   if (!Number.isFinite(value) || value <= 0) return '--';
-  return new Date(value * 1000).toLocaleString();
+  return new Date(value * 1000).toLocaleString(locale.value);
 };
 
 const formatMetric = (value: number | null | undefined, digits = 2): string => {
@@ -111,9 +115,9 @@ const formatPercent = (value: number): string => {
   return `${(value * 100).toFixed(1)}%`;
 };
 
-const RX_SCORE_TOOLTIP = 'RX score is a normalised value from 0 to 1 calculated by Core from received SNR, spreading factor and complete received frame length.\n\nA higher value generally means greater reception margin and/or a shorter frame. It should not be interpreted as a pure signal-strength measurement.';
-const DUPLICATE_TOOLTIP = 'The proportion of physical observations recorded as duplicates.\n\nDuplicate receptions can be normal in flood networks and do not automatically indicate a poor link or overlapping transmission.';
-const EWMA_RX_SCORE_TOOLTIP = 'The exponentially weighted moving average of the shared Core RX score for observations from this upstream peer.';
+const RX_SCORE_TOOLTIP = t('screens.NeighbourLinks.rx_score_is_a_normalised_value_from_0');
+const DUPLICATE_TOOLTIP = t('screens.NeighbourLinks.the_proportion_of_physical_observations_recorded_as_duplicates');
+const EWMA_RX_SCORE_TOOLTIP = t('screens.NeighbourLinks.the_exponentially_weighted_moving_average_of_the_shared');
 
 const ratioForLink = (link: NeighborLinkLive): number => {
   if (!link.sample_count || link.sample_count <= 0) return 0;
@@ -189,9 +193,9 @@ const selectedHistorySummary = computed(() => {
 
   if (validScores.length < 8) {
     return {
-      status: 'Insufficient data',
-      details: 'At least 8 RX-score observations are required to describe variability.',
-      disclaimer: 'RX-score variability is observational and does not by itself identify congestion, fading or routing quality.',
+      status: t('screens.NeighbourLinks.insufficient_data'),
+      details: t('screens.NeighbourLinks.at_least_8_rx_score_observations_are_required'),
+      disclaimer: t('screens.NeighbourLinks.rx_score_variability_is_observational_and_does_not'),
       duplicateRatio,
       scoreStdDev: null as number | null,
     };
@@ -201,21 +205,21 @@ const selectedHistorySummary = computed(() => {
   const variance = validScores.reduce((acc, value) => acc + (value - mean) ** 2, 0) / validScores.length;
   const stdDev = Math.sqrt(variance);
 
-  let status = 'Low variation';
-  let details = 'RX scores have remained relatively consistent in the selected period.';
+  let status = t('screens.NeighbourLinks.low_variation');
+  let details = t('screens.NeighbourLinks.rx_scores_have_remained_relatively_consistent_in_the');
 
   if (stdDev >= 0.18) {
-    status = 'High variation';
-    details = 'RX scores vary substantially. Review the RSSI, SNR and packet history before drawing conclusions about this neighbour.';
+    status = t('screens.NeighbourLinks.high_variation');
+    details = t('screens.NeighbourLinks.rx_scores_vary_substantially_review_the_rssi_snr');
   } else if (stdDev >= 0.1) {
-    status = 'Moderate variation';
-    details = 'RX scores show moderate variation. This may reflect changing signal conditions, frame lengths or traffic mix.';
+    status = t('screens.NeighbourLinks.moderate_variation');
+    details = t('screens.NeighbourLinks.rx_scores_show_moderate_variation_this_may_reflect');
   }
 
   return {
     status,
     details,
-    disclaimer: 'RX-score variability is observational and does not by itself identify congestion, fading or routing quality.',
+    disclaimer: t('screens.NeighbourLinks.rx_score_variability_is_observational_and_does_not'),
     duplicateRatio,
     scoreStdDev: stdDev,
   };
@@ -283,7 +287,7 @@ async function fetchLinks() {
   try {
     const response = await ApiService.getNeighborLinks({ limit: 500 });
     if (!response.success || !response.data) {
-      throw new Error(response.error || 'Failed to load neighbour links');
+      throw new UiMessageError(response.error || uiMessage('screens.NeighbourLinks.failed_to_load_neighbour_links'));
     }
 
     const payload = response.data as NeighborLinksPayload;
@@ -292,7 +296,7 @@ async function fetchLinks() {
     linksError.value = null;
     chooseDefaultSelection();
   } catch (error) {
-    linksError.value = error instanceof Error ? error.message : 'Failed to load neighbour links';
+    linksError.value = error instanceof UiMessageError ? error.uiMessage : error instanceof Error ? error.message : uiMessage('screens.NeighbourLinks.failed_to_load_neighbour_links');
     if (!linksLoadedOnce.value) {
       links.value = [];
     }
@@ -334,7 +338,7 @@ async function fetchHistory() {
     if (generation !== historyGeneration) return;
 
     if (!response.success || !response.data) {
-      throw new Error(response.error || 'Failed to load link history');
+      throw new UiMessageError(response.error || uiMessage('screens.NeighbourLinks.failed_to_load_link_history'));
     }
 
     const payload = response.data as NeighborLinkHistoryPayload;
@@ -343,7 +347,7 @@ async function fetchHistory() {
     historyError.value = null;
   } catch (error) {
     if (generation !== historyGeneration) return;
-    historyError.value = error instanceof Error ? error.message : 'Failed to load link history';
+    historyError.value = error instanceof UiMessageError ? error.uiMessage : error instanceof Error ? error.message : uiMessage('screens.NeighbourLinks.failed_to_load_link_history');
     if (!historyLoadedOnce.value) {
       historyRows.value = [];
     }
@@ -485,8 +489,8 @@ function buildHistoryDatasets(
 
   if (!isMultiRadio.value || radioScope.value !== ALL_RADIOS) {
     return [
-      firstSeenLine(uniquePoints, `${label} (first-seen)`, color),
-      duplicateScatter(duplicatePoints, `${label} (duplicate)`),
+      firstSeenLine(uniquePoints, t('screens.NeighbourLinks.value1_first_seen', { value1: label }), color),
+      duplicateScatter(duplicatePoints, t('screens.NeighbourLinks.value1_duplicate', { value1: label })),
     ];
   }
 
@@ -504,7 +508,7 @@ function buildHistoryDatasets(
     cssVar('--color-accent-green', '#10b981'),
   ];
   const markers: PointStyle[] = ['circle', 'triangle', 'rectRot', 'star'];
-  const radioName = (radioId: string | null) => radioId ?? 'no radio';
+  const radioName = (radioId: string | null) => radioId ?? t('screens.NeighbourLinks.no_radio');
 
   return [
     ...groupRowsByRadio(uniquePoints, radioOrder).map((group) => firstSeenLine(
@@ -514,7 +518,7 @@ function buildHistoryDatasets(
     )),
     ...groupRowsByRadio(duplicatePoints, radioOrder).map((group) => duplicateScatter(
       group.rows,
-      `${radioName(group.radioId)} duplicate`,
+      t('screens.NeighbourLinks.value1_duplicate_2', { value1: radioName(group.radioId) }),
       markers[slot(group.radioId) % markers.length],
     )),
   ];
@@ -546,6 +550,10 @@ function createOrUpdateHistoryChart(
 
   if (chartRef.value) {
     chartRef.value.data.datasets = datasets;
+    chartRef.value.options.locale = locale.value;
+    const timeAxis = chartRef.value.options.scales?.x;
+    if (timeAxis && 'adapters' in timeAxis) timeAxis.adapters = { date: { locale: locale.value === 'de' ? dateLocaleDe : dateLocaleEn } };
+    if (metricKey === 'score' && chartRef.value.options.scales?.y && 'title' in chartRef.value.options.scales.y && chartRef.value.options.scales.y.title) chartRef.value.options.scales.y.title.text = t('screens.NeighbourLinks.rx_score');
     const legend = chartRef.value.options.plugins?.legend;
     if (legend) legend.labels = historyLegendLabels(datasets.length);
     chartRef.value.update('none');
@@ -567,6 +575,7 @@ function createOrUpdateHistoryChart(
       scales: {
         x: {
           type: 'time',
+          adapters: { date: { locale: locale.value === 'de' ? dateLocaleDe : dateLocaleEn } },
           ticks: {
             color: cssVar('--color-text-secondary', '#64748b'),
           },
@@ -580,7 +589,7 @@ function createOrUpdateHistoryChart(
           title: metricKey === 'score'
             ? {
               display: true,
-              text: 'RX score',
+              text: t('screens.NeighbourLinks.rx_score'),
               color: cssVar('--color-text-primary', '#0f172a'),
             }
             : undefined,
@@ -613,15 +622,15 @@ function createOrUpdateHistoryChart(
               };
 
               return [
-                ...(raw.rx_radio_id ? [`Radio: ${raw.rx_radio_id}`] : []),
-                `Timestamp: ${new Date(raw.x).toLocaleString()}`,
-                `RX score: ${formatMetric(raw.y, 3)}`,
-                `RSSI: ${formatMetric(raw.rssi, 1)}`,
-                `SNR: ${formatMetric(raw.snr, 1)}`,
-                `Duplicate: ${raw.is_duplicate ? 'yes' : 'no'}`,
-                `Packet type: ${raw.packet_type}`,
-                `Route type: ${raw.route_type}`,
-                `Path hop count: ${raw.path_hop_count ?? '--'}`,
+                ...(raw.rx_radio_id ? [t('screens.NeighbourLinks.radio_value1', { value1: raw.rx_radio_id })] : []),
+                t('screens.NeighbourLinks.timestamp_value1', { value1: new Date(raw.x).toLocaleString(locale.value) }),
+                t('screens.NeighbourLinks.rx_score_value1', { value1: formatMetric(raw.y, 3) }),
+                t('screens.NeighbourLinks.rssi_value1', { value1: formatMetric(raw.rssi, 1) }),
+                t('screens.NeighbourLinks.snr_value1', { value1: formatMetric(raw.snr, 1) }),
+                t('screens.NeighbourLinks.duplicate_value1', { value1: raw.is_duplicate ? 'yes' : 'no' }),
+                t('screens.NeighbourLinks.packet_type_value1', { value1: raw.packet_type }),
+                t('screens.NeighbourLinks.route_type_value1', { value1: raw.route_type }),
+                t('screens.NeighbourLinks.path_hop_count_value1', { value1: raw.path_hop_count ?? '--' }),
               ];
             },
           },
@@ -656,7 +665,7 @@ function createOrUpdateScatterChart() {
     scatterChart.value.data.datasets = [
       {
         type: 'scatter',
-        label: 'Links',
+        label: t('screens.NeighbourLinks.links'),
         data: points,
         borderColor: cssVar('--color-primary', '#0ea5e9'),
         backgroundColor: points.map((point) =>
@@ -668,6 +677,9 @@ function createOrUpdateScatterChart() {
         }),
       },
     ];
+    scatterChart.value.options.locale = locale.value;
+    if (scatterChart.value.options.scales?.x && 'title' in scatterChart.value.options.scales.x && scatterChart.value.options.scales.x.title) scatterChart.value.options.scales.x.title.text = t('screens.NeighbourLinks.ewma_rx_score');
+    if (scatterChart.value.options.scales?.y && 'title' in scatterChart.value.options.scales.y && scatterChart.value.options.scales.y.title) scatterChart.value.options.scales.y.title.text = t('screens.NeighbourLinks.duplicate_observation_ratio');
     scatterChart.value.update('none');
     return;
   }
@@ -678,7 +690,7 @@ function createOrUpdateScatterChart() {
       datasets: [
         {
           type: 'scatter',
-          label: 'Links',
+          label: t('screens.NeighbourLinks.links'),
           data: points,
           borderColor: cssVar('--color-primary', '#0ea5e9'),
           backgroundColor: points.map((point) =>
@@ -699,7 +711,7 @@ function createOrUpdateScatterChart() {
         x: {
           title: {
             display: true,
-            text: 'EWMA RX Score',
+            text: t('screens.NeighbourLinks.ewma_rx_score'),
             color: cssVar('--color-text-primary', '#0f172a'),
           },
           ticks: {
@@ -712,7 +724,7 @@ function createOrUpdateScatterChart() {
         y: {
           title: {
             display: true,
-            text: 'Duplicate Observation Ratio (%)',
+            text: t('screens.NeighbourLinks.duplicate_observation_ratio'),
             color: cssVar('--color-text-primary', '#0f172a'),
           },
           ticks: {
@@ -739,15 +751,15 @@ function createOrUpdateScatterChart() {
                 active: boolean;
               };
               return [
-                `Peer: ${raw.peer_hash}`,
-                `Path hash size: ${raw.path_hash_size}`,
-                `EWMA RX score: ${raw.x.toFixed(2)}`,
-                `Latest RSSI: ${formatMetric(raw.last_rssi, 1)}`,
-                `Latest SNR: ${formatMetric(raw.last_snr, 1)}`,
-                `Samples: ${raw.sample_count}`,
-                `Duplicate observations: ${raw.duplicate_sample_count}`,
-                `Duplicate observation ratio: ${raw.y.toFixed(1)}%`,
-                `${raw.active ? 'Active' : 'Inactive'}`,
+                t('screens.NeighbourLinks.peer_value1', { value1: raw.peer_hash }),
+                t('screens.NeighbourLinks.path_hash_size_value1', { value1: raw.path_hash_size }),
+                t('screens.NeighbourLinks.ewma_rx_score_value1', { value1: raw.x.toFixed(2) }),
+                t('screens.NeighbourLinks.latest_rssi_value1', { value1: formatMetric(raw.last_rssi, 1) }),
+                t('screens.NeighbourLinks.latest_snr_value1', { value1: formatMetric(raw.last_snr, 1) }),
+                t('screens.NeighbourLinks.samples_value1', { value1: raw.sample_count }),
+                t('screens.NeighbourLinks.duplicate_observations_value1', { value1: raw.duplicate_sample_count }),
+                t('screens.NeighbourLinks.duplicate_observation_ratio_value1', { value1: raw.y.toFixed(1) }),
+                `${raw.active ? t('screens.NeighbourLinks.active_label') : t('screens.NeighbourLinks.inactive_label')}`,
               ];
             },
           },
@@ -763,7 +775,7 @@ function createOrUpdateScatterChart() {
 }
 
 watch(
-  () => scopedLinks.value,
+  () => [scopedLinks.value, locale.value] as const,
   async () => {
     await nextTick();
     createOrUpdateScatterChart();
@@ -773,7 +785,7 @@ watch(
 
 // The radio list can arrive after the history; per-radio series need a redraw then.
 watch(
-  () => [historyRows.value, isMultiRadio.value] as const,
+  () => [historyRows.value, isMultiRadio.value, locale.value] as const,
   async () => {
     await nextTick();
 
@@ -797,7 +809,7 @@ watch(
       scoreChart,
       scoreCanvasRef.value,
       'score',
-      'RX score',
+      t('screens.NeighbourLinks.rx_score'),
       cssVar('--color-accent-green', '#10b981'),
     );
   },
@@ -832,13 +844,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="space-y-5" data-testid="neighbour-links-page">
+  <section class="screen-mobile-page space-y-5" data-testid="neighbour-links-page">
     <header class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
       <div>
-        <h2 class="text-xl sm:text-2xl font-bold text-content-primary">Neighbour Link Analytics</h2>
-        <p class="text-sm text-content-secondary mt-1">
-          Observation-only metrics for directly observed upstream flood repeaters.
-        </p>
+        <h2 class="text-xl sm:text-2xl font-bold text-content-primary">{{ t('screens.NeighbourLinks.neighbour_link_analytics') }}</h2>
+        <p class="text-sm text-content-secondary mt-1"> {{ t('screens.NeighbourLinks.observation_only_metrics_for_directly_observed_upstream_flood') }} </p>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -848,16 +858,14 @@ onBeforeUnmount(() => {
           class="modal-btn-cancel !py-2 !px-3 !text-sm"
           data-testid="rx-score-info-button"
           @click="showRxScoreInfoModal = true"
-        >
-          RX score details
-        </button>
-        <label for="history-hours" class="text-sm text-content-secondary">History Window</label>
+        > {{ t('screens.NeighbourLinks.rx_score_details') }} </button>
+        <label for="history-hours" class="text-sm text-content-secondary">{{ t('screens.NeighbourLinks.history_window') }}</label>
         <select
           id="history-hours"
           v-model.number="selectedHours"
           class="modal-select w-auto"
           data-testid="hours-select"
-          aria-label="History window"
+          :aria-label="t('screens.NeighbourLinks.history_window_2')"
         >
           <option
             v-for="hours in HOURS_OPTIONS"
@@ -865,7 +873,7 @@ onBeforeUnmount(() => {
             :value="hours"
             class="bg-surface text-content-primary"
           >
-            {{ hours >= 24 ? `${hours / 24} day` : `${hours} hour` }}
+            {{ hours >= 24 ? t('screens.NeighbourLinks.value1_day', { value1: hours / 24 }) : t('screens.NeighbourLinks.value1_hour', { value1: hours }) }}
           </option>
         </select>
       </div>
@@ -873,20 +881,18 @@ onBeforeUnmount(() => {
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
       <div class="glass-card rounded-[15px] p-4">
-        <div class="text-xs uppercase tracking-wide text-content-secondary">Total Links</div>
+        <div class="text-xs uppercase tracking-wide text-content-secondary">{{ t('screens.NeighbourLinks.total_links') }}</div>
         <div class="text-2xl font-semibold text-content-primary mt-1" data-testid="kpi-total-links">{{ kpis.total }}</div>
       </div>
       <div class="glass-card rounded-[15px] p-4">
-        <div class="text-xs uppercase tracking-wide text-content-secondary">Active Links</div>
+        <div class="text-xs uppercase tracking-wide text-content-secondary">{{ t('screens.NeighbourLinks.active_links') }}</div>
         <div class="text-2xl font-semibold text-content-primary mt-1" data-testid="kpi-active-links">{{ kpis.active }}</div>
       </div>
       <div class="glass-card rounded-[15px] p-4">
-        <div class="text-xs uppercase tracking-wide text-content-secondary flex items-center gap-1">
-          Avg EWMA RX Score
-          <span
+        <div class="text-xs uppercase tracking-wide text-content-secondary flex flex-wrap items-center gap-1"> {{ t('screens.NeighbourLinks.avg_ewma_rx_score') }} <span
             class="text-content-muted cursor-help"
             :title="RX_SCORE_TOOLTIP"
-            aria-label="RX score information"
+            :aria-label="t('screens.NeighbourLinks.rx_score_information')"
           >
             ⓘ
           </span>
@@ -894,12 +900,10 @@ onBeforeUnmount(() => {
         <div class="text-2xl font-semibold text-content-primary mt-1" data-testid="kpi-avg-score">{{ formatMetric(kpis.avgScore) }}</div>
       </div>
       <div class="glass-card rounded-[15px] p-4">
-        <div class="text-xs uppercase tracking-wide text-content-secondary flex items-center gap-1">
-          Duplicate Observation Ratio
-          <span
+        <div class="text-xs uppercase tracking-wide text-content-secondary flex flex-wrap items-center gap-1"> {{ t('screens.NeighbourLinks.duplicate_observation_ratio_2') }} <span
             class="text-content-muted cursor-help"
             :title="DUPLICATE_TOOLTIP"
-            aria-label="Duplicate observation ratio information"
+            :aria-label="t('screens.NeighbourLinks.duplicate_observation_ratio_information')"
           >
             ⓘ
           </span>
@@ -916,46 +920,44 @@ onBeforeUnmount(() => {
       @retry="fetchLinks"
     >
       <div class="glass-card rounded-[15px] p-4 h-[320px]">
-        <div class="text-sm font-semibold text-content-primary mb-3">RX Score and Duplicate Observations</div>
-        <canvas ref="scatterCanvasRef" aria-label="Neighbour links scatter plot" role="img" />
-        <p class="text-xs text-content-secondary mt-2">
-          This chart shows association only. Duplicate observations do not imply that a neighbour is unreliable or causing collisions.
-        </p>
+        <div class="text-sm font-semibold text-content-primary mb-3">{{ t('screens.NeighbourLinks.rx_score_and_duplicate_observations') }}</div>
+        <canvas ref="scatterCanvasRef" :aria-label="t('screens.NeighbourLinks.neighbour_links_scatter_plot')" role="img" />
+        <p class="text-xs text-content-secondary mt-2"> {{ t('screens.NeighbourLinks.this_chart_shows_association_only_duplicate_observations_do') }} </p>
       </div>
     </ChartCard>
 
     <div class="glass-card rounded-[15px] p-4" data-testid="links-table-wrapper">
       <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-3">
-        <h3 class="text-base font-semibold text-content-primary">Live Links</h3>
+        <h3 class="text-base font-semibold text-content-primary">{{ t('screens.NeighbourLinks.live_links') }}</h3>
         <div class="flex flex-wrap items-center gap-2">
-          <label for="status-filter" class="sr-only">Filter by status</label>
+          <label for="status-filter" class="sr-only">{{ t('screens.NeighbourLinks.filter_by_status') }}</label>
           <select id="status-filter" v-model="statusFilter" class="modal-select w-auto" data-testid="status-filter">
-            <option value="all" class="bg-surface text-content-primary">All</option>
-            <option value="active" class="bg-surface text-content-primary">Active</option>
-            <option value="inactive" class="bg-surface text-content-primary">Inactive</option>
+            <option value="all" class="bg-surface text-content-primary">{{ t('screens.NeighbourLinks.all') }}</option>
+            <option value="active" class="bg-surface text-content-primary">{{ t('screens.NeighbourLinks.active') }}</option>
+            <option value="inactive" class="bg-surface text-content-primary">{{ t('screens.NeighbourLinks.inactive') }}</option>
           </select>
 
-          <label for="path-size-filter" class="sr-only">Filter by path hash size</label>
+          <label for="path-size-filter" class="sr-only">{{ t('screens.NeighbourLinks.filter_by_path_hash_size') }}</label>
           <select id="path-size-filter" v-model="pathSizeFilter" class="modal-select w-auto" data-testid="path-size-filter">
-            <option value="all" class="bg-surface text-content-primary">All Path Sizes</option>
+            <option value="all" class="bg-surface text-content-primary">{{ t('screens.NeighbourLinks.all_path_sizes') }}</option>
             <option
               v-for="size in availablePathSizes"
               :key="`path-size-${size}`"
               :value="String(size)"
               class="bg-surface text-content-primary"
             >
-              {{ size }} byte{{ size === 1 ? '' : 's' }}
+              {{ t('screens.NeighbourLinks.value1_byte_value2', { count: size }) }}
             </option>
           </select>
 
-          <label for="search-links" class="sr-only">Search links</label>
+          <label for="search-links" class="sr-only">{{ t('screens.NeighbourLinks.search_links') }}</label>
           <input
             id="search-links"
             v-model="search"
             type="search"
             class="modal-input w-52"
             data-testid="search-input"
-            placeholder="Search peer hash"
+            :placeholder="t('screens.NeighbourLinks.search_peer_hash')"
           />
         </div>
       </div>
@@ -964,26 +966,22 @@ onBeforeUnmount(() => {
         <table class="w-full min-w-[980px] text-sm" data-testid="links-table">
           <thead>
             <tr class="text-left border-b border-stroke-subtle">
-              <th class="py-2 pr-3"><button class="text-content-secondary hover:text-content-primary" @click="setSort('peer_hash')">Peer</button></th>
-              <th class="py-2 pr-3"><button class="text-content-secondary hover:text-content-primary" @click="setSort('path_hash_size')">Path Size</button></th>
-              <th v-if="isMultiRadio" class="py-2 pr-3">Heard on</th>
-              <th class="py-2 pr-3"><button class="text-content-secondary hover:text-content-primary" @click="setSort('sample_count')">Samples</button></th>
+              <th class="py-2 pr-3"><button class="text-content-secondary hover:text-content-primary" @click="setSort('peer_hash')">{{ t('screens.NeighbourLinks.peer') }}</button></th>
+              <th class="py-2 pr-3"><button class="text-content-secondary hover:text-content-primary" @click="setSort('path_hash_size')">{{ t('screens.NeighbourLinks.path_size') }}</button></th>
+              <th v-if="isMultiRadio" class="py-2 pr-3">{{ t('screens.NeighbourLinks.heard_on') }}</th>
+              <th class="py-2 pr-3"><button class="text-content-secondary hover:text-content-primary" @click="setSort('sample_count')">{{ t('screens.NeighbourLinks.samples') }}</button></th>
               <th class="py-2 pr-3">
-                <button class="text-content-secondary hover:text-content-primary flex items-center gap-1" @click="setSort('duplicate_ratio')">
-                  Dup Ratio
-                  <span class="text-content-muted cursor-help" :title="DUPLICATE_TOOLTIP" aria-label="Duplicate observation ratio information">ⓘ</span>
+                <button class="text-content-secondary hover:text-content-primary flex items-center gap-1" @click="setSort('duplicate_ratio')"> {{ t('screens.NeighbourLinks.dup_ratio') }} <span class="text-content-muted cursor-help" :title="DUPLICATE_TOOLTIP" :aria-label="t('screens.NeighbourLinks.duplicate_observation_ratio_information')">ⓘ</span>
                 </button>
               </th>
-              <th class="py-2 pr-3">RSSI</th>
-              <th class="py-2 pr-3">SNR</th>
+              <th class="py-2 pr-3">{{ t('screens.NeighbourLinks.rssi') }}</th>
+              <th class="py-2 pr-3">{{ t('screens.NeighbourLinks.snr') }}</th>
               <th class="py-2 pr-3">
-                <button class="text-content-secondary hover:text-content-primary flex items-center gap-1" @click="setSort('ewma_score')">
-                  EWMA RX Score
-                  <span class="text-content-muted cursor-help" :title="EWMA_RX_SCORE_TOOLTIP" aria-label="EWMA RX score information">ⓘ</span>
+                <button class="text-content-secondary hover:text-content-primary flex items-center gap-1" @click="setSort('ewma_score')"> {{ t('screens.NeighbourLinks.ewma_rx_score') }} <span class="text-content-muted cursor-help" :title="EWMA_RX_SCORE_TOOLTIP" :aria-label="t('screens.NeighbourLinks.ewma_rx_score_information')">ⓘ</span>
                 </button>
               </th>
-              <th class="py-2 pr-3"><button class="text-content-secondary hover:text-content-primary" @click="setSort('last_seen')">Last Seen</button></th>
-              <th class="py-2 pr-0">Status</th>
+              <th class="py-2 pr-3"><button class="text-content-secondary hover:text-content-primary" @click="setSort('last_seen')">{{ t('screens.NeighbourLinks.last_seen') }}</button></th>
+              <th class="py-2 pr-0">{{ t('screens.NeighbourLinks.status') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -1003,7 +1001,7 @@ onBeforeUnmount(() => {
                   :key="radio.radio_id"
                   class="inline-block px-1.5 py-0.5 mr-1 rounded text-xs"
                   :class="radio.radio_id === radioScope ? 'bg-primary/20 text-primary' : 'bg-background-mute text-content-secondary'"
-                  :title="`${radio.radio_id}: ${radio.sample_count} samples, RSSI ${formatMetric(radio.last_rssi, 1)}, SNR ${formatMetric(radio.last_snr, 1)}`"
+                  :title="t('screens.NeighbourLinks.value1_value2_samples_rssi_value3_snr_value4', { value1: radio.radio_id, value2: radio.sample_count, value3: formatMetric(radio.last_rssi, 1), value4: formatMetric(radio.last_snr, 1) })"
                 >{{ radio.radio_id }}</span>
               </td>
               <td class="py-2 pr-3 text-content-primary">{{ link.sample_count }}</td>
@@ -1017,14 +1015,12 @@ onBeforeUnmount(() => {
                   class="px-2 py-1 rounded-full text-xs"
                   :class="link.active ? 'bg-accent-green/20 text-accent-green' : 'bg-background-mute text-content-secondary'"
                 >
-                  {{ link.active ? 'active' : 'inactive' }}
+                  {{ link.active ? t('screens.NeighbourLinks.active_2') : t('screens.NeighbourLinks.inactive_2') }}
                 </span>
               </td>
             </tr>
             <tr v-if="sortedFilteredLinks.length === 0">
-              <td :colspan="isMultiRadio ? 10 : 9" class="py-5 text-center text-content-secondary" data-testid="links-empty">
-                No neighbour links match the current filters.
-              </td>
+              <td :colspan="isMultiRadio ? 10 : 9" class="py-5 text-center text-content-secondary" data-testid="links-empty"> {{ t('screens.NeighbourLinks.no_neighbour_links_match_the_current_filters') }} </td>
             </tr>
           </tbody>
         </table>
@@ -1033,24 +1029,22 @@ onBeforeUnmount(() => {
 
     <div v-if="selectedLink" class="grid grid-cols-1 xl:grid-cols-3 gap-4">
       <div class="glass-card rounded-[15px] p-4 xl:col-span-2">
-        <h3 class="text-base font-semibold text-content-primary">Selected Link</h3>
+        <h3 class="text-base font-semibold text-content-primary">{{ t('screens.NeighbourLinks.selected_link') }}</h3>
         <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
-          <div class="text-content-secondary">Peer</div>
+          <div class="text-content-secondary">{{ t('screens.NeighbourLinks.peer') }}</div>
           <div class="font-mono text-content-primary" data-testid="selected-peer">{{ selectedLink.peer_hash }}</div>
-          <div class="text-content-secondary">Path Hash Size</div>
-          <div class="text-content-primary">{{ selectedLink.path_hash_size }} byte(s)</div>
-          <div class="text-content-secondary">First Seen</div>
+          <div class="text-content-secondary">{{ t('screens.NeighbourLinks.path_hash_size') }}</div>
+          <div class="text-content-primary">{{ t('screens.NeighbourLinks.value1_byte_s', { value1: selectedLink.path_hash_size }) }}</div>
+          <div class="text-content-secondary">{{ t('screens.NeighbourLinks.first_seen') }}</div>
           <div class="text-content-primary">{{ formatTime(selectedLink.first_seen) }}</div>
-          <div class="text-content-secondary">Last Seen</div>
+          <div class="text-content-secondary">{{ t('screens.NeighbourLinks.last_seen') }}</div>
           <div class="text-content-primary">{{ formatTime(selectedLink.last_seen) }}</div>
-          <div class="text-content-secondary flex items-center gap-1">
-            Latest RX Score
-            <span class="text-content-muted cursor-help" :title="RX_SCORE_TOOLTIP" aria-label="RX score information">ⓘ</span>
+          <div class="text-content-secondary flex flex-wrap items-center gap-1"> {{ t('screens.NeighbourLinks.latest_rx_score') }} <span class="text-content-muted cursor-help" :title="RX_SCORE_TOOLTIP" :aria-label="t('screens.NeighbourLinks.rx_score_information')">ⓘ</span>
           </div>
           <div class="text-content-primary" data-testid="selected-latest-rx-score">{{ formatMetric(selectedLink.last_score) }}</div>
-          <div class="text-content-secondary">EWMA RX Score</div>
+          <div class="text-content-secondary">{{ t('screens.NeighbourLinks.ewma_rx_score') }}</div>
           <div class="text-content-primary" data-testid="selected-ewma-rx-score">{{ formatMetric(selectedLink.ewma_score) }}</div>
-          <div class="text-content-secondary">Best / Worst RX Score</div>
+          <div class="text-content-secondary">{{ t('screens.NeighbourLinks.best_worst_rx_score') }}</div>
           <div class="text-content-primary">{{ formatMetric(selectedLink.best_score) }} / {{ formatMetric(selectedLink.worst_score) }}</div>
         </div>
 
@@ -1062,12 +1056,12 @@ onBeforeUnmount(() => {
           <table class="w-full text-sm">
             <thead>
               <tr class="text-left text-content-secondary border-b border-stroke-subtle">
-                <th class="py-1 pr-3 font-normal">Radio</th>
-                <th class="py-1 pr-3 font-normal">Samples</th>
-                <th class="py-1 pr-3 font-normal">RSSI</th>
-                <th class="py-1 pr-3 font-normal">SNR</th>
-                <th class="py-1 pr-3 font-normal">EWMA RX Score</th>
-                <th class="py-1 pr-0 font-normal">Last Seen</th>
+                <th class="py-1 pr-3 font-normal">{{ t('screens.NeighbourLinks.radio') }}</th>
+                <th class="py-1 pr-3 font-normal">{{ t('screens.NeighbourLinks.samples') }}</th>
+                <th class="py-1 pr-3 font-normal">{{ t('screens.NeighbourLinks.rssi') }}</th>
+                <th class="py-1 pr-3 font-normal">{{ t('screens.NeighbourLinks.snr') }}</th>
+                <th class="py-1 pr-3 font-normal">{{ t('screens.NeighbourLinks.ewma_rx_score') }}</th>
+                <th class="py-1 pr-0 font-normal">{{ t('screens.NeighbourLinks.last_seen') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -1089,16 +1083,14 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="glass-card rounded-[15px] p-4" data-testid="stability-panel">
-        <h3 class="text-base font-semibold text-content-primary">RX Observation Variability</h3>
+        <h3 class="text-base font-semibold text-content-primary">{{ t('screens.NeighbourLinks.rx_observation_variability') }}</h3>
         <div class="mt-2 text-xl font-semibold text-content-primary" data-testid="stability-status">
           {{ selectedHistorySummary.status }}
         </div>
         <p class="text-sm text-content-secondary mt-1">{{ selectedHistorySummary.details }}</p>
-        <div class="mt-3 text-sm text-content-secondary">
-          Duplicate observation ratio: <span class="text-content-primary">{{ formatPercent(selectedHistorySummary.duplicateRatio) }}</span>
+        <div class="mt-3 text-sm text-content-secondary"> {{ t('screens.NeighbourLinks.duplicate_observation_ratio_3') }} <span class="text-content-primary">{{ formatPercent(selectedHistorySummary.duplicateRatio) }}</span>
         </div>
-        <div class="text-sm text-content-secondary">
-          RX score standard deviation: <span class="text-content-primary" data-testid="rx-score-stddev">{{ selectedHistorySummary.scoreStdDev === null ? '--' : selectedHistorySummary.scoreStdDev.toFixed(3) }}</span>
+        <div class="text-sm text-content-secondary"> {{ t('screens.NeighbourLinks.rx_score_standard_deviation') }} <span class="text-content-primary" data-testid="rx-score-stddev">{{ selectedHistorySummary.scoreStdDev === null ? '--' : selectedHistorySummary.scoreStdDev.toFixed(3) }}</span>
         </div>
         <p class="text-xs text-content-secondary mt-2">{{ selectedHistorySummary.disclaimer }}</p>
       </div>
@@ -1113,8 +1105,8 @@ onBeforeUnmount(() => {
         @retry="fetchHistory"
       >
         <div class="glass-card rounded-[15px] p-4 h-[280px]">
-          <h3 class="text-sm font-semibold text-content-primary mb-2">RSSI (dBm)</h3>
-          <canvas ref="rssiCanvasRef" role="img" aria-label="RSSI history chart" />
+          <h3 class="text-sm font-semibold text-content-primary mb-2">{{ t('screens.NeighbourLinks.rssi_dbm') }}</h3>
+          <canvas ref="rssiCanvasRef" role="img" :aria-label="t('screens.NeighbourLinks.rssi_history_chart')" />
         </div>
       </ChartCard>
 
@@ -1126,8 +1118,8 @@ onBeforeUnmount(() => {
         @retry="fetchHistory"
       >
         <div class="glass-card rounded-[15px] p-4 h-[280px]">
-          <h3 class="text-sm font-semibold text-content-primary mb-2">SNR (dB)</h3>
-          <canvas ref="snrCanvasRef" role="img" aria-label="SNR history chart" />
+          <h3 class="text-sm font-semibold text-content-primary mb-2">{{ t('screens.NeighbourLinks.snr_db') }}</h3>
+          <canvas ref="snrCanvasRef" role="img" :aria-label="t('screens.NeighbourLinks.snr_history_chart')" />
         </div>
       </ChartCard>
 
@@ -1139,14 +1131,14 @@ onBeforeUnmount(() => {
         @retry="fetchHistory"
       >
         <div class="glass-card rounded-[15px] p-4 h-[280px]">
-          <h3 class="text-sm font-semibold text-content-primary mb-2">RX Score History</h3>
-          <canvas ref="scoreCanvasRef" role="img" aria-label="Score history chart" />
+          <h3 class="text-sm font-semibold text-content-primary mb-2">{{ t('screens.NeighbourLinks.rx_score_history') }}</h3>
+          <canvas ref="scoreCanvasRef" role="img" :aria-label="t('screens.NeighbourLinks.score_history_chart')" />
         </div>
       </ChartCard>
     </div>
 
     <div v-if="!linksLoading && links.length === 0" class="glass-card rounded-[15px] p-6 text-center" data-testid="page-empty">
-      <p class="text-content-secondary">No neighbour links have been observed yet.</p>
+      <p class="text-content-secondary">{{ t('screens.NeighbourLinks.no_neighbour_links_have_been_observed_yet') }}</p>
     </div>
 
     <Teleport to="body">
@@ -1157,12 +1149,12 @@ onBeforeUnmount(() => {
         data-testid="rx-score-info-modal"
       >
         <div class="modal-card max-w-2xl">
-          <div class="flex items-center justify-between mb-4">
-            <h3 class="text-xl font-semibold text-content-primary">Neighbour Link Analytics</h3>
+          <div class="flex flex-wrap items-center justify-between mb-4">
+            <h3 class="text-xl font-semibold text-content-primary">{{ t('screens.NeighbourLinks.neighbour_link_analytics') }}</h3>
             <button
               type="button"
               class="text-content-secondary hover:text-content-primary transition-colors"
-              aria-label="Close RX score details"
+              :aria-label="t('screens.NeighbourLinks.close_rx_score_details')"
               @click="showRxScoreInfoModal = false"
             >
               <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1172,22 +1164,29 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="space-y-3 text-sm text-content-secondary leading-relaxed">
-            <p>
-              Observation-only metrics for directly observed upstream flood repeaters.
-            </p>
-            <p>
-              RX score is calculated by the shared Core reception metric using SNR, spreading factor and complete received frame length. The same score is used as an input to Core's flood RX timing system.
-            </p>
-            <p>
-              This report currently shows the shared RX score, RSSI, SNR and duplicate observations. Calculated RX hold durations are not exposed by the current API and are not estimated in the browser.
-            </p>
+            <p> {{ t('screens.NeighbourLinks.observation_only_metrics_for_directly_observed_upstream_flood') }} </p>
+            <p> {{ t('screens.NeighbourLinks.rx_score_is_calculated_by_the_shared_core') }} </p>
+            <p> {{ t('screens.NeighbourLinks.this_report_currently_shows_the_shared_rx_score') }} </p>
           </div>
 
           <div class="modal-actions mt-5">
-            <button type="button" class="modal-btn-primary" @click="showRxScoreInfoModal = false">Close</button>
+            <button type="button" class="modal-btn-primary" @click="showRxScoreInfoModal = false">{{ t('screens.NeighbourLinks.close') }}</button>
           </div>
         </div>
       </div>
     </Teleport>
   </section>
 </template>
+
+<style scoped>
+.screen-mobile-page { min-width: 0; max-width: 100%; }
+.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 639px) {
+  .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
+  .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }
+  .screen-mobile-page :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  .screen-mobile-page .overflow-x-auto { max-height: 68dvh; overflow: auto; overscroll-behavior: contain; }
+  .screen-mobile-page label:has(input[type='checkbox']) { min-height: 44px; }
+  .screen-mobile-dialog { max-width: 100%; }
+}
+</style>

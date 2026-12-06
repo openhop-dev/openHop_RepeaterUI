@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { ref, nextTick, onUnmounted, Teleport } from 'vue';
+
+const { t } = useI18n();
 
 // Global menu management to ensure only one menu is open at a time
 interface MenuManager {
@@ -191,11 +194,12 @@ onUnmounted(() => {
     <button
       ref="buttonRef"
       @click="toggleMenu"
-      class="p-1 rounded hover:bg-stroke-subtle dark:hover:bg-white/opacity-light transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary/opacity-heavy"
+      class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 shrink-0 p-1 rounded hover:bg-stroke-subtle dark:hover:bg-white/opacity-light transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary/opacity-heavy"
       :class="{
         'bg-background-mute dark:bg-stroke/opacity-subtle text-content-primary/opacity-heavy':
           showMenu,
       }"
+      :aria-label="t('neighbors.menu')"
       data-menu-container
     >
       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -230,7 +234,7 @@ onUnmounted(() => {
                 d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
               />
             </svg>
-            <span class="font-medium">Details</span>
+            <span class="font-medium">{{ t('neighbors.details') }}</span>
           </button>
 
           <button
@@ -266,7 +270,7 @@ onUnmounted(() => {
               />
               <circle cx="7.5" cy="7.5" r="1.25" fill="currentColor" stroke="none" />
             </svg>
-            <span class="font-medium">Query Scopes</span>
+            <span class="font-medium">{{ t('neighbors.queryScopes') }}</span>
           </button>
 
           <button
@@ -281,7 +285,7 @@ onUnmounted(() => {
                 d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
               />
             </svg>
-            <span class="font-medium">Delete</span>
+            <span class="font-medium">{{ t('neighbors.delete') }}</span>
           </button>
         </div>
       </div>

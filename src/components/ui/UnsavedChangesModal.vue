@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 defineProps<{
   show: boolean;
   isSaving: boolean;
@@ -45,10 +48,10 @@ defineEmits<{
             </div>
             <div>
               <h3 class="text-base font-semibold text-content-primary">
-                Unsaved Changes
+                {{ t('unsaved.title') }}
               </h3>
               <p class="mt-1 text-sm text-content-secondary dark:text-content-muted">
-                {{ label ? label : 'Settings' }} have not been saved. What would you like to do?
+                {{ t('unsaved.message', { label: label || t('common.settings') }) }}
               </p>
             </div>
           </div>
@@ -58,21 +61,21 @@ defineEmits<{
               :disabled="isSaving"
               class="modal-btn-cancel"
             >
-              Keep Editing
+              {{ t('common.keepEditing') }}
             </button>
             <button
               @click="$emit('discard')"
               :disabled="isSaving"
               class="modal-btn-danger"
             >
-              Discard
+              {{ t('common.discard') }}
             </button>
             <button
               @click="$emit('save')"
               :disabled="isSaving"
               class="modal-btn-primary"
             >
-              {{ isSaving ? 'Saving…' : 'Save Settings' }}
+              {{ isSaving ? t('common.saving') : t('common.saveSettings') }}
             </button>
           </div>
         </div>

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { uiMessage, useUiMessageRef, UiMessageError, resolveUiMessage, type ScreenMessage } from '@/composables/useScreenMessages';
+import { useI18n } from 'vue-i18n';
+import { de as dateLocaleDe, enGB as dateLocaleEn } from 'date-fns/locale';
+const { t, locale } = useI18n();
 import { ref, reactive, onMounted, onBeforeUnmount, computed, nextTick, toRaw, markRaw, watch } from 'vue';
 import { usePacketStore } from '@/stores/packets';
 import { streamingGet } from '@/utils/streamingFetch';
@@ -106,10 +110,10 @@ const getChartTimeConfig = (hours: number) =>
     : ({ unit: 'hour' as const, displayFormats: { hour: 'HH:mm' } });
 
 // Per-chart loading status text driven by streamingGet phase callbacks
-const chartStatus = reactive<Record<string, string>>({
-  packetRate: 'Connecting...',
-  noiseFloor: 'Connecting...',
-  routePie: 'Connecting...',
+const chartStatus = reactive<Record<string, ScreenMessage>>({
+  packetRate: t('screens.Statistics.connecting'),
+  noiseFloor: t('screens.Statistics.connecting'),
+  routePie: t('screens.Statistics.connecting'),
 });
 
 const cssVar = (name: string, fallback: string): string => {
@@ -171,14 +175,14 @@ const CHART_COLORS = {
 
 // Time period selection
 const selectedHours = ref(24);
-const timeOptions = [
-  { value: 1, label: '1 Hour' },
-  { value: 6, label: '6 Hours' },
-  { value: 12, label: '12 Hours' },
-  { value: 24, label: '24 Hours' },
-  { value: 48, label: '2 Days' },
-  { value: 168, label: '1 Week' },
-];
+const timeOptions = computed(() => [
+  { value: 1, label: t('screens.Statistics.1_hour') },
+  { value: 6, label: t('screens.Statistics.6_hours') },
+  { value: 12, label: t('screens.Statistics.12_hours') },
+  { value: 24, label: t('screens.Statistics.24_hours') },
+  { value: 48, label: t('screens.Statistics.2_days') },
+  { value: 168, label: t('screens.Statistics.1_week') },
+]);
 
 // Watch for changes and persist to localStorage
 
@@ -186,13 +190,13 @@ const timeOptions = [
 const metricsData = ref<MetricsData | null>(null);
 // Per-radio counts from /radio_packet_rates; fetched only on a multi-radio node.
 const radioRatesData = ref<RadioPacketRatesPayload | null>(null);
-const radioRatesError = ref<string | null>(null);
+const radioRatesError = useUiMessageRef(t, null);
 const noiseFloorData = ref<NoiseFloorData | null>(null);
 const routeStatsData = ref<RouteStatsPayload | null>(null);
 const signalMetricsHistory = ref<SignalMetrics[]>([]);
 const crcErrorData = ref<Array<{ timestamp: number; count: number }>>([]);
 const isLoading = ref(true);
-const error = ref<string | null>(null);
+const error = useUiMessageRef(t, null);
 
 // Chart loading states
 const chartLoadingStates = ref({
@@ -204,10 +208,10 @@ const chartLoadingStates = ref({
 });
 
 // Chart error states (null = no error, string = error message shown in ChartCard overlay)
-const packetRateChartError = ref<string | null>(null);
-const routePieChartError = ref<string | null>(null);
-const noiseFloorChartError = ref<string | null>(null);
-const crcDataError = ref<string | null>(null);
+const packetRateChartError = useUiMessageRef(t, null);
+const routePieChartError = useUiMessageRef(t, null);
+const noiseFloorChartError = useUiMessageRef(t, null);
+const crcDataError = useUiMessageRef(t, null);
 
 // Chart instances
 const packetRateChart = ref<ChartJS | null>(null);
@@ -255,26 +259,26 @@ const unattributedCounts = computed(() => ({
 // Qualifiers go in the card subtitle so titles stay short enough for three cards in a row.
 const cardTitles = computed(() => {
   if (!isMultiRadio.value) {
-    return { rx: 'Total RX', rxSub: '', tx: 'Total TX', txSub: '', crc: 'CRC Errors', crcSub: '' };
+    return { rx: t('screens.Statistics.total_rx'), rxSub: '', tx: t('screens.Statistics.total_tx'), txSub: '', crc: t('screens.Statistics.crc_errors'), crcSub: '' };
   }
   if (radioScope.value === ALL_RADIOS) {
     // CRC errors are counted per receiver, so across radios they add up.
     return {
-      rx: 'Total RX',
-      rxSub: 'All radios',
-      tx: 'Total TX',
-      txSub: 'Per packet',
-      crc: 'CRC Errors',
-      crcSub: 'All radios',
+      rx: t('screens.Statistics.total_rx'),
+      rxSub: t('screens.Statistics.all_radios'),
+      tx: t('screens.Statistics.total_tx'),
+      txSub: t('screens.Statistics.per_packet'),
+      crc: t('screens.Statistics.crc_errors'),
+      crcSub: t('screens.Statistics.all_radios'),
     };
   }
   const radio = radioScope.value;
   return {
-    rx: 'Total RX',
+    rx: t('screens.Statistics.total_rx'),
     rxSub: radio,
-    tx: 'Transmissions',
+    tx: t('screens.Statistics.transmissions'),
     txSub: radio,
-    crc: 'CRC Errors',
+    crc: t('screens.Statistics.crc_errors'),
     crcSub: radio,
   };
 });
@@ -361,7 +365,7 @@ const fetchAllData = async () => {
 
     isLoading.value = false;
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to fetch data';
+    error.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Statistics.failed_to_fetch_data');
     isLoading.value = false;
   }
 
@@ -411,7 +415,7 @@ let metricsLoadGeneration = 0;
 
 const loadMetricsData = async () => {
   const generation = ++metricsLoadGeneration;
-  chartStatus.packetRate = 'Connecting...';
+  chartStatus.packetRate = uiMessage('screens.Statistics.connecting');
   packetRateChartError.value = null;
   const hours = selectedHours.value;
   const wantsRates = isMultiRadio.value;
@@ -426,7 +430,7 @@ const loadMetricsData = async () => {
       metrics: 'rx_count,tx_count',
     }, {
       onPhaseChange: (phase) => {
-        chartStatus.packetRate = phase === 'receiving' ? 'Receiving data...' : 'Connecting...';
+        chartStatus.packetRate = phase === 'receiving' ? uiMessage('screens.Statistics.receiving_data') : uiMessage('screens.Statistics.connecting');
       },
     }),
     wantsRates
@@ -444,7 +448,7 @@ const loadMetricsData = async () => {
     }
   } else {
     const reason = metricsResult.reason;
-    packetRateChartError.value = reason instanceof Error ? reason.message : 'Failed to load';
+    packetRateChartError.value = reason instanceof UiMessageError ? reason.uiMessage : reason instanceof Error ? reason.message : uiMessage('screens.Statistics.failed_to_load');
     metricsData.value = null;
   }
 
@@ -458,7 +462,7 @@ const loadMetricsData = async () => {
     const reason = ratesResult.status === 'rejected' ? ratesResult.reason : null;
     radioRatesData.value = null;
     radioRatesError.value =
-      reason instanceof Error ? reason.message : 'Per-radio packet counts are unavailable';
+      reason instanceof UiMessageError ? reason.uiMessage : reason instanceof Error ? reason.message : uiMessage('screens.Statistics.per_radio_packet_counts_are_unavailable');
   }
 
   chartLoadingStates.value.packetRate = false;
@@ -470,12 +474,12 @@ const loadMetricsData = async () => {
 };
 
 const loadRouteStatsData = async () => {
-  chartStatus.routePie = 'Connecting...';
+  chartStatus.routePie = uiMessage('screens.Statistics.connecting');
   routePieChartError.value = null;
   try {
     const response = await streamingGet('/route_stats', { hours: selectedHours.value }, {
       onPhaseChange: (phase) => {
-        chartStatus.routePie = phase === 'receiving' ? 'Receiving data...' : 'Connecting...';
+        chartStatus.routePie = phase === 'receiving' ? uiMessage('screens.Statistics.receiving_data') : uiMessage('screens.Statistics.connecting');
       },
     });
 
@@ -484,7 +488,7 @@ const loadRouteStatsData = async () => {
     }
   } catch (err) {
     routeStatsData.value = null;
-    routePieChartError.value = err instanceof Error ? err.message : 'Failed to load';
+    routePieChartError.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Statistics.failed_to_load');
   } finally {
     chartLoadingStates.value.routePie = false;
   }
@@ -497,7 +501,7 @@ let crcLoadGeneration = 0;
 
 const loadNoiseFloorData = async () => {
   const generation = ++noiseLoadGeneration;
-  chartStatus.noiseFloor = 'Connecting...';
+  chartStatus.noiseFloor = uiMessage('screens.Statistics.connecting');
   noiseFloorChartError.value = null;
   try {
     // Request exactly as many samples as the selected window can hold at 30 s/sample.
@@ -511,7 +515,7 @@ const loadNoiseFloorData = async () => {
     const response = await streamingGet('/noise_floor_history', params, {
       idleTimeoutMs: 30_000,
       onPhaseChange: (phase) => {
-        chartStatus.noiseFloor = phase === 'receiving' ? 'Receiving data...' : 'Connecting...';
+        chartStatus.noiseFloor = phase === 'receiving' ? uiMessage('screens.Statistics.receiving_data') : uiMessage('screens.Statistics.connecting');
       },
     });
 
@@ -557,7 +561,7 @@ const loadNoiseFloorData = async () => {
   } catch (err) {
     if (generation !== noiseLoadGeneration) return;
     noiseFloorData.value = { chart_data: [] };
-    noiseFloorChartError.value = err instanceof Error ? err.message : 'Failed to load';
+    noiseFloorChartError.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Statistics.failed_to_load');
   } finally {
     // A superseded load must not clear the spinner the newer one put up.
     if (generation === noiseLoadGeneration) {
@@ -589,7 +593,7 @@ const loadCrcErrorData = async () => {
   } catch (err) {
     if (generation !== crcLoadGeneration) return;
     crcErrorData.value = [];
-    crcDataError.value = err instanceof Error ? err.message : 'Failed to load';
+    crcDataError.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Statistics.failed_to_load');
   } finally {
     if (generation === crcLoadGeneration) {
       chartLoadingStates.value.sparklineCrc = false;
@@ -705,7 +709,7 @@ const createOrUpdatePacketRateChart = () => {
     packetRateChartError.value =
       radioScope.value !== ALL_RADIOS && radioRatesError.value
         ? radioRatesError.value
-        : 'No data available for the selected time range';
+        : uiMessage('screens.Statistics.no_data_available_for_the_selected_time_range');
     return;
   }
 
@@ -784,7 +788,7 @@ const createOrUpdatePacketRateChart = () => {
       data: {
         datasets: [
           {
-            label: 'TX/hr',
+            label: t('screens.Statistics.tx_per_hour'),
             data: plainTxData,
             borderColor: CHART_COLORS.tx,
             backgroundColor: CHART_COLORS.tx,
@@ -796,7 +800,7 @@ const createOrUpdatePacketRateChart = () => {
             order: 1,
           },
           {
-            label: 'RX/hr',
+            label: t('screens.Statistics.rx_per_hour'),
             data: plainRxData,
             borderColor: CHART_COLORS.rx,
             backgroundColor: CHART_COLORS.rx,
@@ -840,7 +844,7 @@ const createOrUpdatePacketRateChart = () => {
                 const x = context[0]?.parsed?.x;
                 if (x == null) return '';
                 const date = new Date(x);
-                return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                return date.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' });
               },
               label: function (context) {
                 const label = context.dataset?.label || '';
@@ -854,6 +858,7 @@ const createOrUpdatePacketRateChart = () => {
         scales: {
           x: {
             type: 'time',
+          adapters: { date: { locale: locale.value === 'de' ? dateLocaleDe : dateLocaleEn } },
             time: getChartTimeConfig(selectedHours.value),
             // Set explicit time bounds to show full requested range
             min: Date.now() - selectedHours.value * 3600 * 1000,
@@ -870,7 +875,7 @@ const createOrUpdatePacketRateChart = () => {
             beginAtZero: false,
             title: {
               display: true,
-              text: 'Packets / Hour',
+              text: t('screens.Statistics.packets_hour'),
               color: getThemeColors().tickColor,
             },
             grid: {
@@ -893,7 +898,7 @@ const createOrUpdatePacketRateChart = () => {
     packetRateChart.value = markRaw(chartInstance);
   } catch (error) {
     console.error('Error creating packet rate chart:', error);
-    packetRateChartError.value = 'Failed to render chart';
+    packetRateChartError.value = uiMessage('screens.Statistics.failed_to_render_chart');
   }
 };
 
@@ -923,7 +928,7 @@ const noiseFloorDatasets = computed(() => {
     .map((point) => ({ x: point.timestamp, y: point.noiseFloor as number, radioId: point.radioId }));
 
   if (!isMultiRadio.value || radioScope.value !== ALL_RADIOS) {
-    return [{ label: 'Noise Floor (dBm)', color: CHART_COLORS.noiseFloorFill, points }];
+    return [{ label: t('screens.Statistics.noise_floor_dbm'), color: CHART_COLORS.noiseFloorFill, points }];
   }
 
   const order = radioProfiles.value.map((radio) => radio.radioId);
@@ -945,7 +950,7 @@ const noiseFloorDatasets = computed(() => {
     .filter(([, group]) => group.length > 0)
     .map(([radioId, group]) => ({
       // Samples stored before per-radio sampling belong to no radio in particular.
-      label: radioId ?? 'no radio',
+      label: radioId ?? t('screens.Statistics.no_radio'),
       // Coloured by the radio's place in the configured order, not by its place
       // in this list: a radio with no samples in the window would otherwise hand
       // its colour to the next one along.
@@ -1049,13 +1054,13 @@ const createOrUpdateSignalMetricsChart = () => {
               const x = context[0]?.parsed?.x;
               if (x == null) return '';
               const date = new Date(x);
-              return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              return date.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' });
             },
             label: function (context) {
               const label = context.dataset?.label || '';
               const y = context.parsed?.y;
               if (y == null) return label;
-              return `${label}: ${y.toFixed(1)} dBm`;
+              return t('screens.Statistics.value1_value2_dbm', { value1: label, value2: y.toFixed(1) });
             },
           },
         },
@@ -1063,6 +1068,7 @@ const createOrUpdateSignalMetricsChart = () => {
       scales: {
         x: {
           type: 'time',
+          adapters: { date: { locale: locale.value === 'de' ? dateLocaleDe : dateLocaleEn } },
           time: getChartTimeConfig(selectedHours.value),
           // Set explicit time bounds to show full requested range
           min: Date.now() - selectedHours.value * 3600 * 1000,
@@ -1080,7 +1086,7 @@ const createOrUpdateSignalMetricsChart = () => {
           display: true,
           title: {
             display: true,
-            text: 'Noise Floor (dBm)',
+            text: t('screens.Statistics.noise_floor_dbm'),
             color: getThemeColors().titleColor,
           },
           grid: {
@@ -1105,6 +1111,28 @@ const createOrUpdateSignalMetricsChart = () => {
 
 
 // Switching radios reuses the data already loaded; only the chart has to redraw.
+// Relabel existing charts from cached data; locale changes must never fetch metrics.
+watch(locale, () => {
+  const packetChart = packetRateChart.value && toRaw(packetRateChart.value);
+  if (packetChart) {
+    packetChart.options.locale = locale.value;
+    const timeAxis = packetChart.options.scales?.x;
+    if (timeAxis && 'adapters' in timeAxis) timeAxis.adapters = { date: { locale: locale.value === 'de' ? dateLocaleDe : dateLocaleEn } };
+    packetChart.data.datasets.forEach((dataset, index) => { dataset.label = t(index === 0 ? 'screens.Statistics.tx_per_hour' : 'screens.Statistics.rx_per_hour'); });
+    if (packetChart.options.scales?.y && 'title' in packetChart.options.scales.y && packetChart.options.scales.y.title) packetChart.options.scales.y.title.text = t('screens.Statistics.packets_hour');
+    packetChart.update('none');
+  }
+  const noiseChart = signalMetricsChart.value && toRaw(signalMetricsChart.value);
+  if (noiseChart) {
+    noiseChart.options.locale = locale.value;
+    const timeAxis = noiseChart.options.scales?.x;
+    if (timeAxis && 'adapters' in timeAxis) timeAxis.adapters = { date: { locale: locale.value === 'de' ? dateLocaleDe : dateLocaleEn } };
+    noiseChart.data.datasets = buildNoiseDatasets(noiseFloorDatasets.value);
+    if (noiseChart.options.scales?.y && 'title' in noiseChart.options.scales.y && noiseChart.options.scales.y.title) noiseChart.options.scales.y.title.text = t('screens.Statistics.noise_floor_dbm');
+    noiseChart.update('none');
+  }
+});
+
 watch(radioScope, async () => {
   // Noise floor and CRC are now sampled per radio, so a scope change is a new
   // request, not just a redraw of what is already loaded.
@@ -1149,20 +1177,18 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="p-3 sm:p-6 space-y-4 sm:space-y-6">
+  <div class="screen-mobile-page p-3 sm:p-6 space-y-4 sm:space-y-6">
     <!-- Header with Time Range Dropdown -->
     <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
-      <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary">
-        Statistics
-      </h1>
+      <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary"> {{ t('screens.Statistics.statistics') }} </h1>
 
       <div class="flex flex-wrap items-center gap-3 sm:gap-4">
         <RadioScopeSelector v-model="radioScope" :radios="radioProfiles" />
 
         <!-- Time Range Selector -->
-        <div class="flex items-center gap-2 sm:gap-3">
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
           <label class="text-content-secondary dark:text-content-muted text-ui-caption sm:text-ui-label"
-            >Time Range:</label
+            >{{ t('screens.Statistics.time_range') }}</label
           >
           <select
             v-model="selectedHours"
@@ -1230,31 +1256,26 @@ onBeforeUnmount(() => {
       class="text-xs text-content-muted -mt-2"
       data-testid="unattributed-note"
     >
-      {{ unattributedCounts.rx }} receptions and {{ unattributedCounts.tx }} transmissions in this
-      window have no recorded radio, so they are not counted for {{ radioScope }}.
-    </p>
+      {{ t('screens.Statistics.value1_receptions_and_value2_transmissions_in_this_window', { value1: unattributedCounts.rx, value2: unattributedCounts.tx, value3: radioScope }) }} </p>
 
     <!-- Performance Metrics Section -->
     <div class="glass-card rounded-[15px] p-3 sm:p-6">
       <h3
         class="text-content-primary text-ui-section sm:text-ui-title font-semibold mb-3 sm:mb-4"
-      >
-        Performance Metrics
-      </h3>
+      > {{ t('screens.Statistics.performance_metrics') }} </h3>
 
       <!-- Packet Rate Chart -->
       <div>
         <p
           class="text-content-secondary dark:text-content-muted text-ui-caption sm:text-ui-label uppercase tracking-wide mb-2"
-        >
-          Packet Rate (RX/TX PER HOUR)<template v-if="radioScope !== ALL_RADIOS"> · {{ radioScope }}</template>
+        > {{ t('screens.Statistics.packet_rate_rx_tx_per_hour') }}<template v-if="radioScope !== ALL_RADIOS"> · {{ radioScope }}</template>
         </p>
-        <div class="flex items-center gap-3 sm:gap-6 mb-3 sm:mb-4">
-          <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-3 sm:gap-6 mb-3 sm:mb-4">
+          <div class="flex flex-wrap items-center gap-2">
             <div class="w-3 h-3 rounded-full" :style="{ backgroundColor: CHART_COLORS.rx }"></div>
             <span class="text-content-secondary dark:text-content-muted text-ui-label">RX/hr</span>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <div class="w-3 h-3 rounded-full" :style="{ backgroundColor: CHART_COLORS.tx }"></div>
             <span class="text-content-secondary dark:text-content-muted text-ui-label">TX/hr</span>
           </div>
@@ -1263,7 +1284,7 @@ onBeforeUnmount(() => {
           class="h-40 sm:h-48 rounded-lg p-2 sm:p-4"
           :is-loading="chartLoadingStates.packetRate || ratesPending"
           :error="packetRateChartError"
-          :status="chartStatus.packetRate"
+          :status="resolveUiMessage(t, chartStatus.packetRate!)"
           @retry="() => { chartLoadingStates.packetRate = true; packetRateChartError = null; void loadMetricsData(); }"
         >
           <canvas ref="packetRateCanvasRef" class="w-full h-full relative z-10"></canvas>
@@ -1277,9 +1298,7 @@ onBeforeUnmount(() => {
       <div class="glass-card rounded-[15px] p-3 sm:p-6 flex flex-col">
         <h3
           class="text-content-primary text-ui-section sm:text-ui-title font-semibold mb-3 sm:mb-4"
-        >
-          Noise Floor Over Time
-        </h3>
+        > {{ t('screens.Statistics.noise_floor_over_time') }} </h3>
         <p
           v-if="isMultiRadio"
           class="text-xs text-content-muted -mt-2 mb-3"
@@ -1287,15 +1306,15 @@ onBeforeUnmount(() => {
         >
           {{
             radioScope === ALL_RADIOS
-              ? 'One line per radio; noise floors are not comparable across bands.'
-              : `Measured on ${radioScope}.`
+              ? t('screens.Statistics.one_line_per_radio_noise_floors_are_not')
+              : t('screens.Statistics.measured_on_value1', { value1: radioScope })
           }}
         </p>
         <ChartCard
           class="flex-1 min-h-[12rem] sm:min-h-[16rem] rounded-lg"
           :is-loading="chartLoadingStates.noiseFloor"
           :error="noiseFloorChartError"
-          :status="chartStatus.noiseFloor"
+          :status="resolveUiMessage(t, chartStatus.noiseFloor!)"
           @retry="() => { chartLoadingStates.noiseFloor = true; noiseFloorChartError = null; void loadNoiseFloorData(); }"
         >
           <canvas ref="signalMetricsCanvasRef" class="absolute inset-0 w-full h-full"></canvas>
@@ -1306,24 +1325,20 @@ onBeforeUnmount(() => {
       <div class="glass-card rounded-[15px] p-3 sm:p-6 flex flex-col">
         <h3
           class="text-content-primary text-ui-section sm:text-ui-title font-semibold mb-3 sm:mb-4"
-        >
-          Route Distribution
-        </h3>
-        <p v-if="radioScope !== ALL_RADIOS" class="text-xs text-content-muted -mt-2 mb-3">
-          Receptions on {{ radioScope }}.
-        </p>
+        > {{ t('screens.Statistics.route_distribution') }} </h3>
+        <p v-if="radioScope !== ALL_RADIOS" class="text-xs text-content-muted -mt-2 mb-3"> {{ t('screens.Statistics.receptions_on_value1', { value1: radioScope }) }} </p>
         <ChartCard
           class="flex-1 flex flex-col justify-evenly min-h-[8rem]"
           :is-loading="chartLoadingStates.routePie"
           :error="routePieChartError"
-          :status="chartStatus.routePie"
+          :status="resolveUiMessage(t, chartStatus.routePie!)"
           @retry="() => { chartLoadingStates.routePie = true; routePieChartError = null; void loadRouteStatsData(); }"
         >
           <template v-if="displayedRouteTotals">
             <div
               v-for="(count, route, index) in displayedRouteTotals"
               :key="route"
-              class="flex items-center gap-3"
+              class="flex flex-wrap items-center gap-3"
             >
               <div
                 class="w-28 sm:w-32 text-sm text-content-primary truncate"
@@ -1342,7 +1357,7 @@ onBeforeUnmount(() => {
               <div
                 class="w-20 text-sm text-content-secondary dark:text-content-muted text-right tabular-nums"
               >
-                {{ count.toLocaleString() }}
+                {{ count.toLocaleString(locale) }}
               </div>
             </div>
           </template>
@@ -1354,4 +1369,15 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.screen-mobile-page { min-width: 0; max-width: 100%; }
+.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 639px) {
+  .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
+  .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }
+  .screen-mobile-page :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  .screen-mobile-page .overflow-x-auto { max-height: 68dvh; overflow: auto; overscroll-behavior: contain; }
+  .screen-mobile-page label:has(input[type='checkbox']) { min-height: 44px; }
+  .screen-mobile-dialog { max-width: 100%; }
+}
+
 </style>

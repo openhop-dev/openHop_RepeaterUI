@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+const { t, locale } = useI18n();
 import { computed, watch } from 'vue';
 import { useManagedPolling } from '@/composables/useManagedPolling';
 import { useSystemStore } from '@/stores/system';
@@ -33,12 +35,12 @@ const displayData = (reading: SensorReading): Record<string, unknown> | null => 
 
 const metricGroups = (reading: SensorReading) =>
   groupSensorMetrics(displayData(reading) ?? {}, reading.metrics ?? []);
-const metricSections = [
-  { key: 'measurement', label: 'Measurements' },
-  { key: 'diagnostic', label: 'Diagnostics' },
-  { key: 'configuration', label: 'Configuration' },
-  { key: 'status', label: 'Status' },
-] as const;
+const metricSections = computed(() => [
+  { key: 'measurement', label: t('screens.Sensors.measurements') },
+  { key: 'diagnostic', label: t('screens.Sensors.diagnostics') },
+  { key: 'configuration', label: t('screens.Sensors.configuration') },
+  { key: 'status', label: t('screens.Sensors.status') },
+] as const);
 const metricLabel = (descriptor: SensorMetricDescriptor): string =>
   descriptor.label ||
   descriptor.source_path
@@ -67,34 +69,34 @@ const summaryCards = computed(() => {
   const s = sensors.value;
   if (!s) {
     return [
-      { label: 'Enabled', value: 'n/a', icon: 'power', color: 'gray' },
-      { label: 'Running', value: 'n/a', icon: 'activity', color: 'gray' },
-      { label: 'Configured', value: 'n/a', icon: 'settings', color: 'gray' },
-      { label: 'Poll Interval', value: 'n/a', icon: 'clock', color: 'gray' },
+      { label: t('screens.Sensors.enabled'), value: 'n/a', icon: 'power', color: 'gray' },
+      { label: t('screens.Sensors.running'), value: 'n/a', icon: 'activity', color: 'gray' },
+      { label: t('screens.Sensors.configured'), value: 'n/a', icon: 'settings', color: 'gray' },
+      { label: t('screens.Sensors.poll_interval'), value: 'n/a', icon: 'clock', color: 'gray' },
     ];
   }
 
   return [
     {
-      label: 'Enabled',
-      value: s.enabled ? 'Yes' : 'No',
+      label: t('screens.Sensors.enabled'),
+      value: s.enabled ? t('screens.Sensors.yes') : t('screens.Sensors.no'),
       icon: 'power',
       color: s.enabled ? 'green' : 'red',
     },
     {
-      label: 'Running',
-      value: s.running ? 'Yes' : 'No',
+      label: t('screens.Sensors.running'),
+      value: s.running ? t('screens.Sensors.yes') : t('screens.Sensors.no'),
       icon: 'activity',
       color: s.running ? 'green' : 'red',
     },
     {
-      label: 'Configured / Loaded',
+      label: t('screens.Sensors.configured_loaded'),
       value: `${s.configured ?? 0} / ${s.loaded ?? 0}`,
       icon: 'settings',
       color: 'blue',
     },
     {
-      label: 'Poll Interval',
+      label: t('screens.Sensors.poll_interval'),
       value:
         typeof s.poll_interval_seconds === 'number'
           ? `${s.poll_interval_seconds.toFixed(1)}s`
@@ -113,7 +115,7 @@ const formatMetric = (key: string, value: unknown): string => {
   const num = typeof value === 'number' ? value : NaN;
   // Backend unit suffixes are authoritative; semantic names below assume base units.
   if (Number.isFinite(num)) {
-    if (key.endsWith('_dbm')) return `${num} dBm`;
+    if (key.endsWith('_dbm')) return t('screens.Sensors.value1_dbm', { value1: num });
     if (key.endsWith('_ma')) return `${num.toFixed(1)}mA`;
     if (key.endsWith('_mv')) return `${num}mV`;
     if (key.endsWith('_mw')) return `${num.toFixed(1)}mW`;
@@ -134,7 +136,7 @@ const formatMetric = (key: string, value: unknown): string => {
 
   // Pressure
   if (key.match(/pressure|baro|barometric/) && Number.isFinite(num)) {
-    return `${num.toFixed(1)} hPa`;
+    return t('screens.Sensors.value1_hpa', { value1: num.toFixed(1) });
   }
 
   // Voltage
@@ -169,7 +171,7 @@ const formatMetric = (key: string, value: unknown): string => {
   if (key.match(/time|date/) && typeof value === 'string') {
     try {
       const d = new Date(value);
-      if (!Number.isNaN(d.getTime())) return d.toLocaleTimeString();
+      if (!Number.isNaN(d.getTime())) return d.toLocaleTimeString(locale.value);
     } catch {
       /* ignore */
     }
@@ -191,7 +193,7 @@ const formatTime = (iso: string | null | undefined): string => {
   if (!iso) return 'n/a';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString();
+  return date.toLocaleString(locale.value);
 };
 
 const refreshNow = async () => {
@@ -217,31 +219,23 @@ watch(
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="screen-mobile-page space-y-4">
     <!-- Header -->
     <div class="glass-card rounded-[15px] p-4 sm:p-6">
       <div class="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 class="text-ui-title sm:text-ui-title-lg font-semibold text-content-heading">
-            Sensors
-          </h1>
-          <p class="mt-1 text-ui-label sm:text-ui-body text-content-muted">
-            Live sensor data and system overview.
-          </p>
+          <h1 class="text-ui-title sm:text-ui-title-lg font-semibold text-content-heading"> {{ t('screens.Sensors.sensors') }} </h1>
+          <p class="mt-1 text-ui-label sm:text-ui-body text-content-muted"> {{ t('screens.Sensors.live_sensor_data_and_system_overview') }} </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <button
             class="rounded-[10px] border border-stroke-subtle dark:border-white/opacity-light px-3 py-2 text-sm hover:bg-black/opacity-light dark:hover:bg-white/opacity-light"
             @click="refreshNow"
-          >
-            Refresh
-          </button>
+          > {{ t('screens.Sensors.refresh') }} </button>
           <router-link
             to="/configuration?tab=sensormanager"
             class="rounded-[10px] bg-primary/opacity-light text-primary px-3 py-2 text-sm font-medium hover:bg-primary/opacity-medium transition-colors"
-          >
-            Manage Sensors
-          </router-link>
+          > {{ t('screens.Sensors.manage_sensors') }} </router-link>
         </div>
       </div>
 
@@ -259,17 +253,15 @@ watch(
     </div>
 
     <!-- No data state -->
-    <div v-if="!sensors" class="glass-card rounded-[15px] p-5 text-content-muted">
-      Sensor data is not available yet. Ensure the repeater has started and stats are loading.
-    </div>
+    <div v-if="!sensors" class="glass-card rounded-[15px] p-5 text-content-muted"> {{ t('screens.Sensors.sensor_data_is_not_available_yet_ensure_the') }} </div>
 
     <!-- Empty state -->
     <div
       v-else-if="readingRows.length === 0"
       class="glass-card rounded-[15px] p-5 text-content-muted text-center"
     >
-      <p class="text-lg font-medium mb-2">No sensor readings available</p>
-      <p class="text-sm">Sensors are configured but no readings have been collected yet.</p>
+      <p class="text-lg font-medium mb-2">{{ t('screens.Sensors.no_sensor_readings_available') }}</p>
+      <p class="text-sm">{{ t('screens.Sensors.sensors_are_configured_but_no_readings_have_been') }}</p>
     </div>
 
     <!-- Readings grouped by type -->
@@ -281,13 +273,11 @@ watch(
       >
         <!-- Type header -->
         <div
-          class="flex items-center gap-2 mb-3 pb-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+          class="flex flex-wrap items-center gap-2 mb-3 pb-2 border-b border-stroke-subtle dark:border-stroke/opacity-light"
         >
           <span class="text-sm font-semibold text-content-primary">{{ typeKey }}</span>
           <span class="text-xs px-2 py-0.5 rounded-full bg-primary/opacity-light text-primary">
-            {{ readingsByType[typeKey].length }} sensor{{
-              readingsByType[typeKey].length > 1 ? 's' : ''
-            }}
+            {{ t('screens.Sensors.value1_sensor_value2', { count: readingsByType[typeKey].length }) }}
           </span>
         </div>
 
@@ -301,9 +291,9 @@ watch(
           >
             <!-- Sensor header -->
             <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <h3 class="font-semibold text-content-primary text-sm">
-                  {{ reading.name || 'Unknown Sensor' }}
+                  {{ reading.name || t('screens.Sensors.unknown_sensor') }}
                 </h3>
                 <span
                   class="rounded-full px-2 py-0.5 text-[10px] font-semibold"
@@ -313,7 +303,7 @@ watch(
                       : 'bg-accent-red/opacity-light text-accent-red dark:bg-accent-red/opacity-medium dark:text-accent-red'
                   "
                 >
-                  {{ reading.ok ? 'OK' : 'Error' }}
+                  {{ reading.ok ? t('screens.Sensors.ok') : t('screens.Sensors.error') }}
                 </span>
               </div>
               <span class="text-xs text-content-muted">{{ formatTime(reading.timestamp) }}</span>
@@ -350,9 +340,7 @@ watch(
               <h4
                 v-if="reading.metrics?.length"
                 class="text-xs font-semibold text-content-primary mb-2"
-              >
-                Legacy values
-              </h4>
+              > {{ t('screens.Sensors.legacy_values') }} </h4>
               <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <div
                   v-for="(value, key) in metricGroups(reading).legacy"
@@ -374,3 +362,16 @@ watch(
     </div>
   </div>
 </template>
+
+<style scoped>
+.screen-mobile-page { min-width: 0; max-width: 100%; }
+.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 639px) {
+  .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
+  .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }
+  .screen-mobile-page :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  .screen-mobile-page .overflow-x-auto { max-height: 68dvh; overflow: auto; overscroll-behavior: contain; }
+  .screen-mobile-page label:has(input[type='checkbox']) { min-height: 44px; }
+  .screen-mobile-dialog { max-width: 100%; }
+}
+</style>

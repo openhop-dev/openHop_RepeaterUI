@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { ref, watch, onBeforeUnmount } from 'vue';
 import Spinner from '@/components/ui/Spinner.vue';
+const { t } = useI18n();
 
 const props = defineProps<{
   /** Show centered first-load spinner overlay (no data yet) */
@@ -9,6 +11,8 @@ const props = defineProps<{
   isUpdating?: boolean;
   /** Non-null string shows error overlay with retry button and auto-retry countdown */
   error?: string | null;
+  /** Stable identity for a translated frontend error; changing locale must not restart retry. */
+  errorKey?: string | null;
   /** Status text shown under the first-load spinner ("Connecting…" / "Receiving data…") */
   status?: string;
   /** ms before auto-retry fires. Default: 30 000 */
@@ -28,7 +32,7 @@ const clearTimers = () => {
 };
 
 watch(
-  () => props.error,
+  () => props.errorKey || props.error,
   (err) => {
     clearTimers();
     if (!err) return;
@@ -36,7 +40,6 @@ watch(
     countdown.value = Math.round(ms / 1000);
     countdownInterval = setInterval(() => {
       countdown.value = Math.max(0, countdown.value - 1);
-      if (countdown.value === 0) clearTimers();
     }, 1000);
     retryTimeout = setTimeout(() => {
       clearTimers();
@@ -67,7 +70,7 @@ onBeforeUnmount(clearTimers);
       class="absolute top-3 right-3 flex items-center gap-1.5 z-10"
     >
       <Spinner size="xs" color="current" class="text-content-muted" />
-      <span class="text-xs text-content-muted">Updating</span>
+      <span class="text-xs text-content-muted">{{ t('charts.updating') }}</span>
     </div>
 
     <!-- Error overlay: shown over chart or blank area -->
@@ -89,11 +92,11 @@ onBeforeUnmount(clearTimers);
           d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"
         />
       </svg>
-      <p class="text-sm font-semibold text-content-primary">Loading Failed</p>
+      <p class="text-sm font-semibold text-content-primary">{{ t('charts.loadingFailed') }}</p>
       <p class="text-xs text-content-secondary mt-1 max-w-[12rem] text-center">{{ error }}</p>
       <!-- min-h-11 keeps the 44px tap target that the compact text size would lose. -->
-      <button class="btn-secondary mt-3 text-xs px-4 min-h-11 inline-flex items-center" @click="emit('retry')">Retry</button>
-      <p v-if="countdown > 0" class="mt-2 text-xs text-content-muted">Retrying in {{ countdown }}s</p>
+      <button class="btn-secondary mt-3 text-xs px-4 min-h-11 inline-flex items-center" @click="emit('retry')">{{ t('charts.retry') }}</button>
+      <p v-if="countdown > 0" class="mt-2 text-xs text-content-muted">{{ t('charts.retryIn', { seconds: countdown }) }}</p>
     </div>
   </div>
 </template>

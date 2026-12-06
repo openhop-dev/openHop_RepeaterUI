@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, type ComputedRef, ref, watch } from 'vue';
+import { useDialogFocus } from '@/composables/useDialogFocus';
+import { useI18n } from 'vue-i18n';
 import ApiService from '@/utils/api';
 import type { RecentPacket } from '@/types/api';
 import PacketDetailsModal from '@/components/modals/PacketDetailsModal.vue';
+
+const { t, locale } = useI18n();
+const localText = (key: string, params: Record<string, string | number> = {}) =>
+  computed(() => t(key, params));
 
 interface Incident {
   id: string;
@@ -30,13 +36,13 @@ const contextWindowOptions = Array.from({ length: 15 }, (_, i) => i + 1);
 const contextWindowSeconds = ref<number>(10);
 const nearbyPackets = ref<RecentPacket[]>([]);
 const nearbyLoading = ref(false);
-const nearbyError = ref<string | null>(null);
+const nearbyError = ref<string | ComputedRef<string> | null>(null);
 const selectedPacket = ref<RecentPacket | null>(null);
 const isPacketDetailsOpen = ref(false);
 
 const formatTime = (ms: number): string => {
   const date = new Date(ms);
-  return date.toLocaleString('en-US', {
+  return date.toLocaleString(locale.value, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -63,8 +69,11 @@ const incidentDetails = computed(() => {
     startTime: formatTime(inc.startMs),
     endTime: formatTime(inc.endMs),
     duration: formatDuration(inc.startMs, inc.endMs),
-    peakNoise: inc.peakNoiseDelta.toFixed(2),
-    totalCrc: inc.totalCrc.toLocaleString(),
+    peakNoise: inc.peakNoiseDelta.toLocaleString(locale.value, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }),
+    totalCrc: inc.totalCrc.toLocaleString(locale.value),
     severityColor:
       inc.severity === 'high'
         ? 'bg-accent-red/opacity-light text-accent-red'
@@ -90,7 +99,7 @@ const toPacketMillis = (timestamp: number): number => {
 };
 
 const formatPacketTime = (timestamp: number): string => {
-  return new Date(toPacketMillis(timestamp)).toLocaleTimeString('en-US', {
+  return new Date(toPacketMillis(timestamp)).toLocaleTimeString(locale.value, {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -117,18 +126,18 @@ const packetTypeName = (type: number): string => {
 
 const routeName = (route: number): string => {
   const labels: Record<number, string> = {
-    0: 'Transport Flood',
-    1: 'Flood',
-    2: 'Direct',
-    3: 'Transport Direct',
+    0: t('dialogs.incidentDetails.transportFlood'),
+    1: t('dialogs.incidentDetails.flood'),
+    2: t('dialogs.incidentDetails.direct'),
+    3: t('dialogs.incidentDetails.transportDirect'),
   };
-  return labels[route] ?? `Route ${route}`;
+  return labels[route] ?? t('dialogs.incidentDetails.route', { route });
 };
 
 const packetStatus = (packet: RecentPacket): string => {
-  if (packet.is_duplicate) return 'Duplicate';
-  if (!packet.transmitted || packet.drop_reason) return 'Dropped';
-  return 'Forwarded';
+  if (packet.is_duplicate) return t('dialogs.incidentDetails.duplicate');
+  if (!packet.transmitted || packet.drop_reason) return t('dialogs.incidentDetails.dropped');
+  return t('dialogs.incidentDetails.forwarded');
 };
 
 const asPathArray = (value: unknown): string[] => {
@@ -147,16 +156,19 @@ const asPathArray = (value: unknown): string[] => {
 const packetPathSummary = (packet: RecentPacket): string => {
   const original = asPathArray(packet.original_path).length;
   const forwarded = asPathArray(packet.forwarded_path).length;
-  if (!original && !forwarded) return 'No path';
-  if (original && forwarded) return `${original}->${forwarded} hops`;
-  return `${Math.max(original, forwarded)} hops`;
+  if (!original && !forwarded) return t('dialogs.incidentDetails.noPath');
+  if (original && forwarded)
+    return t('dialogs.incidentDetails.changedHops', { original, forwarded });
+  return t('dialogs.incidentDetails.hops', { count: Math.max(original, forwarded) });
 };
 
 const nearbySummary = computed(() => {
   const packets = nearbyPackets.value;
   const dropped = packets.filter((p) => !p.transmitted || !!p.drop_reason).length;
   const duplicates = packets.filter((p) => !!p.is_duplicate).length;
-  const withPath = packets.filter((p) => asPathArray(p.original_path).length > 0 || asPathArray(p.forwarded_path).length > 0).length;
+  const withPath = packets.filter(
+    (p) => asPathArray(p.original_path).length > 0 || asPathArray(p.forwarded_path).length > 0,
+  ).length;
 
   const reasons = new Map<string, number>();
   for (const packet of packets) {
@@ -266,7 +278,10 @@ const loadNearbyPackets = async () => {
     nearbyPackets.value = Array.isArray(response.data) ? response.data : [];
   } catch (err) {
     nearbyPackets.value = [];
-    nearbyError.value = err instanceof Error ? err.message : 'Failed to load packet context';
+    nearbyError.value =
+      err instanceof Error
+        ? err.message
+        : localText('dialogs.incidentDetails.failedToLoadPacketContext');
   } finally {
     nearbyLoading.value = false;
   }
@@ -295,279 +310,417 @@ const handleBackdropClick = (event: MouseEvent) => {
     emit('close');
   }
 };
+const dialog = ref<HTMLElement | null>(null);
+useDialogFocus(
+  computed(() => !!props.incident && !isPacketDetailsOpen.value),
+  dialog,
+  () => emit('close'),
+);
 </script>
 
 <template>
   <Teleport to="body">
     <Transition name="fade">
-      <div
-        v-if="incident"
-        class="modal-backdrop"
-        @click="handleBackdropClick"
-      >
+      <div v-if="incident" class="modal-backdrop" @click="handleBackdropClick">
         <div
-          class="modal-card-glass max-w-2xl overflow-hidden"
+          ref="dialog"
+          class="dialog-shell modal-card-glass max-w-2xl overflow-hidden"
           @click.stop
+          role="dialog"
+          aria-modal="true"
+          :aria-label="t('dialogs.incidentDetails.rfDegradationEvent')"
         >
           <!-- Header -->
-          <div class="bg-gradient-to-r from-accent-amber/20 to-accent-red/20 border-b border-stroke-subtle dark:border-stroke/opacity-light px-6 py-4">
+          <div
+            class="bg-gradient-to-r from-accent-amber/20 to-accent-red/20 border-b border-stroke-subtle dark:border-stroke/opacity-light px-6 py-4"
+          >
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-3">
                 <div class="p-2 bg-accent-amber/opacity-medium rounded-lg">
-                  <svg class="w-5 h-5 text-accent-amber" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                  <svg
+                    class="w-5 h-5 text-accent-amber"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="2"
+                      d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                    />
                   </svg>
                 </div>
                 <div>
-                  <h2 class="text-xl font-bold text-content-primary">RF Degradation Event</h2>
-                  <p class="text-sm text-content-secondary dark:text-content-muted">{{ incidentDetails?.startTime }}</p>
+                  <h2 class="text-xl font-bold text-content-primary">
+                    {{ t('dialogs.incidentDetails.rfDegradationEvent') }}
+                  </h2>
+                  <p class="text-sm text-content-secondary dark:text-content-muted">
+                    {{ incidentDetails?.startTime }}
+                  </p>
                 </div>
               </div>
               <button
                 @click="emit('close')"
                 class="p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary"
+                :aria-label="t('dialogs.incidentDetails.closeAction')"
               >
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2"
+                    d="M6 18L18 6M6 6l12 12"
+                  />
                 </svg>
               </button>
             </div>
           </div>
-          <div class="max-h-[75vh] overflow-y-auto">
-
-          <!-- Content -->
-          <div class="px-6 py-4 space-y-6">
-            <!-- Severity Badge -->
-            <div class="flex items-center gap-3">
-              <div
-                :class="[
-                  'px-4 py-2 rounded-lg font-medium text-sm',
-                  incidentDetails?.severityColor,
-                ]"
-              >
-                Severity: {{ incident.severity.toUpperCase() }}
+          <div class="dialog-scroll">
+            <!-- Content -->
+            <div class="px-6 py-4 space-y-6">
+              <!-- Severity Badge -->
+              <div class="flex items-center gap-3">
+                <div
+                  :class="[
+                    'px-4 py-2 rounded-lg font-medium text-sm',
+                    incidentDetails?.severityColor,
+                  ]"
+                >
+                  {{
+                    t('dialogs.incidentDetails.severity', {
+                      severity: t('dialogs.incidentDetails.severities.' + incident.severity),
+                    })
+                  }}
+                </div>
               </div>
-            </div>
 
-            <!-- Time Window -->
-            <div class="grid grid-cols-2 gap-4">
+              <!-- Time Window -->
+              <div class="grid grid-cols-2 gap-4">
+                <div class="bg-surface-primary rounded-lg p-4">
+                  <div class="text-xs text-content-tertiary uppercase tracking-wide mb-1">
+                    {{ t('dialogs.incidentDetails.startTime') }}
+                  </div>
+                  <div class="text-content-primary font-medium">
+                    {{ incidentDetails?.startTime }}
+                  </div>
+                </div>
+                <div class="bg-surface-primary rounded-lg p-4">
+                  <div class="text-xs text-content-tertiary uppercase tracking-wide mb-1">
+                    {{ t('dialogs.incidentDetails.endTime') }}
+                  </div>
+                  <div class="text-content-primary font-medium">{{ incidentDetails?.endTime }}</div>
+                </div>
+              </div>
+
+              <!-- Duration -->
               <div class="bg-surface-primary rounded-lg p-4">
-                <div class="text-xs text-content-tertiary uppercase tracking-wide mb-1">Start Time</div>
-                <div class="text-content-primary font-medium">{{ incidentDetails?.startTime }}</div>
+                <div class="text-xs text-content-tertiary uppercase tracking-wide mb-1">
+                  {{ t('dialogs.incidentDetails.duration') }}
+                </div>
+                <div class="text-2xl text-content-primary font-semibold">
+                  {{ incidentDetails?.duration }}
+                </div>
               </div>
-              <div class="bg-surface-primary rounded-lg p-4">
-                <div class="text-xs text-content-tertiary uppercase tracking-wide mb-1">End Time</div>
-                <div class="text-content-primary font-medium">{{ incidentDetails?.endTime }}</div>
-              </div>
-            </div>
 
-            <!-- Duration -->
-            <div class="bg-surface-primary rounded-lg p-4">
-              <div class="text-xs text-content-tertiary uppercase tracking-wide mb-1">Duration</div>
-              <div class="text-2xl text-content-primary font-semibold">{{ incidentDetails?.duration }}</div>
-            </div>
-
-            <!-- Metrics Grid -->
-            <div class="grid grid-cols-2 gap-4">
-              <div class="bg-surface-primary rounded-lg p-4 border-l-4 border-accent-red">
-                <div class="text-xs text-content-tertiary uppercase tracking-wide mb-1">Peak Noise Delta</div>
-                <div class="text-3xl text-accent-red font-bold">+{{ incidentDetails?.peakNoise }}</div>
-                <div class="text-xs text-content-secondary mt-1">dB above baseline</div>
-              </div>
-              <div class="bg-surface-primary rounded-lg p-4 border-l-4 border-accent-amber">
-                <div class="text-xs text-content-tertiary uppercase tracking-wide mb-1">Total CRC Errors</div>
-                <div class="text-3xl text-accent-amber font-bold">{{ incidentDetails?.totalCrc }}</div>
-                <div class="text-xs text-content-secondary mt-1">detected during event</div>
-              </div>
-            </div>
-
-            <!-- Correlation Info -->
-            <div class="bg-surface-primary rounded-lg p-4">
-              <div class="text-sm font-medium text-content-primary mb-3">What This Means</div>
-              <ul class="space-y-2 text-sm text-content-secondary">
-                <li class="flex gap-2">
-                  <span class="text-accent-red font-bold">•</span>
-                  <span>Noise floor increased {{ incidentDetails?.peakNoise }} dB above baseline, indicating RF interference or environmental factors.</span>
-                </li>
-                <li class="flex gap-2">
-                  <span class="text-accent-amber font-bold">•</span>
-                  <span>{{ incidentDetails?.totalCrc }} CRC errors occurred during this period, suggesting packet corruption.</span>
-                </li>
-                <li class="flex gap-2">
-                  <span class="text-content-tertiary font-bold">•</span>
-                  <span>The strong correlation between noise and CRC errors indicates the noise floor was the primary cause of packet degradation.</span>
-                </li>
-              </ul>
-            </div>
-
-            <!-- Packet Context -->
-            <div class="bg-surface-primary rounded-lg p-4">
-              <div class="flex items-center justify-between gap-3">
-                <div>
-                  <div class="text-sm font-medium text-content-primary">Packet Context Around Incident</div>
+              <!-- Metrics Grid -->
+              <div class="grid grid-cols-2 gap-4">
+                <div class="bg-surface-primary rounded-lg p-4 border-l-4 border-accent-red">
+                  <div class="text-xs text-content-tertiary uppercase tracking-wide mb-1">
+                    {{ t('dialogs.incidentDetails.peakNoiseDelta') }}
+                  </div>
+                  <div class="text-3xl text-accent-red font-bold">
+                    +{{ incidentDetails?.peakNoise }}
+                  </div>
                   <div class="text-xs text-content-secondary mt-1">
-                    ±{{ incidentWindow?.contextSeconds ?? 0 }}s around window
+                    {{ t('dialogs.incidentDetails.dbAboveBaseline') }}
                   </div>
                 </div>
-                <div class="flex items-center gap-2">
-                  <select
-                    v-model.number="contextWindowSeconds"
-                    class="px-2 py-1 text-xs rounded-md border border-stroke-subtle bg-background-mute text-content-primary"
-                  >
-                    <option
-                      v-for="seconds in contextWindowOptions"
-                      :key="seconds"
-                      :value="seconds"
-                    >
-                      ±{{ seconds }}s
-                    </option>
-                  </select>
-                  <button
-                    class="px-2 py-1 text-xs rounded-md border border-stroke-subtle text-content-secondary hover:text-content-primary hover:bg-surface-hover"
-                    @click="loadNearbyPackets"
-                  >
-                    Refresh
-                  </button>
+                <div class="bg-surface-primary rounded-lg p-4 border-l-4 border-accent-amber">
+                  <div class="text-xs text-content-tertiary uppercase tracking-wide mb-1">
+                    {{ t('dialogs.incidentDetails.totalCrcErrors') }}
+                  </div>
+                  <div class="text-3xl text-accent-amber font-bold">
+                    {{ incidentDetails?.totalCrc }}
+                  </div>
+                  <div class="text-xs text-content-secondary mt-1">
+                    {{ t('dialogs.incidentDetails.detectedDuringEvent') }}
+                  </div>
                 </div>
               </div>
 
-              <div v-if="nearbyLoading" class="text-sm text-content-secondary mt-3">Loading nearby packets...</div>
-              <div v-else-if="nearbyError" class="text-sm text-accent-red mt-3">{{ nearbyError }}</div>
-              <div v-else class="mt-3 space-y-3">
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
-                  <div class="rounded-md border border-stroke-subtle px-2 py-2">
-                    <div class="text-content-tertiary">Total</div>
-                    <div class="text-content-primary font-semibold">{{ nearbySummary.total }}</div>
+              <!-- Correlation Info -->
+              <div class="bg-surface-primary rounded-lg p-4">
+                <div class="text-sm font-medium text-content-primary mb-3">
+                  {{ t('dialogs.incidentDetails.whatThisMeans') }}
+                </div>
+                <ul class="space-y-2 text-sm text-content-secondary">
+                  <li class="flex gap-2">
+                    <span class="text-accent-red font-bold">•</span>
+                    <span>{{
+                      t('dialogs.incidentDetails.noiseExplanation', {
+                        noise: incidentDetails?.peakNoise ?? 0,
+                      })
+                    }}</span>
+                  </li>
+                  <li class="flex gap-2">
+                    <span class="text-accent-amber font-bold">•</span>
+                    <span>{{
+                      t('dialogs.incidentDetails.crcExplanation', {
+                        count: incidentDetails?.totalCrc ?? 0,
+                      })
+                    }}</span>
+                  </li>
+                  <li class="flex gap-2">
+                    <span class="text-content-tertiary font-bold">•</span>
+                    <span>{{
+                      t('dialogs.incidentDetails.theStrongCorrelationBetweenNoiseAndCrc')
+                    }}</span>
+                  </li>
+                </ul>
+              </div>
+
+              <!-- Packet Context -->
+              <div class="bg-surface-primary rounded-lg p-4">
+                <div class="flex items-center justify-between gap-3">
+                  <div>
+                    <div class="text-sm font-medium text-content-primary">
+                      {{ t('dialogs.incidentDetails.packetContextAroundIncident') }}
+                    </div>
+                    <div class="text-xs text-content-secondary mt-1">
+                      {{
+                        t('dialogs.incidentDetails.context', {
+                          seconds: incidentWindow?.contextSeconds ?? 0,
+                        })
+                      }}
+                    </div>
                   </div>
-                  <div class="rounded-md border border-stroke-subtle px-2 py-2">
-                    <div class="text-content-tertiary">Dropped</div>
-                    <div class="text-content-primary font-semibold">{{ nearbySummary.dropped }}</div>
-                  </div>
-                  <div class="rounded-md border border-stroke-subtle px-2 py-2">
-                    <div class="text-content-tertiary">Duplicates</div>
-                    <div class="text-content-primary font-semibold">{{ nearbySummary.duplicates }}</div>
-                  </div>
-                  <div class="rounded-md border border-stroke-subtle px-2 py-2">
-                    <div class="text-content-tertiary">With path data</div>
-                    <div class="text-content-primary font-semibold">{{ nearbySummary.withPath }}</div>
+                  <div class="flex items-center gap-2">
+                    <select
+                      v-model.number="contextWindowSeconds"
+                      class="px-2 py-1 text-xs rounded-md border border-stroke-subtle bg-background-mute text-content-primary"
+                    >
+                      <option
+                        v-for="seconds in contextWindowOptions"
+                        :key="seconds"
+                        :value="seconds"
+                      >
+                        ±{{ seconds }}s
+                      </option>
+                    </select>
+                    <button
+                      class="px-2 py-1 text-xs rounded-md border border-stroke-subtle text-content-secondary hover:text-content-primary hover:bg-surface-hover"
+                      @click="loadNearbyPackets"
+                    >
+                      {{ t('dialogs.incidentDetails.refresh') }}
+                    </button>
                   </div>
                 </div>
 
-                <div class="text-xs text-content-secondary">
-                  <span class="font-medium text-content-primary">Top drop reasons:</span>
-                  {{ nearbySummary.topDropReasons.length ? nearbySummary.topDropReasons.join(', ') : 'None' }}
+                <div v-if="nearbyLoading" class="text-sm text-content-secondary mt-3">
+                  {{ t('dialogs.incidentDetails.loadingNearbyPackets') }}
                 </div>
+                <div v-else-if="nearbyError" class="text-sm text-accent-red mt-3">
+                  {{ nearbyError }}
+                </div>
+                <div v-else class="mt-3 space-y-3">
+                  <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+                    <div class="rounded-md border border-stroke-subtle px-2 py-2">
+                      <div class="text-content-tertiary">
+                        {{ t('dialogs.incidentDetails.total') }}
+                      </div>
+                      <div class="text-content-primary font-semibold">
+                        {{ nearbySummary.total }}
+                      </div>
+                    </div>
+                    <div class="rounded-md border border-stroke-subtle px-2 py-2">
+                      <div class="text-content-tertiary">
+                        {{ t('dialogs.incidentDetails.dropped') }}
+                      </div>
+                      <div class="text-content-primary font-semibold">
+                        {{ nearbySummary.dropped }}
+                      </div>
+                    </div>
+                    <div class="rounded-md border border-stroke-subtle px-2 py-2">
+                      <div class="text-content-tertiary">
+                        {{ t('dialogs.incidentDetails.duplicates') }}
+                      </div>
+                      <div class="text-content-primary font-semibold">
+                        {{ nearbySummary.duplicates }}
+                      </div>
+                    </div>
+                    <div class="rounded-md border border-stroke-subtle px-2 py-2">
+                      <div class="text-content-tertiary">
+                        {{ t('dialogs.incidentDetails.withPathData') }}
+                      </div>
+                      <div class="text-content-primary font-semibold">
+                        {{ nearbySummary.withPath }}
+                      </div>
+                    </div>
+                  </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div class="rounded-md border border-stroke-subtle p-3">
-                    <div class="text-xs font-semibold text-content-tertiary uppercase tracking-wide mb-2">
-                      Repeated Packet Hashes
-                    </div>
-                    <div v-if="overlapGroups.repeatedHashes.length === 0" class="text-xs text-content-secondary">
-                      No repeated hashes in this window.
-                    </div>
-                    <div v-else class="space-y-1.5">
+                  <div class="text-xs text-content-secondary">
+                    <span class="font-medium text-content-primary">{{
+                      t('dialogs.incidentDetails.topDropReasonsLabel')
+                    }}</span>
+                    {{
+                      nearbySummary.topDropReasons.length
+                        ? nearbySummary.topDropReasons.join(', ')
+                        : t('dialogs.incidentDetails.none')
+                    }}
+                  </div>
+
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div class="rounded-md border border-stroke-subtle p-3">
                       <div
-                        v-for="group in overlapGroups.repeatedHashes"
-                        :key="group.hash"
+                        class="text-xs font-semibold text-content-tertiary uppercase tracking-wide mb-2"
+                      >
+                        {{ t('dialogs.incidentDetails.repeatedPacketHashes') }}
+                      </div>
+                      <div
+                        v-if="overlapGroups.repeatedHashes.length === 0"
                         class="text-xs text-content-secondary"
                       >
-                        <span class="font-medium text-content-primary">{{ group.hash }}</span>
-                        x{{ group.count }}
+                        {{ t('dialogs.incidentDetails.noRepeatedHashesInThisWindow') }}
                       </div>
-                    </div>
-                  </div>
-
-                  <div class="rounded-md border border-stroke-subtle p-3">
-                    <div class="text-xs font-semibold text-content-tertiary uppercase tracking-wide mb-2">
-                      Repeated Paths
-                    </div>
-                    <div v-if="overlapGroups.repeatedPaths.length === 0" class="text-xs text-content-secondary">
-                      No repeated paths in this window.
-                    </div>
-                    <div v-else class="space-y-1.5">
-                      <div
-                        v-for="group in overlapGroups.repeatedPaths"
-                        :key="group.path"
-                        class="text-xs text-content-secondary truncate"
-                        :title="group.path"
-                      >
-                        <span class="font-medium text-content-primary">{{ group.path }}</span>
-                        x{{ group.count }}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="glass-card border border-stroke-subtle dark:border-stroke rounded-xl overflow-hidden">
-                  <div class="hidden md:grid grid-cols-12 gap-2 px-3 py-2 border-b border-stroke-subtle dark:border-stroke text-content-secondary dark:text-content-muted text-[11px] font-semibold uppercase tracking-wide">
-                    <div class="col-span-2">Time</div>
-                    <div class="col-span-2">Type</div>
-                    <div class="col-span-2">Status</div>
-                    <div class="col-span-4">Route / Path / Reason</div>
-                    <div class="col-span-2 text-right">Inspect</div>
-                  </div>
-
-                  <div v-if="nearbyPacketsPreview.length === 0" class="px-3 py-3 text-sm text-content-secondary">
-                    No packets found in this context window.
-                  </div>
-
-                  <div v-else class="max-h-56 overflow-y-auto">
-                    <div
-                      v-for="packet in nearbyPacketsPreview"
-                      :key="`${packet.packet_hash}-${packet.timestamp}`"
-                      class="packet-context-row grid grid-cols-1 md:grid-cols-12 gap-2 px-3 py-2 border-b border-stroke-subtle dark:border-dark-border/50 hover:bg-background-mute dark:hover:bg-stroke/opacity-subtle transition-colors duration-150"
-                    >
-                      <div class="md:col-span-2 text-content-secondary text-xs">
-                        <span class="md:hidden text-content-tertiary font-semibold uppercase tracking-wide mr-1">Time:</span>
-                        {{ formatPacketTime(packet.timestamp) }}
-                      </div>
-
-                      <div class="md:col-span-2 text-content-primary text-xs font-medium">
-                        <span class="md:hidden text-content-tertiary font-semibold uppercase tracking-wide mr-1">Type:</span>
-                        {{ packetTypeName(packet.type) }}
-                      </div>
-
-                      <div
-                        class="md:col-span-2 text-xs font-medium"
-                        :class="{
-                          'text-accent-amber': packetStatus(packet) === 'Duplicate',
-                          'text-accent-red': packetStatus(packet) === 'Dropped',
-                          'text-accent-green': packetStatus(packet) === 'Forwarded',
-                        }"
-                      >
-                        <span class="md:hidden text-content-tertiary font-semibold uppercase tracking-wide mr-1">Status:</span>
-                        {{ packetStatus(packet) }}
-                      </div>
-
-                      <div
-                        class="md:col-span-4 text-content-secondary text-xs truncate"
-                        :title="`${routeName(packet.route)} | ${packetPathSummary(packet)} | ${packet.drop_reason ?? 'no drop reason'}`"
-                      >
-                        <span class="md:hidden text-content-tertiary font-semibold uppercase tracking-wide mr-1">Details:</span>
-                        {{ routeName(packet.route) }} | {{ packetPathSummary(packet) }} | {{ packet.drop_reason ?? 'ok' }}
-                      </div>
-
-                      <div class="md:col-span-2 md:text-right">
-                        <button
-                          class="glass-card border border-stroke-subtle dark:border-stroke hover:border-primary dark:hover:border-primary rounded-lg px-2 py-1 text-[11px] text-content-primary hover:text-primary hover:bg-primary/opacity-light transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-primary/opacity-medium"
-                          @click="openPacketDetails(packet)"
+                      <div v-else class="space-y-1.5">
+                        <div
+                          v-for="group in overlapGroups.repeatedHashes"
+                          :key="group.hash"
+                          class="text-xs text-content-secondary"
                         >
-                          Open
-                        </button>
+                          <span class="font-medium text-content-primary">{{
+                            group.hash === 'unknown'
+                              ? t('dialogs.incidentDetails.unknownHash')
+                              : group.hash
+                          }}</span>
+                          x{{ group.count }}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="rounded-md border border-stroke-subtle p-3">
+                      <div
+                        class="text-xs font-semibold text-content-tertiary uppercase tracking-wide mb-2"
+                      >
+                        {{ t('dialogs.incidentDetails.repeatedPaths') }}
+                      </div>
+                      <div
+                        v-if="overlapGroups.repeatedPaths.length === 0"
+                        class="text-xs text-content-secondary"
+                      >
+                        {{ t('dialogs.incidentDetails.noRepeatedPathsInThisWindow') }}
+                      </div>
+                      <div v-else class="space-y-1.5">
+                        <div
+                          v-for="group in overlapGroups.repeatedPaths"
+                          :key="group.path"
+                          class="text-xs text-content-secondary truncate"
+                          :title="group.path"
+                        >
+                          <span class="font-medium text-content-primary">{{ group.path }}</span>
+                          x{{ group.count }}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    class="glass-card border border-stroke-subtle dark:border-stroke rounded-xl overflow-hidden"
+                  >
+                    <div
+                      class="hidden md:grid grid-cols-12 gap-2 px-3 py-2 border-b border-stroke-subtle dark:border-stroke text-content-secondary dark:text-content-muted text-[11px] font-semibold uppercase tracking-wide"
+                    >
+                      <div class="col-span-2">{{ t('dialogs.incidentDetails.time') }}</div>
+                      <div class="col-span-2">{{ t('dialogs.incidentDetails.type') }}</div>
+                      <div class="col-span-2">{{ t('dialogs.incidentDetails.status') }}</div>
+                      <div class="col-span-4">
+                        {{ t('dialogs.incidentDetails.routePathReason') }}
+                      </div>
+                      <div class="col-span-2 text-right">
+                        {{ t('dialogs.incidentDetails.inspect') }}
+                      </div>
+                    </div>
+
+                    <div
+                      v-if="nearbyPacketsPreview.length === 0"
+                      class="px-3 py-3 text-sm text-content-secondary"
+                    >
+                      {{ t('dialogs.incidentDetails.noPacketsFoundInThisContextWindow') }}
+                    </div>
+
+                    <div v-else class="">
+                      <div
+                        v-for="packet in nearbyPacketsPreview"
+                        :key="`${packet.packet_hash}-${packet.timestamp}`"
+                        class="packet-context-row grid grid-cols-1 md:grid-cols-12 gap-2 px-3 py-2 border-b border-stroke-subtle dark:border-dark-border/50 hover:bg-background-mute dark:hover:bg-stroke/opacity-subtle transition-colors duration-150"
+                      >
+                        <div class="md:col-span-2 text-content-secondary text-xs">
+                          <span
+                            class="md:hidden text-content-tertiary font-semibold uppercase tracking-wide mr-1"
+                            >{{ t('dialogs.incidentDetails.timeLabel') }}</span
+                          >
+                          {{ formatPacketTime(packet.timestamp) }}
+                        </div>
+
+                        <div class="md:col-span-2 text-content-primary text-xs font-medium">
+                          <span
+                            class="md:hidden text-content-tertiary font-semibold uppercase tracking-wide mr-1"
+                            >{{ t('dialogs.incidentDetails.typeLabel') }}</span
+                          >
+                          {{ packetTypeName(packet.type) }}
+                        </div>
+
+                        <div
+                          class="md:col-span-2 text-xs font-medium"
+                          :class="{
+                            'text-accent-amber': packet.is_duplicate,
+                            'text-accent-red':
+                              !packet.is_duplicate && (!packet.transmitted || !!packet.drop_reason),
+                            'text-accent-green':
+                              !packet.is_duplicate && packet.transmitted && !packet.drop_reason,
+                          }"
+                        >
+                          <span
+                            class="md:hidden text-content-tertiary font-semibold uppercase tracking-wide mr-1"
+                            >{{ t('dialogs.incidentDetails.statusLabel') }}</span
+                          >
+                          {{ packetStatus(packet) }}
+                        </div>
+
+                        <div
+                          class="md:col-span-4 text-content-secondary text-xs truncate"
+                          :title="`${routeName(packet.route)} | ${packetPathSummary(packet)} | ${packet.drop_reason ?? t('dialogs.incidentDetails.noDropReason')}`"
+                        >
+                          <span
+                            class="md:hidden text-content-tertiary font-semibold uppercase tracking-wide mr-1"
+                            >{{ t('dialogs.incidentDetails.detailsLabel') }}</span
+                          >
+                          {{ routeName(packet.route) }} | {{ packetPathSummary(packet) }} |
+                          {{ packet.drop_reason ?? t('dialogs.incidentDetails.ok') }}
+                        </div>
+
+                        <div class="md:col-span-2 md:text-right">
+                          <button
+                            class="glass-card border border-stroke-subtle dark:border-stroke hover:border-primary dark:hover:border-primary rounded-lg px-2 py-1 text-[11px] text-content-primary hover:text-primary hover:bg-primary/opacity-light transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-primary/opacity-medium"
+                            @click="openPacketDetails(packet)"
+                          >
+                            {{ t('dialogs.incidentDetails.open') }}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-
           </div>
           <!-- Footer -->
           <div class="border-t border-stroke-subtle dark:border-stroke/opacity-light px-6 py-4">
             <div class="modal-actions">
-              <button type="button" class="modal-btn-primary" @click="emit('close')">Close</button>
+              <button type="button" class="modal-btn-primary" @click="emit('close')">
+                {{ t('dialogs.incidentDetails.close') }}
+              </button>
             </div>
           </div>
         </div>
@@ -583,6 +736,54 @@ const handleBackdropClick = (event: MouseEvent) => {
 </template>
 
 <style scoped>
+.dialog-shell {
+  max-height: 90dvh;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.dialog-shell > :not(.dialog-scroll):not(form):not(.dialog-form) {
+  flex-shrink: 0;
+}
+.dialog-shell [data-dialog-form],
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.dialog-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1 1 auto;
+}
+.dialog-shell button {
+  min-height: 44px;
+}
+.dialog-shell button:has(> svg:only-child) {
+  min-width: 44px;
+  flex-shrink: 0;
+}
+.dialog-shell button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.dialog-shell .modal-actions {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+@media (max-width: 639px) {
+  .dialog-shell {
+    padding: 1rem;
+  }
+  .dialog-shell .modal-actions > button {
+    min-width: 7rem;
+  }
+}
+
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity 0.2s ease;

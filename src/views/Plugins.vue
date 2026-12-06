@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { uiMessage, useUiMessageRef, UiMessageError, type ScreenMessage } from '@/composables/useScreenMessages';
+import { useI18n } from 'vue-i18n';
+const { t } = useI18n();
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import ApiService, { type CataloguePlugin, type PluginStatus } from '@/utils/api';
 import Spinner from '@/components/ui/Spinner.vue';
@@ -27,10 +30,10 @@ const PAGE_SIZE = 10;
 const plugins = ref<PluginStatus[]>([]);
 const loading = ref(false);
 const initialLoadComplete = ref(false);
-const error = ref<string | null>(null);
+const error = useUiMessageRef(t, null);
 const managerUnavailable = ref(false);
 const actionBusyId = ref<string | null>(null);
-const statusMessage = ref<string | null>(null);
+const statusMessage = useUiMessageRef(t, null);
 const searchQuery = ref('');
 const page = ref(1);
 const activeTab = ref<'installed' | 'catalogue'>('installed');
@@ -38,7 +41,7 @@ const activeTab = ref<'installed' | 'catalogue'>('installed');
 // Catalogue
 const catalogue = ref<CataloguePlugin[]>([]);
 const catalogueLoading = ref(false);
-const catalogueError = ref<string | null>(null);
+const catalogueError = useUiMessageRef(t, null);
 const catalogueLoaded = ref(false);
 const catalogueBusyId = ref<string | null>(null);
 const cataloguePage = ref(1);
@@ -48,7 +51,7 @@ const catalogueImageAspect = ref<Record<string, number>>({});
 const showInstallDialog = ref(false);
 const installFile = ref<File | null>(null);
 const installing = ref(false);
-const installError = ref<string | null>(null);
+const installError = useUiMessageRef(t, null);
 const fileInput = ref<HTMLInputElement | null>(null);
 
 // Logs dialog
@@ -57,7 +60,7 @@ const logsPluginId = ref('');
 const logsPluginName = ref('');
 const logLines = ref<string[]>([]);
 const logsLoading = ref(false);
-const logsError = ref<string | null>(null);
+const logsError = useUiMessageRef(t, null);
 
 // Uninstall dialog
 const showUninstallDialog = ref(false);
@@ -74,7 +77,7 @@ const configDefaults = ref<Record<string, unknown>>({});
 const configUsingDefaults = ref(false);
 const configLoading = ref(false);
 const configSaving = ref(false);
-const configError = ref<string | null>(null);
+const configError = useUiMessageRef(t, null);
 const configRestart = ref(true);
 
 type PluginProgressState = 'idle' | 'running' | 'complete' | 'error' | 'timeout';
@@ -87,15 +90,15 @@ const progressPluginId = ref('');
 const progressPluginName = ref('');
 const progressOperation = ref<PluginProgressOperation | null>(null);
 const progressState = ref<PluginProgressState>('idle');
-const progressError = ref<string | null>(null);
+const progressError = useUiMessageRef(t, null);
 const progressLines = ref<string[]>([]);
 let progressSource: EventSource | null = null;
 
 const progressTitle = computed(() => {
   if (!progressOperation.value) {
-    return 'Plugin progress';
+    return t('screens.Plugins.plugin_progress');
   }
-  const verb = progressOperation.value === 'install' ? 'Installing' : 'Updating';
+  const verb = progressOperation.value === 'install' ? t('screens.Plugins.installing_label') : t('screens.Plugins.updating_label');
   return `${verb} ${progressPluginName.value || progressPluginId.value}`;
 });
 
@@ -134,10 +137,10 @@ const summaryCards = computed(() => {
   const running = list.filter((p) => p.state === 'RUNNING').length;
   const failed = list.filter((p) => p.state === 'FAILED').length;
   return [
-    { label: 'Installed', value: String(list.length) },
-    { label: 'Enabled', value: String(enabled) },
-    { label: 'Running', value: String(running) },
-    { label: 'Failed', value: String(failed) },
+    { label: t('screens.Plugins.installed'), value: String(list.length) },
+    { label: t('screens.Plugins.enabled'), value: String(enabled) },
+    { label: t('screens.Plugins.running'), value: String(running) },
+    { label: t('screens.Plugins.failed'), value: String(failed) },
   ];
 });
 
@@ -166,6 +169,9 @@ function displayPluginState(plugin: PluginStatus): string {
   }
   return plugin.state || 'UNKNOWN';
 }
+
+const pluginStateKeys: Record<string, string> = { "UI READY": "screens.Plugins.state_ui_ready", "RUNNING": "screens.Plugins.state_running", "FAILED": "screens.Plugins.state_failed", "STARTING": "screens.Plugins.state_starting", "STOPPING": "screens.Plugins.state_stopping", "STOPPED": "screens.Plugins.state_stopped", "DISABLED": "screens.Plugins.state_disabled", "UNKNOWN": "screens.Plugins.state_unknown" };
+function pluginStateLabel(plugin: PluginStatus): string { const state = displayPluginState(plugin); return pluginStateKeys[state] ? t(pluginStateKeys[state]!) : state; }
 
 function pluginIdCandidates(id?: string | null): string[] {
   const raw = String(id || '').trim().toLowerCase();
@@ -201,7 +207,7 @@ function pluginHasUpdate(plugin: PluginStatus): boolean {
   return plugin.version !== latest;
 }
 
-function flash(message: string) {
+function flash(message: ScreenMessage) {
   statusMessage.value = message;
   window.setTimeout(() => {
     if (statusMessage.value === message) statusMessage.value = null;
@@ -209,15 +215,15 @@ function flash(message: string) {
 }
 
 function progressStateLabel(state: PluginProgressState): string {
-  const verb = progressOperation.value === 'update' ? 'Updating' : 'Installing';
+  const verb = progressOperation.value === 'update' ? t('screens.Plugins.updating_label') : t('screens.Plugins.installing_label');
   switch (state) {
     case 'running':
       return `${verb}...`;
     case 'complete':
-      return 'Complete';
+      return t('screens.Plugins.complete');
     case 'error':
     case 'timeout':
-      return 'Error';
+      return t('screens.Plugins.error');
     case 'idle':
     default:
       return `${verb}...`;
@@ -293,7 +299,7 @@ function clearProgressBusy(operation: PluginProgressOperation) {
 
 function completeProgressOperation(
   operation: PluginProgressOperation,
-  successMessage: string,
+  successMessage: ScreenMessage,
   refresh: () => Promise<void>,
   payload: { state?: string; error?: string | null },
 ) {
@@ -302,7 +308,7 @@ function completeProgressOperation(
   progressError.value =
     nextState === 'complete'
       ? null
-      : payload.error || (nextState === 'timeout' ? 'Progress stream timed out' : 'Plugin operation failed');
+      : payload.error || (nextState === 'timeout' ? uiMessage('screens.Plugins.progress_stream_timed_out') : uiMessage('screens.Plugins.plugin_operation_failed'));
   closeProgressStream();
   clearProgressBusy(operation);
   if (nextState === 'complete') {
@@ -317,7 +323,7 @@ async function runProgressTrackedAction(
   pluginId: string,
   pluginName: string,
   operation: PluginProgressOperation,
-  successMessage: string,
+  successMessage: ScreenMessage,
   startAction: () => Promise<{ success?: boolean; error?: string }>,
   refresh: () => Promise<void>,
 ) {
@@ -378,7 +384,7 @@ async function runProgressTrackedAction(
   try {
     const res = await startAction();
     if (res.success === false) {
-      throw new Error(res.error || `${operation === 'install' ? 'Catalogue install' : 'Update'} failed`);
+      throw new UiMessageError(res.error || uiMessage('screens.Plugins.value1_failed', { value1: operation === 'install' ? uiMessage('screens.Plugins.catalogue_install') : uiMessage('screens.Plugins.update') }));
     }
     // Some environments can briefly drop SSE. If the action itself succeeded,
     // treat that as authoritative completion and refresh state.
@@ -388,7 +394,7 @@ async function runProgressTrackedAction(
     }
   } catch (err) {
     progressState.value = 'error';
-    progressError.value = err instanceof Error ? err.message : `${operation === 'install' ? 'Catalogue install' : 'Update'} failed`;
+    progressError.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Plugins.value1_failed', { value1: operation === 'install' ? uiMessage('screens.Plugins.catalogue_install') : uiMessage('screens.Plugins.update') });
     closeProgressStream();
     clearProgressBusy(operation);
     throw err;
@@ -402,15 +408,15 @@ async function fetchPlugins() {
   try {
     const res = await ApiService.listPlugins();
     if (res.success === false) {
-      throw new Error(res.error || 'Failed to list plugins');
+      throw new UiMessageError(res.error || uiMessage('screens.Plugins.failed_to_list_plugins'));
     }
     plugins.value = Array.isArray(res.plugins) ? res.plugins : [];
     if (page.value > totalPages.value) page.value = totalPages.value;
     window.dispatchEvent(new CustomEvent('plugins-state-changed'));
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to load plugins';
+    const message = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Plugins.failed_to_load_plugins');
     error.value = message;
-    if (/unavailable|503/i.test(message)) {
+    if (typeof message === 'string' && /unavailable|503/i.test(message)) {
       managerUnavailable.value = true;
     }
     plugins.value = [];
@@ -428,7 +434,7 @@ async function runAction(id: string, action: () => Promise<unknown>, okMessage: 
     flash(okMessage);
     await fetchPlugins();
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Action failed';
+    error.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Plugins.action_failed');
   } finally {
     actionBusyId.value = null;
   }
@@ -449,11 +455,11 @@ function onFileChange(event: Event) {
 
 async function submitInstall() {
   if (!installFile.value) {
-    installError.value = 'Select a .whl file to install';
+    installError.value = uiMessage('screens.Plugins.select_a_whl_file_to_install');
     return;
   }
   if (!installFile.value.name.endsWith('.whl')) {
-    installError.value = 'Only .whl packages are supported';
+    installError.value = uiMessage('screens.Plugins.only_whl_packages_are_supported');
     return;
   }
   installing.value = true;
@@ -461,13 +467,13 @@ async function submitInstall() {
   try {
     const res = await ApiService.installPluginWheel(installFile.value);
     if (res.success === false) {
-      throw new Error(res.error || 'Install failed');
+      throw new UiMessageError(res.error || uiMessage('screens.Plugins.install_failed'));
     }
     showInstallDialog.value = false;
-    flash(`Installed ${res.plugin?.id || installFile.value.name}`);
+    flash(uiMessage('screens.Plugins.installed_value1', { value1: res.plugin?.id || installFile.value.name }));
     await fetchPlugins();
   } catch (err) {
-    installError.value = err instanceof Error ? err.message : 'Install failed';
+    installError.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Plugins.install_failed');
   } finally {
     installing.value = false;
   }
@@ -483,11 +489,11 @@ async function openLogs(plugin: PluginStatus) {
   try {
     const res = await ApiService.getPluginLogs(plugin.id, 300);
     if (res.success === false) {
-      throw new Error(res.error || 'Failed to load logs');
+      throw new UiMessageError(res.error || uiMessage('screens.Plugins.failed_to_load_logs'));
     }
     logLines.value = Array.isArray(res.lines) ? res.lines : [];
   } catch (err) {
-    logsError.value = err instanceof Error ? err.message : 'Failed to load logs';
+    logsError.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Plugins.failed_to_load_logs');
   } finally {
     logsLoading.value = false;
   }
@@ -512,7 +518,7 @@ async function openConfig(plugin: PluginStatus) {
   try {
     const res = await ApiService.getPluginConfig(plugin.id);
     if (res.success === false) {
-      throw new Error(res.error || 'Failed to load config');
+      throw new UiMessageError(res.error || uiMessage('screens.Plugins.failed_to_load_config'));
     }
     configPath.value = res.path || '';
     const defaults =
@@ -524,7 +530,7 @@ async function openConfig(plugin: PluginStatus) {
     configUsingDefaults.value = !res.exists || Object.keys(payload as object).length === 0;
     configText.value = JSON.stringify(payload, null, 2) + '\n';
   } catch (err) {
-    configError.value = err instanceof Error ? err.message : 'Failed to load config';
+    configError.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Plugins.failed_to_load_config');
   } finally {
     configLoading.value = false;
   }
@@ -532,7 +538,7 @@ async function openConfig(plugin: PluginStatus) {
 
 function resetConfigToDefaults() {
   if (!Object.keys(configDefaults.value).length) {
-    configError.value = 'This plugin did not declare config defaults';
+    configError.value = uiMessage('screens.Plugins.this_plugin_did_not_declare_config_defaults');
     return;
   }
   configError.value = null;
@@ -547,11 +553,11 @@ async function saveConfig() {
   try {
     const value = JSON.parse(configText.value);
     if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-      throw new Error('Config must be a JSON object');
+      throw new UiMessageError(uiMessage('screens.Plugins.config_must_be_a_json_object'));
     }
     parsed = value as Record<string, unknown>;
   } catch (err) {
-    configError.value = err instanceof Error ? err.message : 'Invalid JSON';
+    configError.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Plugins.invalid_json');
     return;
   }
 
@@ -563,14 +569,13 @@ async function saveConfig() {
       configRestart.value,
     );
     if (res.success === false) {
-      throw new Error(res.error || 'Failed to save config');
+      throw new UiMessageError(res.error || uiMessage('screens.Plugins.failed_to_save_config'));
     }
     showConfigDialog.value = false;
-    const restarted = res.restarted ? ' and restarted' : '';
-    flash(`Saved config for ${configPlugin.value.id}${restarted}`);
+    flash(uiMessage(res.restarted ? 'screens.Plugins.saved_config_restarted' : 'screens.Plugins.saved_config', { name: configPlugin.value.id }));
     await fetchPlugins();
   } catch (err) {
-    configError.value = err instanceof Error ? err.message : 'Failed to save config';
+    configError.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Plugins.failed_to_save_config');
   } finally {
     configSaving.value = false;
   }
@@ -582,13 +587,13 @@ async function confirmUninstall() {
   try {
     await ApiService.uninstallPlugin(uninstallTarget.value.id, uninstallDeleteData.value);
     showUninstallDialog.value = false;
-    flash(`Uninstalled ${uninstallTarget.value.id}`);
+    flash(uiMessage('screens.Plugins.uninstalled_value1', { value1: uninstallTarget.value.id }));
     await Promise.all([
       fetchPlugins(),
       catalogueLoaded.value ? fetchCatalogue(true) : Promise.resolve(),
     ]);
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Uninstall failed';
+    error.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Plugins.uninstall_failed');
   } finally {
     uninstalling.value = false;
   }
@@ -668,7 +673,7 @@ async function fetchCatalogue(refresh = false) {
   try {
     const res = await ApiService.listPluginCatalogue(refresh);
     if (res.success === false) {
-      throw new Error(res.error || 'Could not load plugin catalogue');
+      throw new UiMessageError(res.error || uiMessage('screens.Plugins.could_not_load_plugin_catalogue'));
     }
     catalogue.value = Array.isArray(res.plugins) ? res.plugins : [];
     if (cataloguePage.value > catalogueTotalPages.value) {
@@ -676,7 +681,7 @@ async function fetchCatalogue(refresh = false) {
     }
   } catch (err) {
     catalogueError.value =
-      err instanceof Error ? err.message : 'Could not load plugin catalogue';
+      err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Plugins.could_not_load_plugin_catalogue');
     catalogue.value = [];
   } finally {
     catalogueLoading.value = false;
@@ -700,14 +705,14 @@ async function installFromCatalogue(entry: CataloguePlugin) {
     entry.id,
     entry.name || entry.id,
     'install',
-    `Installed ${entry.name || entry.id}`,
+    uiMessage('screens.Plugins.installed_value1', { value1: entry.name || entry.id }),
     () => ApiService.installCataloguePlugin(entry.id),
     async () => {
       await Promise.all([fetchPlugins(), fetchCatalogue(true)]);
       activeTab.value = 'installed';
     },
   ).catch((err) => {
-    catalogueError.value = err instanceof Error ? err.message : 'Catalogue install failed';
+    catalogueError.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Plugins.catalogue_install_failed');
   });
 }
 
@@ -717,7 +722,7 @@ async function updateInstalledPlugin(plugin: PluginStatus) {
     plugin.id,
     plugin.name || plugin.id,
     'update',
-    `Updated ${plugin.name || plugin.id}`,
+    uiMessage('screens.Plugins.updated_value1', { value1: plugin.name || plugin.id }),
     () => ApiService.updatePlugin(plugin.id),
     async () => {
       await Promise.all([
@@ -726,7 +731,7 @@ async function updateInstalledPlugin(plugin: PluginStatus) {
       ]);
     },
   ).catch((err) => {
-    error.value = err instanceof Error ? err.message : 'Update failed';
+    error.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Plugins.update_failed');
   });
 }
 
@@ -736,16 +741,16 @@ async function checkUpdateFor(plugin: PluginStatus) {
   try {
     const res = await ApiService.checkPluginUpdate(plugin.id, true);
     if (res.success === false) {
-      throw new Error(res.error || 'Update check failed');
+      throw new UiMessageError(res.error || uiMessage('screens.Plugins.update_check_failed'));
     }
     if (res.updateAvailable) {
       flash(
-        `Update available for ${plugin.id}: ${res.installedVersion} → ${res.latestVersion}`,
+        uiMessage('screens.Plugins.update_available_for_value1_value2_value3', { value1: plugin.id, value2: res.installedVersion, value3: res.latestVersion }),
       );
     } else if (res.reason) {
       flash(res.reason);
     } else {
-      flash(`${plugin.id} is up to date (${res.latestVersion || res.installedVersion || 'unknown'})`);
+      flash(uiMessage('screens.Plugins.value1_is_up_to_date_value2', { value1: plugin.id, value2: res.latestVersion || res.installedVersion || 'unknown' }));
     }
     // Merge hint onto local row
     const idx = plugins.value.findIndex((p) => p.id === plugin.id);
@@ -757,7 +762,7 @@ async function checkUpdateFor(plugin: PluginStatus) {
       };
     }
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Update check failed';
+    error.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Plugins.update_check_failed');
   } finally {
     actionBusyId.value = null;
   }
@@ -774,27 +779,19 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="p-3 sm:p-6 space-y-4 sm:space-y-6">
+  <div class="screen-mobile-page p-3 sm:p-6 space-y-4 sm:space-y-6">
     <!-- Header -->
     <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div>
         <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary flex items-center gap-2">
-          <Puzzle class="w-6 h-6 text-primary" />
-          Plugins
-        </h1>
-        <p class="text-content-secondary dark:text-content-muted mt-1 sm:mt-2 text-ui-label sm:text-ui-body">
-          Install and manage external openHop plugins. Lifecycle is handled by the plugin manager service.
-        </p>
+          <Puzzle class="w-6 h-6 text-primary" /> {{ t('screens.Plugins.plugins') }} </h1>
+        <p class="text-content-secondary dark:text-content-muted mt-1 sm:mt-2 text-ui-label sm:text-ui-body"> {{ t('screens.Plugins.install_and_manage_external_openhop_plugins_lifecycle_is') }} </p>
       </div>
       <div class="flex flex-wrap gap-2">
         <button class="btn-secondary inline-flex items-center gap-2" :disabled="loading" @click="fetchPlugins">
-          <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />
-          Refresh
-        </button>
+          <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" /> {{ t('screens.Plugins.refresh') }} </button>
         <button class="btn-primary inline-flex items-center gap-2" @click="openInstallDialog">
-          <Upload class="w-4 h-4" />
-          Install wheel
-        </button>
+          <Upload class="w-4 h-4" /> {{ t('screens.Plugins.install_wheel') }} </button>
       </div>
     </div>
 
@@ -802,11 +799,7 @@ onBeforeUnmount(() => {
     <div
       v-if="managerUnavailable"
       class="glass-card rounded-[15px] p-4 border border-accent-amber/opacity-medium text-accent-amber text-sm"
-    >
-      Plugin manager is unavailable. Repeater is still running. Start
-      <code class="mx-1">openhop-plugin-manager</code>
-      to manage plugins.
-    </div>
+    > {{ t('screens.Plugins.plugin_manager_is_unavailable_repeater_is_still_running') }} <code class="mx-1">{{ t('screens.Plugins.openhop_plugin_manager') }}</code> {{ t('screens.Plugins.to_manage_plugins') }} </div>
     <div
       v-else-if="error"
       class="glass-card rounded-[15px] p-4 border border-accent-red/opacity-medium text-accent-red text-sm"
@@ -823,11 +816,11 @@ onBeforeUnmount(() => {
     <!-- Progress dialog -->
     <div
       v-if="progressDialog"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
       @click.self="dismissProgressDialog"
     >
-      <div class="glass-card w-full max-w-3xl rounded-[15px] p-5 sm:p-6 shadow-xl">
-        <div class="flex items-start justify-between gap-3">
+      <div class="screen-mobile-dialog glass-card w-full max-w-3xl rounded-[15px] p-5 sm:p-6 shadow-xl">
+        <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 class="text-lg font-semibold text-content-heading">{{ progressTitle }}</h3>
             <p class="mt-1 text-sm text-content-muted">{{ progressPluginId }}</p>
@@ -857,15 +850,13 @@ onBeforeUnmount(() => {
           {{ progressError }}
         </div>
 
-        <div class="mt-4 flex justify-end">
+        <div class="mt-4 flex flex-wrap justify-end">
           <button
             class="btn-secondary inline-flex items-center gap-2"
             :disabled="progressState === 'idle' || progressState === 'running'"
             @click="dismissProgressDialog"
           >
-            <X class="w-4 h-4" />
-            Close
-          </button>
+            <X class="w-4 h-4" /> {{ t('screens.Plugins.close') }} </button>
         </div>
       </div>
     </div>
@@ -879,9 +870,7 @@ onBeforeUnmount(() => {
           ? 'bg-primary/opacity-light border-primary text-primary'
           : 'border-stroke-subtle text-content-muted hover:text-content-primary'"
         @click="selectTab('installed')"
-      >
-        Installed
-      </button>
+      > {{ t('screens.Plugins.installed') }} </button>
       <button
         class="px-3 py-1.5 rounded-[10px] text-sm border transition-colors inline-flex items-center gap-1.5"
         :class="activeTab === 'catalogue'
@@ -889,9 +878,7 @@ onBeforeUnmount(() => {
           : 'border-stroke-subtle text-content-muted hover:text-content-primary'"
         @click="selectTab('catalogue')"
       >
-        <Store class="w-4 h-4" />
-        Catalogue
-      </button>
+        <Store class="w-4 h-4" /> {{ t('screens.Plugins.catalogue') }} </button>
     </div>
 
     <div v-if="activeTab === 'installed'">
@@ -910,40 +897,37 @@ onBeforeUnmount(() => {
       <!-- Table card -->
       <div class="glass-card rounded-[15px] p-4 sm:p-6 mt-4">
         <div>
-          <h2 class="text-lg font-semibold text-content-heading">Installed plugins</h2>
+          <h2 class="text-lg font-semibold text-content-heading">{{ t('screens.Plugins.installed_plugins') }}</h2>
           <p class="text-sm text-content-muted">
-            {{ filteredPlugins.length }} shown
-            <span v-if="searchQuery">of {{ plugins.length }}</span>
+            {{ t('screens.Plugins.value1_shown', { value1: filteredPlugins.length }) }} <span v-if="searchQuery">{{ t('screens.Plugins.of_value1', { value1: plugins.length }) }}</span>
           </p>
         </div>
         <input
           v-model="searchQuery"
           type="search"
-          placeholder="Search plugins…"
+          :placeholder="t('screens.Plugins.search_plugins')"
           class="w-full sm:w-72 rounded-[10px] border border-stroke-subtle dark:border-white/opacity-light bg-transparent px-3 py-2 text-sm text-content-primary placeholder:text-content-muted"
           @input="page = 1"
         />
 
-        <div v-if="loading && !initialLoadComplete" class="flex items-center justify-center py-12">
+        <div v-if="loading && !initialLoadComplete" class="flex flex-wrap items-center justify-center py-12">
           <div class="text-center">
             <Spinner class="mx-auto mb-4" />
-            <div class="text-content-secondary dark:text-content-muted">Loading plugins…</div>
+            <div class="text-content-secondary dark:text-content-muted">{{ t('screens.Plugins.loading_plugins') }}</div>
           </div>
         </div>
 
-        <div v-else-if="pagedPlugins.length === 0" class="py-10 text-center text-content-muted">
-          No plugins installed yet. Use <span class="text-content-heading">Install wheel</span> to add one.
-        </div>
+        <div v-else-if="pagedPlugins.length === 0" class="py-10 text-center text-content-muted"> {{ t('screens.Plugins.no_plugins_installed_yet_use') }} <span class="text-content-heading">{{ t('screens.Plugins.install_wheel') }}</span> {{ t('screens.Plugins.to_add_one') }} </div>
 
         <div v-else class="overflow-x-auto rounded-[12px] border border-stroke-subtle dark:border-white/opacity-light mt-4">
           <table class="min-w-full text-sm">
             <thead class="bg-black/opacity-light dark:bg-white/opacity-subtle">
               <tr>
-                <th class="px-3 py-2 text-left text-content-muted font-medium">Plugin</th>
-                <th class="px-3 py-2 text-left text-content-muted font-medium">Version</th>
-                <th class="px-3 py-2 text-left text-content-muted font-medium">State</th>
-                <th class="px-3 py-2 text-left text-content-muted font-medium">Type</th>
-                <th class="px-3 py-2 text-right text-content-muted font-medium">Actions</th>
+                <th class="px-3 py-2 text-left text-content-muted font-medium">{{ t('screens.Plugins.plugin') }}</th>
+                <th class="px-3 py-2 text-left text-content-muted font-medium">{{ t('screens.Plugins.version') }}</th>
+                <th class="px-3 py-2 text-left text-content-muted font-medium">{{ t('screens.Plugins.state') }}</th>
+                <th class="px-3 py-2 text-left text-content-muted font-medium">{{ t('screens.Plugins.type') }}</th>
+                <th class="px-3 py-2 text-right text-content-muted font-medium">{{ t('screens.Plugins.actions') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -953,14 +937,12 @@ onBeforeUnmount(() => {
               class="border-t border-stroke-subtle dark:border-white/opacity-light"
             >
               <td class="px-3 py-3 align-top">
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                   <div class="font-medium text-content-heading">{{ plugin.name || plugin.id }}</div>
                   <span
                     v-if="pluginHasUpdate(plugin)"
                     class="inline-flex rounded-full border border-accent-amber/opacity-medium bg-accent-amber/opacity-light px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-accent-amber"
-                  >
-                    Update available
-                  </span>
+                  > {{ t('screens.Plugins.update_available') }} </span>
                 </div>
                 <div class="text-xs text-content-muted break-all">{{ plugin.id }}</div>
                 <div v-if="plugin.description" class="mt-1 text-xs text-content-muted line-clamp-2">
@@ -969,8 +951,7 @@ onBeforeUnmount(() => {
               </td>
               <td class="px-3 py-3 align-top text-content-heading">
                 <div>{{ plugin.version || '—' }}</div>
-                <div v-if="pluginHasUpdate(plugin) && pluginLatestVersion(plugin)" class="text-xs text-accent-amber">
-                  Latest {{ pluginLatestVersion(plugin) }}
+                <div v-if="pluginHasUpdate(plugin) && pluginLatestVersion(plugin)" class="text-xs text-accent-amber"> {{ t('screens.Plugins.latest_value1', { value1: pluginLatestVersion(plugin) }) }}
                 </div>
               </td>
               <td class="px-3 py-3 align-top">
@@ -978,24 +959,24 @@ onBeforeUnmount(() => {
                   class="inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold"
                   :class="stateBadgeClass(displayPluginState(plugin))"
                 >
-                  {{ displayPluginState(plugin) }}
+                  {{ pluginStateLabel(plugin) }}
                 </span>
                 <div class="mt-1 text-xs text-content-muted">
                   <div v-if="plugin.has_runtime">
-                    {{ plugin.enabled ? 'Enabled' : 'Disabled' }}
-                    <span v-if="plugin.pid"> · pid {{ plugin.pid }}</span>
+                    {{ plugin.enabled ? t('screens.Plugins.enabled') : t('screens.Plugins.disabled') }}
+                    <span v-if="plugin.pid"> {{ t('screens.Plugins.pid_value1', { value1: plugin.pid }) }}</span>
                   </div>
                   <div v-else-if="plugin.has_ui">
-                    {{ plugin.enabled ? 'No background service' : 'UI disabled' }}
+                    {{ plugin.enabled ? t('screens.Plugins.no_background_service') : t('screens.Plugins.ui_disabled') }}
                   </div>
                   <div v-else>
-                    {{ plugin.enabled ? 'Enabled' : 'Disabled' }}
+                    {{ plugin.enabled ? t('screens.Plugins.enabled') : t('screens.Plugins.disabled') }}
                   </div>
                 </div>
               </td>
               <td class="px-3 py-3 align-top text-content-muted">
-                <div v-if="plugin.has_runtime">Service</div>
-                <div v-if="plugin.has_ui">UI app</div>
+                <div v-if="plugin.has_runtime">{{ t('screens.Plugins.service') }}</div>
+                <div v-if="plugin.has_ui">{{ t('screens.Plugins.ui_app') }}</div>
                 <div v-if="!plugin.has_runtime && !plugin.has_ui">—</div>
               </td>
               <td class="px-3 py-3 align-top">
@@ -1004,28 +985,24 @@ onBeforeUnmount(() => {
                     v-if="!plugin.enabled"
                     class="btn-primary-xs inline-flex items-center gap-1"
                     :disabled="actionBusyId === plugin.id"
-                    title="Enable"
+                    :title="t('screens.Plugins.enable')"
                     @click="runAction(plugin.id, () => ApiService.enablePlugin(plugin.id), `Enabled ${plugin.id}`)"
                   >
-                    <Power class="w-3.5 h-3.5" />
-                    Enable
-                  </button>
+                    <Power class="w-3.5 h-3.5" /> {{ t('screens.Plugins.enable') }} </button>
                   <button
                     v-else
                     class="btn-secondary-xs inline-flex items-center gap-1"
                     :disabled="actionBusyId === plugin.id"
-                    title="Disable"
+                    :title="t('screens.Plugins.disable')"
                     @click="runAction(plugin.id, () => ApiService.disablePlugin(plugin.id), `Disabled ${plugin.id}`)"
                   >
-                    <PowerOff class="w-3.5 h-3.5" />
-                    Disable
-                  </button>
+                    <PowerOff class="w-3.5 h-3.5" /> {{ t('screens.Plugins.disable') }} </button>
 
                   <button
                     v-if="plugin.has_runtime && plugin.enabled"
                     class="btn-secondary-xs inline-flex items-center gap-1"
                     :disabled="actionBusyId === plugin.id"
-                    title="Start"
+                    :title="t('screens.Plugins.start')"
                     @click="runAction(plugin.id, () => ApiService.startPlugin(plugin.id), `Started ${plugin.id}`)"
                   >
                     <Play class="w-3.5 h-3.5" />
@@ -1034,7 +1011,7 @@ onBeforeUnmount(() => {
                     v-if="plugin.has_runtime && plugin.enabled"
                     class="btn-secondary-xs inline-flex items-center gap-1"
                     :disabled="actionBusyId === plugin.id"
-                    title="Stop"
+                    :title="t('screens.Plugins.stop')"
                     @click="runAction(plugin.id, () => ApiService.stopPlugin(plugin.id), `Stopped ${plugin.id}`)"
                   >
                     <Square class="w-3.5 h-3.5" />
@@ -1043,7 +1020,7 @@ onBeforeUnmount(() => {
                     v-if="plugin.has_runtime && plugin.enabled"
                     class="btn-secondary-xs inline-flex items-center gap-1"
                     :disabled="actionBusyId === plugin.id"
-                    title="Restart"
+                    :title="t('screens.Plugins.restart')"
                     @click="runAction(plugin.id, () => ApiService.restartPlugin(plugin.id), `Restarted ${plugin.id}`)"
                   >
                     <RotateCcw class="w-3.5 h-3.5" />
@@ -1051,14 +1028,14 @@ onBeforeUnmount(() => {
 
                   <button
                     class="btn-secondary-xs inline-flex items-center gap-1"
-                    title="Config"
+                    :title="t('screens.Plugins.config')"
                     @click="openConfig(plugin)"
                   >
                     <Settings class="w-3.5 h-3.5" />
                   </button>
                   <button
                     class="btn-secondary-xs inline-flex items-center gap-1"
-                    title="Logs"
+                    :title="t('screens.Plugins.logs')"
                     @click="openLogs(plugin)"
                   >
                     <ScrollText class="w-3.5 h-3.5" />
@@ -1066,14 +1043,14 @@ onBeforeUnmount(() => {
                   <button
                     v-if="plugin.has_ui && plugin.enabled"
                     class="btn-secondary-xs inline-flex items-center gap-1"
-                    title="Open UI"
+                    :title="t('screens.Plugins.open_ui')"
                     @click="openUi(plugin)"
                   >
                     <ExternalLink class="w-3.5 h-3.5" />
                   </button>
                   <button
                     class="btn-danger-xs inline-flex items-center gap-1"
-                    title="Uninstall"
+                    :title="t('screens.Plugins.uninstall')"
                     @click="openUninstall(plugin)"
                   >
                     <Trash2 class="w-3.5 h-3.5" />
@@ -1088,11 +1065,11 @@ onBeforeUnmount(() => {
       <!-- Pagination -->
       <div
         v-if="filteredPlugins.length > PAGE_SIZE"
-        class="mt-4 flex items-center justify-between gap-3 text-sm text-content-muted"
+        class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-content-muted"
       >
-        <button class="btn-secondary-xs" :disabled="page <= 1" @click="prevPage">Previous</button>
-        <span>Page {{ page }} of {{ totalPages }}</span>
-        <button class="btn-secondary-xs" :disabled="page >= totalPages" @click="nextPage">Next</button>
+        <button class="btn-secondary-xs" :disabled="page <= 1" @click="prevPage">{{ t('screens.Plugins.previous') }}</button>
+        <span>{{ t('screens.Plugins.page_value1_of_value2', { value1: page, value2: totalPages }) }}</span>
+        <button class="btn-secondary-xs" :disabled="page >= totalPages" @click="nextPage">{{ t('screens.Plugins.next') }}</button>
       </div>
     </div>
 
@@ -1101,47 +1078,37 @@ onBeforeUnmount(() => {
     <div v-if="activeTab === 'catalogue'" class="glass-card rounded-[15px] p-4 sm:p-6 space-y-4">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 class="text-lg font-semibold text-content-heading">Plugin catalogue</h2>
-          <p class="text-sm text-content-muted">
-            Curated plugins. Versions come from GitHub Releases.
-          </p>
+          <h2 class="text-lg font-semibold text-content-heading">{{ t('screens.Plugins.plugin_catalogue') }}</h2>
+          <p class="text-sm text-content-muted"> {{ t('screens.Plugins.curated_plugins_versions_come_from_github_releases') }} </p>
         </div>
         <button
           class="btn-secondary inline-flex items-center gap-2"
           :disabled="catalogueLoading"
           @click="fetchCatalogue(true)"
         >
-          <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': catalogueLoading }" />
-          Refresh
-        </button>
+          <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': catalogueLoading }" /> {{ t('screens.Plugins.refresh') }} </button>
       </div>
 
       <div
         v-if="catalogueError"
         class="rounded-[12px] border border-accent-amber/opacity-medium p-4 text-sm text-accent-amber space-y-2"
       >
-        <p>Could not load plugin catalogue. Installed plugins are unaffected.</p>
+        <p>{{ t('screens.Plugins.could_not_load_plugin_catalogue_installed_plugins_are') }}</p>
         <p class="text-content-muted">{{ catalogueError }}</p>
         <button class="btn-secondary inline-flex items-center gap-2" @click="fetchCatalogue(true)">
-          <RefreshCw class="w-4 h-4" />
-          Retry
-        </button>
+          <RefreshCw class="w-4 h-4" /> {{ t('screens.Plugins.retry') }} </button>
       </div>
 
-      <div v-else-if="catalogueLoading && !catalogueLoaded" class="flex items-center justify-center py-12">
+      <div v-else-if="catalogueLoading && !catalogueLoaded" class="flex flex-wrap items-center justify-center py-12">
         <div class="text-center">
           <Spinner class="mx-auto mb-4" />
-          <div class="text-content-muted">Loading catalogue…</div>
+          <div class="text-content-muted">{{ t('screens.Plugins.loading_catalogue') }}</div>
         </div>
       </div>
 
-      <div v-else-if="catalogue.length === 0" class="py-10 text-center text-content-muted">
-        Catalogue is empty.
-      </div>
+      <div v-else-if="catalogue.length === 0" class="py-10 text-center text-content-muted"> {{ t('screens.Plugins.catalogue_is_empty') }} </div>
 
-      <div v-else-if="catalogueAvailable.length === 0" class="py-10 text-center text-content-muted">
-        All catalogue plugins are already installed.
-      </div>
+      <div v-else-if="catalogueAvailable.length === 0" class="py-10 text-center text-content-muted"> {{ t('screens.Plugins.all_catalogue_plugins_are_already_installed') }} </div>
 
       <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div
@@ -1162,7 +1129,7 @@ onBeforeUnmount(() => {
             >
               <img
                 :src="entry.logo"
-                :alt="`${entry.name} artwork`"
+                :alt="t('screens.Plugins.value1_artwork', { value1: entry.name })"
                 :class="catalogueHeroImageClass(entry.id)"
                 loading="lazy"
                 referrerpolicy="no-referrer"
@@ -1173,7 +1140,7 @@ onBeforeUnmount(() => {
             <img
               v-else
               :src="entry.logo"
-              :alt="`${entry.name} artwork`"
+              :alt="t('screens.Plugins.value1_artwork', { value1: entry.name })"
               :class="catalogueHeroImageClass(entry.id)"
               loading="lazy"
               referrerpolicy="no-referrer"
@@ -1183,7 +1150,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="p-4 space-y-3">
-            <div class="flex items-start justify-between gap-3">
+            <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="min-w-0">
                 <div class="font-semibold text-content-heading">{{ entry.name }}</div>
                 <div class="text-xs text-content-muted break-all">{{ entry.id }}</div>
@@ -1198,9 +1165,9 @@ onBeforeUnmount(() => {
             <p class="text-sm text-content-secondary line-clamp-3">{{ entry.description }}</p>
             <div class="text-xs text-content-muted break-all">{{ entry.repository }}</div>
             <div class="flex flex-wrap gap-3 text-xs text-content-muted">
-              <span v-if="entry.latestVersion">Latest {{ entry.latestVersion }}</span>
-              <span v-if="entry.installed">Installed {{ entry.installedVersion }}</span>
-              <span v-if="entry.updateAvailable" class="text-accent-amber">Update available</span>
+              <span v-if="entry.latestVersion">{{ t('screens.Plugins.latest_value1', { value1: entry.latestVersion }) }}</span>
+              <span v-if="entry.installed">{{ t('screens.Plugins.installed_value1', { value1: entry.installedVersion }) }}</span>
+              <span v-if="entry.updateAvailable" class="text-accent-amber">{{ t('screens.Plugins.update_available') }}</span>
               <span v-if="entry.releasesError" class="text-accent-amber">{{ entry.releasesError }}</span>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1210,11 +1177,9 @@ onBeforeUnmount(() => {
                   class="btn-secondary inline-flex items-center gap-2"
                   @click="openCatalogueReadme(entry)"
                 >
-                  <ScrollText class="w-4 h-4" />
-                  Homepage
-                </button>
+                  <ScrollText class="w-4 h-4" /> {{ t('screens.Plugins.homepage') }} </button>
               </div>
-              <div class="ml-auto flex items-center gap-2">
+              <div class="ml-auto flex flex-wrap items-center gap-2">
                 <button
                   v-if="!entry.installed"
                   class="btn-primary inline-flex items-center gap-2"
@@ -1222,7 +1187,7 @@ onBeforeUnmount(() => {
                   @click="installFromCatalogue(entry)"
                 >
                   <Download class="w-4 h-4" />
-                  {{ catalogueBusyId === entry.id ? 'Installing…' : 'Install' }}
+                  {{ catalogueBusyId === entry.id ? t('screens.Plugins.installing') : t('screens.Plugins.install') }}
                 </button>
                 <button
                   v-else-if="entry.updateAvailable"
@@ -1231,40 +1196,37 @@ onBeforeUnmount(() => {
                   @click="updateInstalledPlugin({ id: entry.id, name: entry.name })"
                 >
                   <Download class="w-4 h-4" />
-                  {{ actionBusyId === entry.id ? 'Updating…' : 'Update' }}
+                  {{ actionBusyId === entry.id ? t('screens.Plugins.updating') : t('screens.Plugins.update') }}
                 </button>
-                <span v-else class="text-sm text-accent-green">Installed</span>
+                <span v-else class="text-sm text-accent-green">{{ t('screens.Plugins.installed') }}</span>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <div v-if="catalogueTotalPages > 1" class="flex items-center justify-end gap-2 pt-2">
-        <button class="btn-secondary" :disabled="cataloguePage <= 1" @click="cataloguePage -= 1">Prev</button>
+      <div v-if="catalogueTotalPages > 1" class="flex flex-wrap items-center justify-end gap-2 pt-2">
+        <button class="btn-secondary" :disabled="cataloguePage <= 1" @click="cataloguePage -= 1">{{ t('screens.Plugins.prev') }}</button>
         <span class="text-sm text-content-muted">{{ cataloguePage }} / {{ catalogueTotalPages }}</span>
         <button
           class="btn-secondary"
           :disabled="cataloguePage >= catalogueTotalPages"
           @click="cataloguePage += 1"
-        >
-          Next
-        </button>
+        > {{ t('screens.Plugins.next') }} </button>
       </div>
     </div>
 
     <!-- Install dialog -->
     <div
       v-if="showInstallDialog"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
       @click.self="showInstallDialog = false"
     >
-      <div class="glass-card w-full max-w-lg rounded-[15px] p-5 sm:p-6 shadow-xl">
-        <div class="flex items-start justify-between gap-3 mb-4">
+      <div class="screen-mobile-dialog glass-card w-full max-w-lg rounded-[15px] p-5 sm:p-6 shadow-xl">
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
           <div>
-            <h3 class="text-lg font-semibold text-content-heading">Install plugin wheel</h3>
-            <p class="text-sm text-content-muted mt-1">
-              Upload a local <code>.whl</code> containing <code>openhop-plugin.json</code>.
+            <h3 class="text-lg font-semibold text-content-heading">{{ t('screens.Plugins.install_plugin_wheel') }}</h3>
+            <p class="text-sm text-content-muted mt-1"> {{ t('screens.Plugins.upload_a_local') }} <code>.whl</code> {{ t('screens.Plugins.containing') }} <code>openhop-plugin.json</code>.
             </p>
           </div>
           <button class="btn-secondary-xs" @click="showInstallDialog = false">
@@ -1279,20 +1241,15 @@ onBeforeUnmount(() => {
           class="block w-full text-sm text-content-muted file:mr-3 file:rounded-lg file:border-0 file:bg-primary/opacity-medium file:px-3 file:py-2 file:text-primary file:text-sm"
           @change="onFileChange"
         />
-        <p v-if="installFile" class="mt-2 text-xs text-content-muted break-all">
-          Selected: {{ installFile.name }}
+        <p v-if="installFile" class="mt-2 text-xs text-content-muted break-all"> {{ t('screens.Plugins.selected_value1', { value1: installFile.name }) }}
         </p>
         <p v-if="installError" class="mt-3 text-sm text-accent-red">{{ installError }}</p>
 
-        <div class="mt-5 flex justify-end gap-2">
-          <button class="btn-secondary" :disabled="installing" @click="showInstallDialog = false">
-            Cancel
-          </button>
+        <div class="mt-5 flex flex-wrap justify-end gap-2">
+          <button class="btn-secondary" :disabled="installing" @click="showInstallDialog = false"> {{ t('screens.Plugins.cancel') }} </button>
           <button class="btn-primary inline-flex items-center gap-2" :disabled="installing" @click="submitInstall">
             <Spinner v-if="installing" class="w-4 h-4" />
-            <Upload v-else class="w-4 h-4" />
-            Install
-          </button>
+            <Upload v-else class="w-4 h-4" /> {{ t('screens.Plugins.install') }} </button>
         </div>
       </div>
     </div>
@@ -1300,13 +1257,13 @@ onBeforeUnmount(() => {
     <!-- Logs dialog -->
     <div
       v-if="showLogsDialog"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
       @click.self="showLogsDialog = false"
     >
-      <div class="glass-card w-full max-w-3xl rounded-[15px] p-5 sm:p-6 shadow-xl max-h-[85vh] flex flex-col">
-        <div class="flex items-start justify-between gap-3 mb-4">
+      <div class="screen-mobile-dialog glass-card w-full max-w-3xl rounded-[15px] p-5 sm:p-6 shadow-xl max-h-[85vh] flex flex-col">
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
           <div>
-            <h3 class="text-lg font-semibold text-content-heading">Logs · {{ logsPluginName }}</h3>
+            <h3 class="text-lg font-semibold text-content-heading">{{ t('screens.Plugins.logs_value1', { value1: logsPluginName }) }}</h3>
             <p class="text-xs text-content-muted mt-1 break-all">{{ logsPluginId }}</p>
           </div>
           <button class="btn-secondary-xs" @click="showLogsDialog = false">
@@ -1314,24 +1271,22 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <div v-if="logsLoading" class="flex justify-center py-10">
+        <div v-if="logsLoading" class="flex flex-wrap justify-center py-10">
           <Spinner />
         </div>
         <div v-else-if="logsError" class="text-sm text-accent-red py-4">{{ logsError }}</div>
         <pre
           v-else
           class="flex-1 overflow-auto rounded-[12px] border border-stroke-subtle dark:border-white/opacity-light bg-black/opacity-light dark:bg-black/opacity-medium p-3 text-xs text-content-heading whitespace-pre-wrap break-all min-h-[240px]"
-        >{{ logLines.length ? logLines.join('\n') : 'No log lines yet.' }}</pre>
+        >{{ logLines.length ? logLines.join('\n') : t('screens.Plugins.no_log_lines_yet') }}</pre>
 
-        <div class="mt-4 flex justify-end gap-2">
+        <div class="mt-4 flex flex-wrap justify-end gap-2">
           <button
             class="btn-secondary"
             :disabled="logsLoading"
             @click="openLogs({ id: logsPluginId, name: logsPluginName })"
-          >
-            Refresh
-          </button>
-          <button class="btn-primary" @click="showLogsDialog = false">Close</button>
+          > {{ t('screens.Plugins.refresh') }} </button>
+          <button class="btn-primary" @click="showLogsDialog = false">{{ t('screens.Plugins.close') }}</button>
         </div>
       </div>
     </div>
@@ -1339,32 +1294,20 @@ onBeforeUnmount(() => {
     <!-- Uninstall dialog -->
     <div
       v-if="showUninstallDialog && uninstallTarget"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
       @click.self="showUninstallDialog = false"
     >
-      <div class="glass-card w-full max-w-md rounded-[15px] p-5 sm:p-6 shadow-xl">
-        <h3 class="text-lg font-semibold text-content-heading">Uninstall plugin</h3>
-        <p class="mt-2 text-sm text-content-muted">
-          Remove
-          <span class="text-content-heading font-medium">{{ uninstallTarget.name || uninstallTarget.id }}</span>
-          release code and stop any running process.
-        </p>
+      <div class="screen-mobile-dialog glass-card w-full max-w-md rounded-[15px] p-5 sm:p-6 shadow-xl">
+        <h3 class="text-lg font-semibold text-content-heading">{{ t('screens.Plugins.uninstall_plugin') }}</h3>
+        <p class="mt-2 text-sm text-content-muted"> {{ t('screens.Plugins.remove') }} <span class="text-content-heading font-medium">{{ uninstallTarget.name || uninstallTarget.id }}</span> {{ t('screens.Plugins.release_code_and_stop_any_running_process') }} </p>
         <label class="mt-4 flex items-center gap-2 text-sm text-content-primary">
-          <input v-model="uninstallDeleteData" type="checkbox" class="rounded border-stroke-subtle" />
-          Also delete persistent data directory
-        </label>
-        <p class="mt-2 text-xs text-content-muted">
-          Default keeps <code>data/</code> so configuration survives reinstall.
-        </p>
-        <div class="mt-5 flex justify-end gap-2">
-          <button class="btn-secondary" :disabled="uninstalling" @click="showUninstallDialog = false">
-            Cancel
-          </button>
+          <input v-model="uninstallDeleteData" type="checkbox" class="rounded border-stroke-subtle" /> {{ t('screens.Plugins.also_delete_persistent_data_directory') }} </label>
+        <p class="mt-2 text-xs text-content-muted"> {{ t('screens.Plugins.default_keeps') }} <code>data/</code> {{ t('screens.Plugins.so_configuration_survives_reinstall') }} </p>
+        <div class="mt-5 flex flex-wrap justify-end gap-2">
+          <button class="btn-secondary" :disabled="uninstalling" @click="showUninstallDialog = false"> {{ t('screens.Plugins.cancel') }} </button>
           <button class="btn-danger inline-flex items-center gap-2" :disabled="uninstalling" @click="confirmUninstall">
             <Spinner v-if="uninstalling" class="w-4 h-4" />
-            <Trash2 v-else class="w-4 h-4" />
-            Uninstall
-          </button>
+            <Trash2 v-else class="w-4 h-4" /> {{ t('screens.Plugins.uninstall') }} </button>
         </div>
       </div>
     </div>
@@ -1372,21 +1315,18 @@ onBeforeUnmount(() => {
     <!-- Config dialog -->
     <div
       v-if="showConfigDialog && configPlugin"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
       @click.self="showConfigDialog = false"
     >
-      <div class="glass-card w-full max-w-2xl rounded-[15px] p-5 sm:p-6 shadow-xl max-h-[90vh] flex flex-col">
-        <div class="flex items-start justify-between gap-3 mb-3">
+      <div class="screen-mobile-dialog glass-card w-full max-w-2xl rounded-[15px] p-5 sm:p-6 shadow-xl max-h-[90vh] flex flex-col">
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
           <div>
-            <h3 class="text-lg font-semibold text-content-heading">
-              Config · {{ configPlugin.name || configPlugin.id }}
+            <h3 class="text-lg font-semibold text-content-heading"> {{ t('screens.Plugins.config_value1', { value1: configPlugin.name || configPlugin.id }) }}
             </h3>
             <p class="text-xs text-content-muted mt-1 break-all">
               {{ configPath || 'data/config.json' }}
             </p>
-            <p class="text-xs text-content-muted mt-1">
-              Plugin-owned settings. The manager stores this JSON under the plugin data directory and does not interpret keys.
-            </p>
+            <p class="text-xs text-content-muted mt-1"> {{ t('screens.Plugins.plugin_owned_settings_the_manager_stores_this_json') }} </p>
           </div>
           <button class="btn-secondary-xs" @click="showConfigDialog = false">
             <X class="w-4 h-4" />
@@ -1396,12 +1336,10 @@ onBeforeUnmount(() => {
         <div
           v-if="configUsingDefaults && Object.keys(configDefaults).length"
           class="mb-3 rounded-[10px] border border-accent-amber/opacity-medium bg-accent-amber/opacity-light px-3 py-2 text-xs text-accent-amber"
-        >
-          Showing plugin default settings. Edit and save to write
-          <code>data/config.json</code>.
+        > {{ t('screens.Plugins.showing_plugin_default_settings_edit_and_save_to') }} <code>data/config.json</code>.
         </div>
 
-        <div v-if="configLoading" class="flex justify-center py-10">
+        <div v-if="configLoading" class="flex flex-wrap justify-center py-10">
           <Spinner />
         </div>
         <textarea
@@ -1417,32 +1355,37 @@ onBeforeUnmount(() => {
           v-if="configPlugin.has_runtime"
           class="mt-3 flex items-center gap-2 text-sm text-content-primary"
         >
-          <input v-model="configRestart" type="checkbox" class="rounded border-stroke-subtle" />
-          Restart plugin after save
-        </label>
+          <input v-model="configRestart" type="checkbox" class="rounded border-stroke-subtle" /> {{ t('screens.Plugins.restart_plugin_after_save') }} </label>
 
         <div class="mt-4 flex flex-wrap justify-end gap-2">
           <button
             class="btn-secondary"
             :disabled="configLoading || configSaving || !Object.keys(configDefaults).length"
             @click="resetConfigToDefaults"
-          >
-            Reset to defaults
-          </button>
-          <button class="btn-secondary" :disabled="configSaving" @click="showConfigDialog = false">
-            Cancel
-          </button>
+          > {{ t('screens.Plugins.reset_to_defaults') }} </button>
+          <button class="btn-secondary" :disabled="configSaving" @click="showConfigDialog = false"> {{ t('screens.Plugins.cancel') }} </button>
           <button
             class="btn-primary inline-flex items-center gap-2"
             :disabled="configLoading || configSaving"
             @click="saveConfig"
           >
             <Spinner v-if="configSaving" class="w-4 h-4" />
-            <Settings v-else class="w-4 h-4" />
-            Save
-          </button>
+            <Settings v-else class="w-4 h-4" /> {{ t('screens.Plugins.save') }} </button>
         </div>
       </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.screen-mobile-page { min-width: 0; max-width: 100%; }
+.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 639px) {
+  .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
+  .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }
+  .screen-mobile-page :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  .screen-mobile-page .overflow-x-auto { max-height: 68dvh; overflow: auto; overscroll-behavior: contain; }
+  .screen-mobile-page label:has(input[type='checkbox']) { min-height: 44px; }
+  .screen-mobile-dialog { max-width: 100%; }
+}
+</style>

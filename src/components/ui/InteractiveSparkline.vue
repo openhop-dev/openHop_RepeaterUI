@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+const { locale } = useI18n()
 
 defineOptions({ name: 'InteractiveSparkline' })
 
@@ -63,7 +65,7 @@ const hoveredPoint = computed(() =>
 const hoveredTime = computed(() => {
   if (!hoveredPoint.value) return ''
   const d = new Date(hoveredPoint.value.timestamp * 1000)
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+  return d.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit', hour12: false })
 })
 
 const tooltipFlipLeft = ref(false)
