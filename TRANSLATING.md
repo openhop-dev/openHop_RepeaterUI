@@ -10,7 +10,9 @@ dialog, dashboard summary cards and charts, the plugin-manager dashboard warning
 Logs (including stream controls, filters and entry details), and Help.
 The recent-packet table, Packet Archive and packet-detail dialog are also covered,
 including duplicate summaries, decoder explanations and LBT labels. Other pages
-and configuration panels remain for later batches. Backend diagnostics, log
+and configuration panels remain for later batches. Neighbors now covers its list,
+filters, actions and details/scopes/delete/contact-QR dialogs. Discovery, ping-result
+dialogs and map popup/legend text remain for a later pass. Backend diagnostics, log
 messages, logger identifiers, log levels and protocol packet type names retain their original text.
 
 Language can be changed before login or in the authenticated user menu. A saved

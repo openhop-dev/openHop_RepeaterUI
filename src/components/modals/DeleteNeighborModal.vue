@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useNeighborLocale } from '@/composables/useNeighborLocale';
+const { t } = useI18n();
+const { contactTypeLabel } = useNeighborLocale();
+
 interface Neighbor {
   id: number;
   timestamp?: number;
@@ -59,11 +64,11 @@ const handleClose = () => {
   >
     <!-- Modal Content -->
     <div
-      class="modal-card max-w-md"
+      class="modal-card max-w-md max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]"
     >
       <!-- Header -->
-      <div class="flex items-center gap-3 mb-6">
-        <svg class="w-6 h-6 text-accent-red" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <div class="flex items-start gap-3 mb-6">
+        <svg class="w-6 h-6 shrink-0 text-accent-red" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -73,15 +78,17 @@ const handleClose = () => {
         </svg>
         <div>
           <h3 class="text-xl font-semibold text-content-primary">
-            Delete Neighbor
+            {{ t('neighbors.deleteHeading') }}
           </h3>
           <p class="text-content-secondary dark:text-content-muted text-sm mt-1">
-            Are you sure you want to delete this neighbor?
+            {{ t('neighbors.deleteQuestion') }}
           </p>
         </div>
         <button
           @click="handleClose"
-          class="ml-auto text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors"
+          type="button"
+          :aria-label="t('neighbors.closeDelete')"
+          class="min-h-11 min-w-11 shrink-0 ml-auto text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors"
         >
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
@@ -100,14 +107,14 @@ const handleClose = () => {
       >
         <div class="flex items-center gap-3">
           <div class="flex-1 min-w-0">
-            <div class="text-content-primary font-medium truncate">
-              {{ neighbor?.node_name || neighbor?.long_name || neighbor?.short_name || 'Unknown' }}
+            <div class="text-content-primary font-medium break-words">
+              {{ neighbor?.node_name || neighbor?.long_name || neighbor?.short_name || t('neighbors.unknown') }}
             </div>
             <div class="text-content-secondary dark:text-content-muted text-sm font-mono">
               ID: {{ neighbor?.node_num_hex || neighbor?.node_num || neighbor?.id || 'N/A' }}
             </div>
             <div v-if="neighbor?.contact_type" class="text-white/50 text-xs">
-              {{ neighbor.contact_type }}
+              {{ contactTypeLabel(neighbor.contact_type) }}
             </div>
             <div v-if="neighbor?.hw_model" class="text-white/50 text-xs">
               {{ neighbor.hw_model }}
@@ -126,7 +133,7 @@ const handleClose = () => {
               d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
             />
           </svg>
-          <span>This action cannot be undone</span>
+          <span>{{ t('neighbors.irreversible') }}</span>
         </div>
       </div>
 
@@ -136,14 +143,14 @@ const handleClose = () => {
           @click="handleClose"
           class="flex-1 px-4 py-3 bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light border border-stroke-subtle dark:border-stroke/opacity-medium text-content-primary rounded-lg transition-colors"
         >
-          Cancel
+          {{ t('neighbors.cancel') }}
         </button>
 
         <button
           @click="handleDelete"
           class="modal-btn-danger"
         >
-          Delete
+          {{ t('neighbors.delete') }}
         </button>
       </div>
     </div>

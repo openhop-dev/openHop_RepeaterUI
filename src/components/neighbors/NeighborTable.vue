@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { ref, computed } from 'vue';
 import { Tag, QrCode } from '@lucide/vue';
 import NeighborMenu from '@/components/ui/NeighborMenu.vue';
-import { describeScopes } from '@/utils/neighborScopes';
+import { useNeighborLocale } from '@/composables/useNeighborLocale';
 import type { ScopeDisplay } from '@/utils/neighborScopes';
 import type { NeighborScopeRecord } from '@/generated/openapi';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
@@ -12,11 +13,13 @@ import { isValidMeshCorePublicKey } from '@/utils/meshcoreQr';
 import {
   formatRSSI,
   formatSNR,
-  formatTimestamp,
   formatPubkey,
   formatDistance,
   getRouteTypeBadge,
 } from '@/utils/formatters';
+
+const { t } = useI18n();
+const { describeScopes, contactTypeLabel, formatTimestamp, relativeTime: getRelativeTime } = useNeighborLocale();
 
 // Reactive state
 const copiedPubkey = ref<string | null>(null);
@@ -150,22 +153,6 @@ const getDistanceFromBase = (advert: Advert) => {
 const copyToClipboard = (text: string) => _clipboardCopy(text);
 
 // Relative time utility
-const getRelativeTime = (timestamp: number): string => {
-  const now = Date.now();
-  const time = timestamp * 1000; // Convert to milliseconds
-  const diff = now - time;
-
-  const seconds = Math.floor(diff / 1000);
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  const days = Math.floor(hours / 24);
-
-  if (seconds < 60) return `${seconds}s ago`;
-  if (minutes < 60) return `${minutes}m ago`;
-  if (hours < 24) return `${hours}h ago`;
-  return `${days}d ago`;
-};
-
 // Get last seen status color
 const getLastSeenStatus = (timestamp: number): { color: string } => {
   const now = Date.now();
@@ -310,7 +297,7 @@ const sortedAdverts = computed(() => {
           :style="{ backgroundColor: color }"
         ></div>
         <h3 class="text-content-primary text-lg font-semibold">
-          {{ contactType }}
+          {{ contactTypeLabel(contactType) }}
         </h3>
         <span
           class="bg-background-mute text-content-secondary dark:text-content-primary text-xs px-2 py-1 rounded-full"
@@ -339,7 +326,7 @@ const sortedAdverts = computed(() => {
               ? 'bg-primary/opacity-medium text-primary border border-primary/opacity-medium'
               : 'text-content-secondary dark:text-content-muted hover:text-primary hover:bg-primary/opacity-light',
           ]"
-          title="Comfortable view"
+          :title="t('neighbors.comfortable')"
         >
           <svg
             width="18"
@@ -370,7 +357,7 @@ const sortedAdverts = computed(() => {
               ? 'bg-primary/opacity-medium text-primary border border-primary/opacity-medium'
               : 'text-content-secondary dark:text-content-muted hover:text-primary hover:bg-primary/opacity-light',
           ]"
-          title="Compact view"
+          :title="t('neighbors.compact')"
         >
           <svg
             width="18"
@@ -416,7 +403,7 @@ const sortedAdverts = computed(() => {
               :class="`text-left text-content-secondary dark:text-content-muted text-xs font-medium py-3 ${getCellPadding().split(' ')[1]} border-b border-stroke-subtle dark:border-white/opacity-light cursor-pointer hover:text-primary transition-colors select-none`"
             >
               <div class="flex items-center gap-1">
-                Node Name
+                {{ t('neighbors.nodeName') }}
                 <svg
                   v-if="sortKey === 'node_name'"
                   class="w-3 h-3"
@@ -437,7 +424,7 @@ const sortedAdverts = computed(() => {
               :class="`text-left text-content-secondary dark:text-content-muted text-xs font-medium py-3 ${getCellPadding().split(' ')[1]} border-b border-stroke-subtle dark:border-white/opacity-light cursor-pointer hover:text-primary transition-colors select-none`"
             >
               <div class="flex items-center gap-1">
-                Public Key
+                {{ t('neighbors.publicKey') }}
                 <svg
                   v-if="sortKey === 'pubkey'"
                   class="w-3 h-3"
@@ -456,19 +443,19 @@ const sortedAdverts = computed(() => {
             <th
               :class="`text-left text-content-secondary dark:text-content-muted text-xs font-medium py-3 ${getCellPadding().split(' ')[1]} border-b border-stroke-subtle dark:border-white/opacity-light`"
             >
-              Location
+              {{ t('neighbors.location') }}
             </th>
             <th
               :class="`text-left text-content-secondary dark:text-content-muted text-xs font-medium py-3 ${getCellPadding().split(' ')[1]} border-b border-stroke-subtle dark:border-white/opacity-light`"
             >
-              Distance
+              {{ t('neighbors.distance') }}
             </th>
             <th
               @click="sortColumn('route_type')"
               :class="`text-left text-content-secondary dark:text-content-muted text-xs font-medium py-3 ${getCellPadding().split(' ')[1]} border-b border-stroke-subtle dark:border-white/opacity-light cursor-pointer hover:text-primary transition-colors select-none`"
             >
               <div class="flex items-center gap-1">
-                Route Type
+                {{ t('neighbors.routeType') }}
                 <svg
                   v-if="sortKey === 'route_type'"
                   class="w-3 h-3"
@@ -489,7 +476,7 @@ const sortedAdverts = computed(() => {
               :class="`text-left text-content-secondary dark:text-content-muted text-xs font-medium py-3 ${getCellPadding().split(' ')[1]} border-b border-stroke-subtle dark:border-white/opacity-light cursor-pointer hover:text-primary transition-colors select-none`"
             >
               <div class="flex items-center gap-1">
-                Zero Hop
+                {{ t('neighbors.zeroHop') }}
                 <svg
                   v-if="sortKey === 'zero_hop'"
                   class="w-3 h-3"
@@ -552,7 +539,7 @@ const sortedAdverts = computed(() => {
               :class="`text-left text-content-secondary dark:text-content-muted text-xs font-medium py-3 ${getCellPadding().split(' ')[1]} border-b border-stroke-subtle dark:border-white/opacity-light cursor-pointer hover:text-primary transition-colors select-none`"
             >
               <div class="flex items-center gap-1">
-                Last Seen
+                {{ t('neighbors.lastSeen') }}
                 <svg
                   v-if="sortKey === 'last_seen'"
                   class="w-3 h-3"
@@ -573,7 +560,7 @@ const sortedAdverts = computed(() => {
               :class="`text-left text-content-secondary dark:text-content-muted text-xs font-medium py-3 ${getCellPadding().split(' ')[1]} border-b border-stroke-subtle dark:border-white/opacity-light cursor-pointer hover:text-primary transition-colors select-none`"
             >
               <div class="flex items-center gap-1">
-                First Seen
+                {{ t('neighbors.firstSeen') }}
                 <svg
                   v-if="sortKey === 'first_seen'"
                   class="w-3 h-3"
@@ -594,7 +581,7 @@ const sortedAdverts = computed(() => {
               :class="`text-left text-content-secondary dark:text-content-muted text-xs font-medium py-3 ${getCellPadding().split(' ')[1]} border-b border-stroke-subtle dark:border-white/opacity-light cursor-pointer hover:text-primary transition-colors select-none`"
             >
               <div class="flex items-center gap-1">
-                Advert Count
+                {{ t('neighbors.advertCount') }}
                 <svg
                   v-if="sortKey === 'advert_count'"
                   class="w-3 h-3"
@@ -613,9 +600,9 @@ const sortedAdverts = computed(() => {
             <th
               v-if="showScopes"
               :class="`text-left text-content-secondary dark:text-content-muted text-xs font-medium py-3 ${getCellPadding().split(' ')[1]} border-b border-stroke-subtle dark:border-white/opacity-light`"
-              title="Region scopes this repeater serves, from the last scope query"
+              :title="t('neighbors.scopeTitle')"
             >
-              Scopes
+              {{ t('neighbors.scopes') }}
             </th>
           </tr>
         </thead>
@@ -642,7 +629,7 @@ const sortedAdverts = computed(() => {
             <td
               :class="`${getCellPadding()} text-content-primary text-sm`"
             >
-              {{ advert.node_name || 'Unknown' }}
+              {{ advert.node_name || t('neighbors.unknown') }}
             </td>
             <td
               :class="`${getCellPadding()} text-content-primary text-sm font-mono`"
@@ -657,7 +644,7 @@ const sortedAdverts = computed(() => {
                       : '',
                   ]"
                   :title="
-                    copiedPubkey === advert.pubkey ? 'Copied!' : 'Click to copy full public key'
+                    copiedPubkey === advert.pubkey ? t('neighbors.copied') : t('neighbors.copyKey')
                   "
                 >
                   {{ formatPubkey(advert.pubkey) }}
@@ -667,7 +654,7 @@ const sortedAdverts = computed(() => {
                   @click.stop="handleMenuShowQr(advert)"
                   class="inline-flex items-center gap-1 rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium px-2 py-1 text-[11px] text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   :disabled="!canShowQrForAdvert(advert)"
-                  title="Show MeshCore add-contact QR"
+                  :title="t('neighbors.showQr')"
                 >
                   <QrCode class="h-3.5 w-3.5" />
   
@@ -688,7 +675,7 @@ const sortedAdverts = computed(() => {
                   <button
                     @click.stop="copyCoordinates(advert.latitude!, advert.longitude!)"
                     class="text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors cursor-pointer"
-                    title="Copy coordinates to clipboard"
+                    :title="t('neighbors.copyCoordinates')"
                   >
                     <!-- Copy icon -->
                     <svg
@@ -718,7 +705,7 @@ const sortedAdverts = computed(() => {
                   <button
                     @click.stop="openInMaps(advert.latitude!, advert.longitude!)"
                     class="text-content-muted hover:text-primary transition-colors cursor-pointer"
-                    title="Open in Google Maps"
+                    :title="t('neighbors.openGoogleMaps')"
                   >
                     <!-- Map icon -->
                     <svg
@@ -738,7 +725,7 @@ const sortedAdverts = computed(() => {
                   </button>
                 </div>
               </div>
-              <span v-else class="text-content-muted">Unknown</span>
+              <span v-else class="text-content-muted">{{ t('neighbors.unknown') }}</span>
             </td>
             <td
               :class="`${getCellPadding()} text-content-primary text-sm`"
@@ -770,7 +757,7 @@ const sortedAdverts = computed(() => {
                     : 'bg-accent-amber/opacity-medium border-accent-amber/opacity-heavy text-accent-amber',
                 ]"
               >
-                {{ advert.zero_hop ? 'Zero Hop' : 'Multi-Hop' }}
+                {{ advert.zero_hop ? t('neighbors.zeroHop') : t('neighbors.multiHop') }}
               </span>
             </td>
             <td
@@ -859,16 +846,16 @@ const sortedAdverts = computed(() => {
       <div
         v-for="advert in sortedAdverts"
         :key="advert.id"
-        class="bg-surface/opacity-heavy dark:bg-transparent border border-stroke-subtle rounded-lg p-4 hover:bg-background-mute/opacity-heavy dark:hover:bg-stroke/opacity-subtle transition-colors"
+        class="neighbor-mobile-card min-w-0 bg-surface/opacity-heavy dark:bg-transparent border border-stroke-subtle rounded-lg p-4 hover:bg-background-mute/opacity-heavy dark:hover:bg-stroke/opacity-subtle transition-colors"
         @click="handleHighlight(advert.pubkey)"
       >
         <!-- Card Header -->
-        <div class="flex items-center justify-between mb-3">
-          <div class="flex items-center gap-3">
-            <h4 class="text-content-primary font-medium text-base">
-              {{ advert.node_name || 'Unknown Node' }}
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div class="min-w-0 flex flex-1 flex-col items-start gap-2">
+            <h4 class="text-content-primary font-medium text-base break-words">
+              {{ advert.node_name || t('neighbors.unknownNode') }}
             </h4>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <span
                 :class="[
                   'inline-block px-2 py-1 rounded-full text-xs border',
@@ -887,7 +874,7 @@ const sortedAdverts = computed(() => {
                     : 'bg-accent-amber/opacity-medium border-accent-amber/opacity-heavy text-accent-amber',
                 ]"
               >
-                {{ advert.zero_hop ? 'Zero Hop' : 'Multi-Hop' }}
+                {{ advert.zero_hop ? t('neighbors.zeroHop') : t('neighbors.multiHop') }}
               </span>
             </div>
           </div>
@@ -904,11 +891,11 @@ const sortedAdverts = computed(() => {
         <!-- Card Content Grid -->
         <div class="grid grid-cols-1 gap-3">
           <!-- Primary Info Row -->
-          <div class="grid grid-cols-2 gap-4">
+          <div class="grid grid-cols-1 min-[390px]:grid-cols-2 gap-4">
             <!-- Public Key -->
             <div>
-              <div class="text-content-muted text-xs mb-1">Public Key</div>
-              <div class="flex items-center gap-2">
+              <div class="text-content-muted text-xs mb-1">{{ t('neighbors.publicKey') }}</div>
+              <div class="min-w-0 flex flex-wrap items-center gap-2">
                 <button
                   @click="copyPubkey(advert.pubkey)"
                   :class="[
@@ -918,7 +905,7 @@ const sortedAdverts = computed(() => {
                       : '',
                   ]"
                   :title="
-                    copiedPubkey === advert.pubkey ? 'Copied!' : 'Click to copy full public key'
+                    copiedPubkey === advert.pubkey ? t('neighbors.copied') : t('neighbors.copyKey')
                   "
                 >
                   {{ formatPubkey(advert.pubkey) }}
@@ -926,9 +913,9 @@ const sortedAdverts = computed(() => {
                 </button>
                 <button
                   @click.stop="handleMenuShowQr(advert)"
-                  class="inline-flex items-center gap-1 rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium px-2 py-1 text-[11px] text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  class="min-h-11 min-w-11 inline-flex items-center gap-1 rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium px-2 py-1 text-[11px] text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   :disabled="!canShowQrForAdvert(advert)"
-                  title="Show MeshCore add-contact QR"
+                  :title="t('neighbors.showQr')"
                 >
                   <QrCode class="h-3.5 w-3.5" />
         
@@ -938,7 +925,7 @@ const sortedAdverts = computed(() => {
 
             <!-- Signal Strength -->
             <div>
-              <div class="text-content-muted text-xs mb-1">Signal</div>
+              <div class="text-content-muted text-xs mb-1">{{ t('neighbors.signal') }}</div>
               <div class="flex items-center gap-2 justify-end">
                 <!-- Signal strength bars -->
                 <SignalBars :bars="getRSSIStrength(advert.rssi).bars" :color="getRSSIStrength(advert.rssi).color" size="md" />
@@ -951,10 +938,10 @@ const sortedAdverts = computed(() => {
           </div>
 
           <!-- Secondary Info Row -->
-          <div class="grid grid-cols-2 gap-4">
+          <div class="grid grid-cols-1 min-[390px]:grid-cols-2 gap-4">
             <!-- Last Seen -->
             <div>
-              <div class="text-content-muted text-xs mb-1">Last Seen</div>
+              <div class="text-content-muted text-xs mb-1">{{ t('neighbors.lastSeen') }}</div>
               <div class="flex items-center gap-2">
                 <div
                   :class="[
@@ -981,7 +968,7 @@ const sortedAdverts = computed(() => {
 
             <!-- Distance -->
             <div>
-              <div class="text-content-muted text-xs mb-1">Distance</div>
+              <div class="text-content-muted text-xs mb-1">{{ t('neighbors.distance') }}</div>
               <span
                 class="text-content-primary text-sm block text-right"
                 >{{ getDistanceFromBase(advert) }}</span
@@ -994,7 +981,7 @@ const sortedAdverts = computed(() => {
             v-if="advert.latitude !== null && advert.longitude !== null"
             class="border-t border-stroke-subtle pt-3"
           >
-            <div class="text-content-muted text-xs mb-1">Location</div>
+            <div class="text-content-muted text-xs mb-1">{{ t('neighbors.location') }}</div>
             <div class="flex items-center justify-between">
               <span class="text-content-secondary dark:text-content-muted text-sm font-mono">
                 {{ advert.latitude.toFixed(4) }}, {{ advert.longitude.toFixed(4) }}
@@ -1003,7 +990,7 @@ const sortedAdverts = computed(() => {
                 <button
                   @click="copyCoordinates(advert.latitude!, advert.longitude!)"
                   class="text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg"
-                  title="Copy coordinates"
+                  :title="t('neighbors.copyCoords')"
                 >
                   <svg
                     width="16"
@@ -1032,7 +1019,7 @@ const sortedAdverts = computed(() => {
                 <button
                   @click="openInMaps(advert.latitude!, advert.longitude!)"
                   class="text-content-muted hover:text-primary transition-colors p-2 hover:bg-stroke/opacity-light rounded-lg"
-                  title="Open in Maps"
+                  :title="t('neighbors.openMaps')"
                 >
                   <svg
                     width="16"
@@ -1055,11 +1042,11 @@ const sortedAdverts = computed(() => {
 
           <!-- Scopes (repeaters only) -->
           <div v-if="showScopes" class="border-t border-stroke-subtle pt-3">
-            <div class="text-content-muted text-xs mb-1">Scopes</div>
+            <div class="text-content-muted text-xs mb-1">{{ t('neighbors.scopes') }}</div>
             <button
               @click.stop="handleShowScopes(advert)"
               :class="[
-                'inline-flex items-center gap-2 text-sm text-left',
+                'min-h-11 min-w-0 max-w-full inline-flex items-center gap-2 text-sm text-left',
                 scopeToneClass(advert),
               ]"
               :title="scopeDisplay(advert).title"
@@ -1082,13 +1069,13 @@ const sortedAdverts = computed(() => {
               }}</span>
             </div>
             <div class="text-center">
-              <div class="text-content-muted text-xs mb-1">Adverts</div>
+              <div class="text-content-muted text-xs mb-1">{{ t('neighbors.adverts') }}</div>
               <span class="text-content-primary text-sm font-medium">{{
                 advert.advert_count
               }}</span>
             </div>
             <div class="text-center">
-              <div class="text-content-muted text-xs mb-1">First Seen</div>
+              <div class="text-content-muted text-xs mb-1">{{ t('neighbors.firstSeen') }}</div>
               <span
                 class="text-content-primary text-sm"
                 :title="formatTimestamp(advert.first_seen)"
@@ -1102,3 +1089,13 @@ const sortedAdverts = computed(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.neighbor-mobile-card {
+  overflow-wrap: anywhere;
+}
+.neighbor-mobile-card h4 {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+</style>

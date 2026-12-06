@@ -356,7 +356,7 @@ const toggleMobileSidebar = () => {
         </div>
       </div>
       <div class="flex items-center gap-3 sm:gap-4 relative">
-        <div class="text-right min-w-[120px] sm:min-w-[180px]">
+        <div class="text-right min-w-0 sm:min-w-[180px]">
           <div v-if="loading" class="flex items-center gap-2 justify-end">
             <Spinner size="xs" />
             <p class="text-content-secondary dark:text-content-muted text-ui-caption sm:text-ui-label">
@@ -372,7 +372,7 @@ const toggleMobileSidebar = () => {
             </p>
             <div
               v-if="trackedBreakdown.length > 0"
-              class="text-ui-caption text-content-muted/opacity-heavy min-h-4"
+              class="hidden sm:block text-ui-caption text-content-muted/opacity-heavy min-h-4"
             >
               <span v-for="(item, index) in trackedBreakdown" :key="item.type" class="inline">
                 {{ item.count }} {{ item.type }}{{ item.count === 1 ? '' : 's'
