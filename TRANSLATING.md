@@ -18,6 +18,11 @@ changes. Node names, coordinates, request values and packet paths remain data,
 with popup HTML escaped before rendering. Backend diagnostics, log
 messages, logger identifiers, log levels and protocol packet type names retain their original text.
 
+RF Health Correlation now covers summary cards, charts, time controls, LBT
+diagnostics, the packet-type heatmap and its details dialog, incident summaries
+and data quality. Chart labels update in place without fetching the data again.
+The separate incident-details modal remains for a later pass.
+
 Language can be changed before login or in the authenticated user menu. A saved
 browser preference takes priority over supported browser languages. If neither
 matches, the UI uses English. The choice belongs to this browser, not to the

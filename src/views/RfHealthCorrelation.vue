@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue';
 import {
   BarController,
@@ -17,6 +18,7 @@ import {
   Tooltip,
 } from 'chart.js';
 import 'chartjs-adapter-date-fns';
+import { de, enUS } from 'date-fns/locale';
 import ChartCard from '@/components/ui/ChartCard.vue';
 import RadioScopeSelector from '@/components/ui/RadioScopeSelector.vue';
 import IncidentDetailsModal from '@/components/modals/IncidentDetailsModal.vue';
@@ -24,6 +26,7 @@ import { useManagedPolling } from '@/composables/useManagedPolling';
 import ApiService, { type LbtDiagnosticsApiResponse, type LbtDiagnosticsPayload } from '@/utils/api';
 import { streamingGet } from '@/utils/streamingFetch';
 import { ALL_RADIOS, useRadioScope } from '@/composables/useRadioProfiles';
+import { useDialogFocus } from '@/composables/useDialogFocus';
 
 ChartJS.register(
   CategoryScale,
@@ -42,6 +45,7 @@ ChartJS.register(
 );
 
 defineOptions({ name: 'RfHealthCorrelationView' });
+const { t, locale } = useI18n();
 
 // Every series on this page is one radio's. Correlating one receiver's noise
 // floor with another's CRC errors or contention relates two unrelated channels,
@@ -90,7 +94,7 @@ type PacketStatsPayload = {
 type LbtBucket = LbtDiagnosticsPayload['buckets'][number];
 type LbtPacketTypeSummary = LbtDiagnosticsPayload['packet_types'][number];
 type LbtPacketTypeBucket = LbtDiagnosticsPayload['packet_type_buckets'][number];
-type LbtFetchResult = LbtDiagnosticsApiResponse | { success: false; error: string };
+type LbtFetchResult = LbtDiagnosticsApiResponse | { success: false; error?: string; errorKey?: string };
 type LbtChartMode = 'all' | 'retries';
 type HeatmapBucketGroup = {
   id: string;
@@ -121,13 +125,13 @@ type HeatmapDetail = {
   cell: HeatmapCellAggregate;
 };
 
-const timeOptions = [
-  { value: 1, label: '1 Hour' },
-  { value: 6, label: '6 Hours' },
-  { value: 24, label: '24 Hours' },
-  { value: 48, label: '2 Days' },
-  { value: 168, label: '1 Week' },
-] as const;
+const timeOptions = computed(() => [
+  { value: 1, label: t('rf.hour1') },
+  { value: 6, label: t('rf.hours6') },
+  { value: 24, label: t('rf.hours24') },
+  { value: 48, label: t('rf.days2') },
+  { value: 168, label: t('rf.week1') },
+] as const);
 
 const selectedHours = ref<number>(24);
 const chartCanvasRef = ref<HTMLCanvasElement | null>(null);
@@ -137,13 +141,25 @@ const dropReasonsChartInstance = ref<ChartJS | null>(null);
 const lbtCanvasRef = ref<HTMLCanvasElement | null>(null);
 const lbtChartInstance = ref<ChartJS | null>(null);
 const heatmapContainerRef = ref<HTMLDivElement | null>(null);
+const heatmapDialogRef = ref<HTMLElement | null>(null);
+watch(heatmapContainerRef, (element) => {
+  heatmapContainerWidth.value = element?.clientWidth ?? 0;
+}, { flush: 'post' });
 
 const hasLoadedOnce = ref(false);
 const isRefreshing = ref(false);
 const chartLoading = ref(true);
 const chartError = ref<string | null>(null);
-const chartStatus = ref('Connecting...');
+const chartErrorKey = ref<string | null>(null);
+const visibleChartError = computed(() => chartErrorKey.value ? t(chartErrorKey.value) : chartError.value);
+const chartPhase = ref<'connecting' | 'receiving'>('connecting');
+const receivedPoints = ref(0);
+const chartStatus = computed(() => receivedPoints.value > 0
+  ? t('rf.receivingPoints', { count: receivedPoints.value.toLocaleString(locale.value) })
+  : t('rf.' + chartPhase.value));
 const lbtError = ref<string | null>(null);
+const lbtErrorKey = ref<string | null>(null);
+const visibleLbtError = computed(() => lbtErrorKey.value ? t(lbtErrorKey.value) : lbtError.value);
 const lbtChartMode = ref<LbtChartMode>('all');
 const heatmapContainerWidth = ref(0);
 const showInactivePacketTypes = ref(false);
@@ -161,12 +177,12 @@ const HEATMAP_TABLET_MIN_COLUMNS = 20;
 const HEATMAP_TABLET_MAX_COLUMNS = 32;
 const HEATMAP_MOBILE_VISIBLE_ROWS = 8;
 
-const HEATMAP_RETRY_BANDS: Array<{ key: HeatmapSeverityBand; min: number; max: number | null; label: string }> = [
-  { key: 'zero', min: 0, max: 0, label: '0%' },
-  { key: 'low', min: 0.0001, max: 5, label: 'Low (<5%)' },
-  { key: 'elevated', min: 5, max: 15, label: 'Elevated (5-15%)' },
-  { key: 'high', min: 15, max: 35, label: 'High (15-35%)' },
-  { key: 'severe', min: 35, max: null, label: 'Severe (>=35%)' },
+const HEATMAP_RETRY_BANDS: Array<{ key: HeatmapSeverityBand; min: number; max: number | null; labelKey: string }> = [
+  { key: 'zero', min: 0, max: 0, labelKey: 'rf.zeroBand' },
+  { key: 'low', min: 0.0001, max: 5, labelKey: 'rf.lowBand' },
+  { key: 'elevated', min: 5, max: 15, labelKey: 'rf.elevatedBand' },
+  { key: 'high', min: 15, max: 35, labelKey: 'rf.highBand' },
+  { key: 'severe', min: 35, max: null, labelKey: 'rf.severeBand' },
 ];
 
 const NOISE_HISTORY_PAGE_LIMIT = 5000;
@@ -763,6 +779,9 @@ const heatmapLabelColumnStyle = computed(() => {
   if (heatmapViewMode.value === 'tablet') return 'minmax(164px, 208px)';
   return 'minmax(220px, 280px)';
 });
+const heatmapGridColumns = computed(() =>
+  `${heatmapLabelColumnStyle.value} repeat(${lbtHeatmapBucketGroups.value.length}, minmax(${heatmapViewMode.value === 'mobile' ? '44px' : '0'}, 1fr))`,
+);
 
 const lbtHeatmapTimeLabelStep = computed(() => {
   if (heatmapViewMode.value === 'mobile') {
@@ -927,34 +946,34 @@ const lbtHasData = computed(() => {
 
 const lbtWorstBucketLabel = computed(() => {
   const worst = lbtSummary.value?.worst_bucket;
-  if (!worst) return 'No transmission buckets';
-  const tsLabel = new Date(worst.timestamp * 1000).toLocaleString([], {
+  if (!worst) return t('rf.noBuckets');
+  const tsLabel = new Date(worst.timestamp * 1000).toLocaleString(locale.value, {
     hour: '2-digit',
     minute: '2-digit',
     month: 'short',
     day: 'numeric',
   });
-  return `${tsLabel} • Retry ${worst.retry_rate_pct.toFixed(1)}%`;
+  return t('rf.worstLabel', { time: tsLabel, value: formatNullable(worst.retry_rate_pct, 1) });
 });
 
 const formatPct = (value: number | null | undefined, decimals = 1): string => {
-  if (value === null || value === undefined || Number.isNaN(value)) return 'N/A';
-  return `${value.toFixed(decimals)}%`;
+  if (value === null || value === undefined || Number.isNaN(value)) return t('neighbors.notAvailable');
+  return `${formatNullable(value, decimals)}%`;
 };
 
 const formatNullable = (value: number | null | undefined, decimals = 2): string => {
-  if (value === null || value === undefined || Number.isNaN(value)) return 'N/A';
-  return value.toFixed(decimals);
+  if (value === null || value === undefined || Number.isNaN(value)) return t('neighbors.notAvailable');
+  return value.toLocaleString(locale.value, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 };
 
 const formatCorrelationMetric = (value: number | null | undefined): string => {
-  if (value === null || value === undefined || Number.isNaN(value)) return 'Insufficient samples';
-  return value.toFixed(3);
+  if (value === null || value === undefined || Number.isNaN(value)) return t('rf.insufficient');
+  return formatNullable(value, 3);
 };
 
 const formatTime = (ms: number): string => {
   const date = new Date(ms);
-  return date.toLocaleString('en-US', {
+  return date.toLocaleString(locale.value, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -982,7 +1001,7 @@ const incidentDetails = computed(() => {
     endTime: formatTime(inc.endMs),
     duration: formatDuration(inc.startMs, inc.endMs),
     peakNoise: inc.peakNoiseDelta.toFixed(2),
-    totalCrc: inc.totalCrc.toLocaleString(),
+    totalCrc: inc.totalCrc.toLocaleString(locale.value),
     severityColor: inc.severity === 'high' ? 'bg-accent-red/opacity-light text-accent-red' : inc.severity === 'medium' ? 'bg-accent-amber/opacity-light text-accent-amber' : 'bg-accent-green/opacity-light text-accent-green',
   };
 });
@@ -1019,13 +1038,13 @@ const correlationRows = computed<CorrelationRow[]>(() => {
 
   return [
     {
-      label: 'Noise vs CRC errors',
+      label: t('rf.noiseCrc'),
       correlation: baseNoiseCrc,
       strongestLagBuckets: bestLagCrc,
       strongestLagCorrelation: bestLagCrcCorr,
     },
     {
-      label: 'Noise vs packet activity',
+      label: t('rf.noisePackets'),
       correlation: baseNoisePackets,
       strongestLagBuckets: bestLagPackets,
       strongestLagCorrelation: bestLagPacketsCorr,
@@ -1034,12 +1053,12 @@ const correlationRows = computed<CorrelationRow[]>(() => {
 });
 
 const formatCorrelation = (value: number | null): string => {
-  if (value === null || Number.isNaN(value)) return 'Insufficient samples';
-  return value.toFixed(3);
+  if (value === null || Number.isNaN(value)) return t('rf.insufficient');
+  return formatNullable(value, 3);
 };
 
 const formatDateTime = (timestampMs: number): string => {
-  return new Date(timestampMs).toLocaleString([], {
+  return new Date(timestampMs).toLocaleString(locale.value, {
     hour: '2-digit',
     minute: '2-digit',
     month: 'short',
@@ -1048,14 +1067,14 @@ const formatDateTime = (timestampMs: number): string => {
 };
 
 const formatFreshness = (seconds: number | null): string => {
-  if (seconds === null) return 'Unknown';
-  if (seconds < 60) return `${seconds}s ago`;
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`;
-  return `${Math.round(seconds / 3600)}h ago`;
+  if (seconds === null) return t('neighbors.unknown');
+  if (seconds < 60) return t('rf.secondsAgo', { count: seconds });
+  if (seconds < 3600) return t('rf.minutesAgo', { count: Math.round(seconds / 60) });
+  return t('rf.hoursAgo', { count: Math.round(seconds / 3600) });
 };
 
 const formatHeatmapTime = (timestampMs: number): string => {
-  return new Date(timestampMs).toLocaleString([], {
+  return new Date(timestampMs).toLocaleString(locale.value, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -1066,14 +1085,14 @@ const formatHeatmapTime = (timestampMs: number): string => {
 const formatHeatmapBucketLabel = (group: HeatmapBucketGroup): string => {
   const start = new Date(group.startMs);
   const end = new Date(group.endMs);
-  const startLabel = start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const endLabel = end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const startLabel = start.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' });
+  const endLabel = end.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' });
   return group.startMs === group.endMs ? startLabel : `${startLabel}-${endLabel}`;
 };
 
 const formatHeatmapBucketRange = (group: HeatmapBucketGroup): string => {
   if (group.startMs === group.endMs) return formatHeatmapTime(group.startMs);
-  return `${formatHeatmapTime(group.startMs)} to ${formatHeatmapTime(group.endMs)}`;
+  return t('rf.range', { start: formatHeatmapTime(group.startMs), end: formatHeatmapTime(group.endMs) });
 };
 
 const splitPacketTypeLabel = (label: string): { name: string; code: string } => {
@@ -1209,7 +1228,7 @@ const getHeatmapSeverityColor = (band: HeatmapSeverityBand): string => {
 
 const getSeverityLegendItems = () => {
   return HEATMAP_RETRY_BANDS.map((band) => ({
-    label: band.label,
+    label: t(band.labelKey),
     color: getHeatmapSeverityColor(band.key),
   }));
 };
@@ -1260,26 +1279,26 @@ const getHeatmapCellTitle = (
   const rangeLabel = formatHeatmapBucketRange(group);
 
   if (cell.status === 'no_traffic') {
-    return `${packetTypeLabel}\n${rangeLabel}\nNo transmissions in this period`;
+    return `${packetTypeLabel}\n${rangeLabel}\n${t('rf.noTransmissions')}`;
   }
 
   if (cell.status === 'missing') {
-    return `${packetTypeLabel}\n${rangeLabel}\nData unavailable for this period`;
+    return `${packetTypeLabel}\n${rangeLabel}\n${t('rf.unavailablePeriod')}`;
   }
 
   const lines = [
     `${packetTypeLabel}`,
     `${rangeLabel}`,
-    `Retry rate: ${formatPct(cell.retryRatePct)}`,
-    `Transmissions: ${cell.transmissions.toLocaleString()}`,
-    `Requiring retries: ${cell.retryPackets.toLocaleString()}`,
-    `Avg attempts: ${formatNullable(cell.avgAttempts)}`,
-    `3+ attempts: ${formatPct(cell.attempts3PlusPct)}`,
-    `Max attempts: ${cell.maxAttempts}`,
+    t('rf.tipRetry', { value: formatPct(cell.retryRatePct) }),
+    t('rf.tipTransmissions', { value: cell.transmissions.toLocaleString(locale.value) }),
+    t('rf.tipRetryPackets', { value: cell.retryPackets.toLocaleString(locale.value) }),
+    t('rf.tipAvg', { value: formatNullable(cell.avgAttempts) }),
+    t('rf.tipThree', { value: formatPct(cell.attempts3PlusPct) }),
+    t('rf.tipMax', { value: cell.maxAttempts }),
   ];
 
   if (cell.lowSample) {
-    lines.push(`Low sample: under ${LOW_SAMPLE_TRANSMISSIONS} transmissions`);
+    lines.push(t('rf.tipLow', { value: LOW_SAMPLE_TRANSMISSIONS }));
   }
 
   return lines.join('\n');
@@ -1301,6 +1320,7 @@ const openHeatmapDetail = (
 const closeHeatmapDetail = () => {
   selectedHeatmapDetail.value = null;
 };
+useDialogFocus(computed(() => selectedHeatmapDetail.value !== null), heatmapDialogRef, closeHeatmapDetail);
 
 const heatmapDetailTitle = computed(() => {
   const detail = selectedHeatmapDetail.value;
@@ -1337,7 +1357,11 @@ const fetchAllData = async () => {
   }
 
   chartError.value = null;
+  chartErrorKey.value = null;
   lbtError.value = null;
+  lbtErrorKey.value = null;
+  receivedPoints.value = 0;
+  chartPhase.value = 'connecting';
 
   try {
     // Captured once: pages of one window must all come from the same radio, or a
@@ -1360,7 +1384,7 @@ const fetchAllData = async () => {
         }, {
           idleTimeoutMs: 30_000,
           onPhaseChange: (phase) => {
-            chartStatus.value = phase === 'receiving' ? 'Receiving data...' : 'Connecting...';
+            chartPhase.value = phase === 'receiving' ? 'receiving' : 'connecting';
           },
         });
 
@@ -1374,7 +1398,7 @@ const fetchAllData = async () => {
         if (batch.length < NOISE_HISTORY_PAGE_LIMIT) break;
 
         offset += NOISE_HISTORY_PAGE_LIMIT;
-        chartStatus.value = `Receiving data... (${mergedHistory.length.toLocaleString()} points)`;
+        receivedPoints.value = mergedHistory.length;
       }
 
       return mergedHistory;
@@ -1383,7 +1407,9 @@ const fetchAllData = async () => {
     const lbtPromise: Promise<LbtFetchResult> = ApiService.getLbtDiagnostics({
       hours: selectedHours.value,
     }).catch((error) => {
-      return { success: false, error: error instanceof Error ? error.message : 'Failed to load LBT diagnostics' };
+      return error instanceof Error
+        ? { success: false, error: error.message }
+        : { success: false, errorKey: 'rf.lbtLoadFailed' };
     });
 
     const [statsRes, noiseHistory, crcRes, metricsRes, lbtRes] = await Promise.all([
@@ -1419,14 +1445,16 @@ const fetchAllData = async () => {
       lbtDiagnostics.value = lbtData;
     } else {
       lbtDiagnostics.value = null;
-      lbtError.value = lbtRes?.error ?? 'LBT diagnostics unavailable';
+      lbtError.value = lbtRes?.error || null;
+      lbtErrorKey.value = 'errorKey' in lbtRes ? lbtRes.errorKey || null : null;
+      if (!lbtError.value && !lbtErrorKey.value) lbtErrorKey.value = 'rf.lbtUnavailable';
     }
 
     alignedBuckets.value = computeAlignedBuckets();
     incidents.value = buildIncidents(alignedBuckets.value);
 
     if (alignedBuckets.value.length === 0) {
-      chartError.value = 'No correlation data available for the selected time range.';
+      chartErrorKey.value = 'rf.noData';
     }
 
     await nextTick();
@@ -1437,7 +1465,8 @@ const fetchAllData = async () => {
     loadedRadio = radioOfLoad;
   } catch (error) {
     if (generation !== loadGeneration) return;
-    chartError.value = error instanceof Error ? error.message : 'Failed to load RF health correlation data.';
+    chartError.value = error instanceof Error ? error.message : null;
+    chartErrorKey.value = error instanceof Error ? null : 'rf.loadFailed';
   } finally {
     // A superseded load must not clear the spinner the newer one put up.
     if (generation === loadGeneration) {
@@ -1504,7 +1533,7 @@ const createOrUpdateChart = () => {
       datasets: [
         {
           type: 'line' as const,
-          label: 'Noise floor (dBm)',
+          label: t('rf.noise'),
           yAxisID: 'yNoise',
           data: noiseData,
           borderColor: resolveCssColor(CHART_COLORS.noise),
@@ -1516,7 +1545,7 @@ const createOrUpdateChart = () => {
         },
         {
           type: 'line' as const,
-          label: 'Packet count (bucket)',
+          label: t('rf.packetBucket'),
           yAxisID: 'yPacketCount',
           data: packetBucketData,
           borderColor: resolveCssColor(CHART_COLORS.packetCount),
@@ -1528,7 +1557,7 @@ const createOrUpdateChart = () => {
         },
         {
           type: 'bar' as const,
-          label: 'CRC errors',
+          label: t('rf.crc'),
           yAxisID: 'yCount',
           data: crcData,
           borderWidth: 0,
@@ -1540,6 +1569,7 @@ const createOrUpdateChart = () => {
       ],
     },
     options: {
+      locale: locale.value,
       responsive: true,
       maintainAspectRatio: false,
       interaction: {
@@ -1564,6 +1594,7 @@ const createOrUpdateChart = () => {
       scales: {
         x: {
           type: 'time' as const,
+          adapters: { date: { locale: locale.value === 'de' ? de : enUS } },
           time: {
             unit: timeUnit,
           },
@@ -1584,7 +1615,7 @@ const createOrUpdateChart = () => {
           max: noiseAxisMax,
           title: {
             display: true,
-            text: 'Noise floor (dBm)',
+            text: t('rf.noise'),
             color: resolveCssColor(CHART_COLORS.ticks),
           },
           grid: {
@@ -1601,7 +1632,7 @@ const createOrUpdateChart = () => {
           max: Math.ceil(maxCrc * 1.2),
           title: {
             display: true,
-            text: 'CRC errors',
+            text: t('rf.crc'),
             color: resolveCssColor(CHART_COLORS.ticks),
           },
           grid: {
@@ -1619,7 +1650,7 @@ const createOrUpdateChart = () => {
           max: Math.ceil(maxPacketCount * 1.2),
           title: {
             display: true,
-            text: 'Packet count',
+            text: t('rf.packetCount'),
             color: resolveCssColor(CHART_COLORS.ticks),
           },
           grid: {
@@ -1667,7 +1698,7 @@ const createOrUpdateDropReasonsChart = () => {
       labels,
       datasets: [
         {
-          label: 'Dropped packets',
+          label: t('rf.dropped'),
           data: values,
           backgroundColor: resolveCssColor(CHART_COLORS.crc),
           borderColor: resolveCssColor(CHART_COLORS.crc),
@@ -1679,6 +1710,7 @@ const createOrUpdateDropReasonsChart = () => {
       ],
     },
     options: {
+      locale: locale.value,
       responsive: true,
       maintainAspectRatio: false,
       indexAxis: 'y' as const,
@@ -1708,7 +1740,7 @@ const createOrUpdateDropReasonsChart = () => {
           },
           title: {
             display: true,
-            text: 'Dropped packets',
+            text: t('rf.dropped'),
             color: resolveCssColor(CHART_COLORS.ticks),
           },
         },
@@ -1787,7 +1819,7 @@ const createOrUpdateLbtChart = () => {
     ? [
         {
           type: 'bar' as const,
-          label: 'Attempt 2',
+          label: t('rf.attempt2'),
           yAxisID: 'yPct',
           stack: 'attempts',
           data: attempt2Pct,
@@ -1796,7 +1828,7 @@ const createOrUpdateLbtChart = () => {
         },
         {
           type: 'bar' as const,
-          label: 'Attempt 3',
+          label: t('rf.attempt3'),
           yAxisID: 'yPct',
           stack: 'attempts',
           data: attempt3Pct,
@@ -1805,7 +1837,7 @@ const createOrUpdateLbtChart = () => {
         },
         {
           type: 'bar' as const,
-          label: 'Attempt 4+',
+          label: t('rf.attempt4'),
           yAxisID: 'yPct',
           stack: 'attempts',
           data: attempt4PlusPct,
@@ -1816,7 +1848,7 @@ const createOrUpdateLbtChart = () => {
     : [
         {
           type: 'bar' as const,
-          label: 'Attempt 1',
+          label: t('rf.attempt1'),
           yAxisID: 'yPct',
           stack: 'attempts',
           data: attempt1Pct,
@@ -1826,7 +1858,7 @@ const createOrUpdateLbtChart = () => {
         },
         {
           type: 'bar' as const,
-          label: 'Attempt 2',
+          label: t('rf.attempt2'),
           yAxisID: 'yPct',
           stack: 'attempts',
           data: attempt2Pct,
@@ -1835,7 +1867,7 @@ const createOrUpdateLbtChart = () => {
         },
         {
           type: 'bar' as const,
-          label: 'Attempt 3',
+          label: t('rf.attempt3'),
           yAxisID: 'yPct',
           stack: 'attempts',
           data: attempt3Pct,
@@ -1844,7 +1876,7 @@ const createOrUpdateLbtChart = () => {
         },
         {
           type: 'bar' as const,
-          label: 'Attempt 4+',
+          label: t('rf.attempt4'),
           yAxisID: 'yPct',
           stack: 'attempts',
           data: attempt4PlusPct,
@@ -1866,7 +1898,7 @@ const createOrUpdateLbtChart = () => {
           : [
               {
                 type: 'line' as const,
-                label: 'Traffic volume',
+                label: t('rf.traffic'),
                 yAxisID: 'yTraffic',
                 data: trafficSeries,
                 borderColor: resolveCssColor(CHART_COLORS.traffic),
@@ -1878,7 +1910,7 @@ const createOrUpdateLbtChart = () => {
               },
               {
                 type: 'line' as const,
-                label: 'Avg SNR (dB)',
+                label: t('rf.avgSnr'),
                 yAxisID: 'ySnr',
                 data: snrSeries,
                 borderColor: resolveCssColor(CHART_COLORS.snr),
@@ -1892,6 +1924,7 @@ const createOrUpdateLbtChart = () => {
       ],
     },
     options: {
+      locale: locale.value,
       responsive: true,
       maintainAspectRatio: false,
       interaction: {
@@ -1918,17 +1951,17 @@ const createOrUpdateLbtChart = () => {
               const bucket = bucketByTimestampMs.get(Math.round(ts));
               if (!bucket) return [];
               return [
-                `Transmissions: ${bucket.transmissions.toLocaleString()}`,
-                `Retry rate: ${formatPct(bucket.retry_rate_pct)}`,
-                `First-attempt success: ${formatPct(bucket.first_attempt_success_rate_pct)}`,
-                `Avg attempts: ${formatNullable(bucket.avg_attempts)}`,
-                `3+ attempts: ${formatPct(bucket.attempts_3_plus_pct)}`,
-                `Max attempts: ${bucket.max_attempts}`,
+                t('rf.tipTransmissions', { value: bucket.transmissions.toLocaleString(locale.value) }),
+                t('rf.tipRetry', { value: formatPct(bucket.retry_rate_pct) }),
+                t('rf.tipFirst', { value: formatPct(bucket.first_attempt_success_rate_pct) }),
+                t('rf.tipAvg', { value: formatNullable(bucket.avg_attempts) }),
+                t('rf.tipThree', { value: formatPct(bucket.attempts_3_plus_pct) }),
+                t('rf.tipMax', { value: bucket.max_attempts }),
                 ...(bucket.rf
                   ? [
-                      `Packet loss: ${formatPct(bucket.rf?.packet_loss_rate_pct)}`,
-                      `Avg RSSI: ${formatNullable(bucket.rf?.avg_rssi, 1)}`,
-                      `Avg SNR: ${formatNullable(bucket.rf?.avg_snr, 1)}`,
+                      t('rf.tipLoss', { value: formatPct(bucket.rf?.packet_loss_rate_pct) }),
+                      t('rf.tipRssi', { value: formatNullable(bucket.rf?.avg_rssi, 1) }),
+                      t('rf.tipSnr', { value: formatNullable(bucket.rf?.avg_snr, 1) }),
                     ]
                   : []),
               ];
@@ -1939,6 +1972,7 @@ const createOrUpdateLbtChart = () => {
       scales: {
         x: {
           type: 'time' as const,
+          adapters: { date: { locale: locale.value === 'de' ? de : enUS } },
           time: {
             unit: timeUnit,
           },
@@ -1962,8 +1996,8 @@ const createOrUpdateLbtChart = () => {
           title: {
             display: true,
             text: showRetriesOnly
-              ? 'Retry share of transmissions (%)'
-              : 'Attempt distribution (%)',
+              ? t('rf.retryShare')
+              : t('rf.attemptDist'),
             color: resolveCssColor(CHART_COLORS.ticks),
           },
           grid: {
@@ -1984,7 +2018,7 @@ const createOrUpdateLbtChart = () => {
           max: maxTrafficAxis,
           title: {
             display: true,
-            text: 'Traffic volume',
+            text: t('rf.traffic'),
             color: resolveCssColor(CHART_COLORS.ticks),
           },
           grid: {
@@ -2001,7 +2035,7 @@ const createOrUpdateLbtChart = () => {
           offset: true,
           title: {
             display: true,
-            text: 'Avg SNR (dB)',
+            text: t('rf.avgSnr'),
             color: resolveCssColor(CHART_COLORS.ticks),
           },
           grid: {
@@ -2061,6 +2095,14 @@ watch(radioScope, async () => {
   if (!unmounted && loadedRadio !== radioScope.value) await polling.runNow();
 });
 
+watch(locale, async () => {
+  await nextTick();
+  if (unmounted) return;
+  createOrUpdateChart();
+  createOrUpdateDropReasonsChart();
+  createOrUpdateLbtChart();
+});
+
 onMounted(() => {
   heatmapContainerWidth.value = heatmapContainerRef.value?.clientWidth ?? 0;
   window.addEventListener('resize', handleResize);
@@ -2076,22 +2118,19 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="p-3 sm:p-6 space-y-4 sm:space-y-6">
+  <div class="min-w-0 sm:p-6 space-y-4 sm:space-y-6 [overflow-wrap:anywhere]">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <h2 class="text-xl sm:text-2xl font-bold text-content-primary">RF Health Correlation</h2>
+        <h2 class="text-xl sm:text-2xl font-bold text-content-primary">{{ t('rf.title') }}</h2>
         <p class="text-xs sm:text-sm text-content-secondary mt-1">
-          Live correlation of noise floor, CRC errors, and packet activity so you can spot traffic-related peaks.
+          {{ t('rf.intro') }}
         </p>
         <p
           v-if="isMultiRadio"
           class="text-xs text-content-muted mt-1"
           data-testid="multi-radio-note"
         >
-          This node has {{ radioProfiles.length }} radios, each on its own channel. The noise
-          floor, CRC errors and LBT figures here are {{ radioScope }}'s alone. Packet counts,
-          RSSI and SNR are recorded node-wide, so the panels that use them say so rather than
-          reading as this radio's.
+          {{ t('rf.multiRadio', { count: radioProfiles.length, radio: radioScope }) }}
         </p>
       </div>
    
@@ -2105,8 +2144,8 @@ onBeforeUnmount(() => {
         <RadioScopeSelector v-model="radioScope" :radios="radioProfiles" :allow-all="false" />
         <!-- Its own group so a narrow pane never wraps the label away from the control. -->
         <div class="flex items-center gap-2">
-          <label class="text-content-secondary text-xs sm:text-sm">Window:</label>
-          <select v-model="selectedHours" class="modal-select w-auto" @change="onTimeRangeChange">
+          <label for="rf-time-window" class="text-content-secondary text-xs sm:text-sm">{{ t('rf.window') }}</label>
+          <select id="rf-time-window" v-model="selectedHours" class="modal-select w-auto" @change="onTimeRangeChange">
           <option
             v-for="option in timeOptions"
             :key="option.value"
@@ -2120,77 +2159,81 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+    <div class="grid grid-cols-1 min-[390px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
       <div class="glass-card rounded-[15px] p-4">
-        <div class="text-content-secondary text-xs uppercase tracking-wide">RF health score</div>
+        <div class="text-content-secondary text-xs uppercase tracking-wide">{{ t('rf.score') }}</div>
         <div class="mt-2 text-2xl font-semibold text-content-primary">{{ rfHealthScore }}</div>
       </div>
 
       <div class="glass-card rounded-[15px] p-4">
         <div class="text-content-secondary text-xs uppercase tracking-wide">
-          Current noise floor<span v-if="isMultiRadio" class="normal-case"> · {{ radioScope }}</span>
+          {{ t('rf.noiseCurrent') }}<span v-if="isMultiRadio" class="normal-case"> · {{ radioScope }}</span>
         </div>
         <div class="mt-2 text-2xl font-semibold text-content-primary">
-          {{ currentNoiseFloor === null ? 'N/A' : `${currentNoiseFloor.toFixed(1)} dBm` }}
+          {{ currentNoiseFloor === null ? t('neighbors.notAvailable') : `${formatNullable(currentNoiseFloor, 1)} dBm` }}
         </div>
       </div>
 
       <div class="glass-card rounded-[15px] p-4">
         <div class="text-content-secondary text-xs uppercase tracking-wide">
-          CRC errors<span v-if="isMultiRadio" class="normal-case"> · {{ radioScope }}</span>
+          {{ t('rf.crc') }}<span v-if="isMultiRadio" class="normal-case"> · {{ radioScope }}</span>
         </div>
         <div class="mt-2 text-2xl font-semibold text-content-primary">
-          {{ Math.round(totalCrcErrors).toLocaleString() }}
+          {{ Math.round(totalCrcErrors).toLocaleString(locale) }}
         </div>
       </div>
 
       <div class="glass-card rounded-[15px] p-4">
-        <div class="text-content-secondary text-xs uppercase tracking-wide">Dropped packets (reported)</div>
-        <div class="mt-2 text-2xl font-semibold text-content-primary">{{ Math.round(droppedPackets).toLocaleString() }}</div>
-        <div class="mt-1 text-xs text-content-muted">Drop rate: {{ (dropRate * 100).toFixed(2) }}%</div>
+        <div class="text-content-secondary text-xs uppercase tracking-wide">{{ t('rf.droppedReported') }}</div>
+        <div class="mt-2 text-2xl font-semibold text-content-primary">{{ Math.round(droppedPackets).toLocaleString(locale) }}</div>
+        <div class="mt-1 text-xs text-content-muted">{{ t('rf.dropRate', { value: formatNullable(dropRate * 100, 2) }) }}</div>
       </div>
     </div>
 
     <div class="glass-card rounded-[15px] p-3 sm:p-5">
-      <h3 class="text-content-primary text-lg sm:text-xl font-semibold mb-3">Correlation timeline</h3>
+      <h3 class="text-content-primary text-lg sm:text-xl font-semibold mb-3">{{ t('rf.timeline') }}</h3>
+      <p class="sm:hidden text-xs text-content-muted mb-2">{{ t('rf.swipeChart') }}</p>
+      <div role="region" :aria-label="t('rf.timeline')" tabindex="0" class="max-w-full overflow-x-auto overscroll-x-contain">
       <ChartCard
-        class="h-[17rem] sm:h-[22rem]"
+        class="min-w-[32rem] sm:min-w-0 h-[17rem] sm:h-[22rem]"
         :is-loading="chartLoading"
         :is-updating="isRefreshing"
-        :error="chartError"
+        :error="visibleChartError"
+        :error-key="chartErrorKey"
         :status="chartStatus"
         @retry="() => polling.runNow()"
       >
-        <canvas ref="chartCanvasRef" class="w-full h-full"></canvas>
+        <canvas ref="chartCanvasRef" role="img" :aria-label="t('rf.timeline')" class="w-full h-full"></canvas>
       </ChartCard>
+      </div>
     </div>
 
     <div class="glass-card rounded-[15px] p-3 sm:p-5">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between mb-3">
         <div>
-          <h3 class="text-content-primary text-lg sm:text-xl font-semibold mb-1">Drop reasons</h3>
+          <h3 class="text-content-primary text-lg sm:text-xl font-semibold mb-1">{{ t('rf.dropReasons') }}</h3>
           <p class="text-xs sm:text-sm text-content-secondary">
-            Top causes for dropped packets in the selected window.
+            {{ t('rf.dropIntro') }}
           </p>
           <p
             v-if="hideExpectedDropReasons && expectedDropReasonTotal > 0"
             class="text-xs text-content-muted mt-1"
           >
-            Hidden expected drops: {{ expectedDropReasonTotal.toLocaleString() }} across {{ expectedDropReasonTypes }} type{{ expectedDropReasonTypes === 1 ? '' : 's' }}.
+            {{ t('rf.hiddenDrops', { count: expectedDropReasonTotal.toLocaleString(locale), types: expectedDropReasonTypes }) }}
           </p>
         </div>
 
         <button
           type="button"
           :aria-pressed="hideExpectedDropReasons"
-          class="inline-flex shrink-0 self-start sm:self-auto items-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs sm:text-sm select-none transition-colors border"
+          class="inline-flex min-h-11 max-w-full shrink-0 self-start sm:self-auto items-center text-left rounded-full px-3 py-1.5 text-xs sm:text-sm select-none transition-colors border"
           :class="hideExpectedDropReasons
             ? 'bg-primary/opacity-medium border-primary/opacity-heavy text-primary'
             : 'bg-background-mute dark:bg-white/opacity-subtle border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary'"
           @click="hideExpectedDropReasons = !hideExpectedDropReasons"
         >
           <span class="leading-none font-medium">
-            {{ hideExpectedDropReasons ? 'Hiding expected drops' : 'Showing expected drops' }}
+            {{ hideExpectedDropReasons ? t('rf.hidingExpected') : t('rf.showingExpected') }}
           </span>
         </button>
       </div>
@@ -2198,7 +2241,7 @@ onBeforeUnmount(() => {
         v-if="dropReasonCounts.length === 0"
         class="text-sm text-content-secondary border border-stroke-subtle rounded-lg p-4"
       >
-        {{ hideExpectedDropReasons ? 'No non-expected drop reasons were recorded in this time range.' : 'No drop reasons were recorded in this time range.' }}
+        {{ hideExpectedDropReasons ? t('rf.noUnexpected') : t('rf.noDrops') }}
       </div>
       <ChartCard
         v-else
@@ -2206,7 +2249,7 @@ onBeforeUnmount(() => {
         :is-loading="chartLoading"
         :is-updating="isRefreshing"
         :error="null"
-        status="Building drop-reason breakdown..."
+        :status="t('rf.dropBuilding')"
         @retry="() => polling.runNow()"
       >
         <canvas ref="dropReasonsCanvasRef" class="w-full h-full"></canvas>
@@ -2214,16 +2257,16 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="glass-card rounded-[15px] p-4 sm:p-6 space-y-4">
-      <div class="flex items-start justify-between gap-3">
+      <div class="flex flex-col sm:flex-row items-start justify-between gap-3">
         <div>
           <h3 class="text-content-primary text-lg sm:text-xl font-semibold">
-            LBT diagnostics<span v-if="lbtIsPerRadio" class="font-normal"> · {{ radioScope }}</span>
+            {{ t('rf.lbt') }}<span v-if="lbtIsPerRadio" class="font-normal"> · {{ radioScope }}</span>
           </h3>
           <p class="text-xs sm:text-sm text-content-secondary mt-1">
             {{
               lbtIsPerRadio
-                ? `Attempt distribution and retry behaviour for every transmission ${radioScope} sent.`
-                : 'Attempt distribution and retry behaviour aligned with traffic and RF quality.'
+                ? t('rf.lbtRadioIntro', { radio: radioScope })
+                : t('rf.lbtIntro')
             }}
           </p>
           <p
@@ -2231,30 +2274,31 @@ onBeforeUnmount(() => {
             class="text-xs text-content-muted mt-1"
             data-testid="lbt-radio-missing"
           >
-            The node reports no transmissions for {{ radioScope }} in this window. The combined
-            figures are not shown here: they are every radio's, and this panel is about one.
+            {{ t('rf.radioMissing', { radio: radioScope }) }}
           </p>
         </div>
-        <div class="flex flex-col items-end gap-2">
+        <div class="min-w-0 max-w-full flex flex-col items-start sm:items-end gap-2">
           <div class="inline-flex rounded-lg border border-stroke-subtle overflow-hidden text-xs">
             <button
-              class="px-3 py-1.5"
+              class="min-h-11 px-3 py-1.5"
+              :aria-pressed="lbtChartMode === 'all'"
               :class="lbtChartMode === 'all' ? 'bg-surface-hover text-content-primary' : 'bg-transparent text-content-secondary'"
               @click="lbtChartMode = 'all'; createOrUpdateLbtChart()"
             >
-              All attempts
+              {{ t('rf.allAttempts') }}
             </button>
             <button
-              class="px-3 py-1.5 border-l border-stroke-subtle"
+              class="min-h-11 px-3 py-1.5 border-l border-stroke-subtle"
+              :aria-pressed="lbtChartMode === 'retries'"
               :class="lbtChartMode === 'retries' ? 'bg-surface-hover text-content-primary' : 'bg-transparent text-content-secondary'"
               @click="lbtChartMode = 'retries'; createOrUpdateLbtChart()"
             >
-              Retries only
+              {{ t('rf.retriesOnly') }}
             </button>
           </div>
 
-          <div class="text-xs text-content-muted text-right">
-            Worst bucket
+          <div class="text-xs text-content-muted sm:text-right">
+            {{ t('rf.worst') }}
             <div class="text-content-primary font-medium mt-1">{{ lbtWorstBucketLabel }}</div>
           </div>
         </div>
@@ -2262,31 +2306,31 @@ onBeforeUnmount(() => {
 
       <div class="grid grid-cols-2 xl:grid-cols-5 gap-3 sm:gap-4">
         <div class="border border-stroke-subtle rounded-lg p-3">
-          <div class="text-content-secondary text-xs uppercase tracking-wide">First-attempt success</div>
+          <div class="text-content-secondary text-xs uppercase tracking-wide">{{ t('rf.firstSuccess') }}</div>
           <div class="mt-1 text-xl font-semibold text-content-primary">
             {{ formatPct(lbtSummary?.first_attempt_success_rate_pct) }}
           </div>
         </div>
         <div class="border border-stroke-subtle rounded-lg p-3">
-          <div class="text-content-secondary text-xs uppercase tracking-wide">Retry rate</div>
+          <div class="text-content-secondary text-xs uppercase tracking-wide">{{ t('rf.retryRate') }}</div>
           <div class="mt-1 text-xl font-semibold text-content-primary">
             {{ formatPct(lbtSummary?.retry_rate_pct) }}
           </div>
         </div>
         <div class="border border-stroke-subtle rounded-lg p-3">
-          <div class="text-content-secondary text-xs uppercase tracking-wide">Avg attempts</div>
+          <div class="text-content-secondary text-xs uppercase tracking-wide">{{ t('rf.avgAttempts') }}</div>
           <div class="mt-1 text-xl font-semibold text-content-primary">
             {{ formatNullable(lbtSummary?.avg_attempts) }}
           </div>
         </div>
         <div class="border border-stroke-subtle rounded-lg p-3">
-          <div class="text-content-secondary text-xs uppercase tracking-wide">Packets requiring 3+</div>
+          <div class="text-content-secondary text-xs uppercase tracking-wide">{{ t('rf.threePlus') }}</div>
           <div class="mt-1 text-xl font-semibold text-content-primary">
             {{ formatPct(lbtSummary?.attempts_3_plus_pct) }}
           </div>
         </div>
         <div class="border border-stroke-subtle rounded-lg p-3">
-          <div class="text-content-secondary text-xs uppercase tracking-wide">Max attempts</div>
+          <div class="text-content-secondary text-xs uppercase tracking-wide">{{ t('rf.maxAttempts') }}</div>
           <div
             class="mt-1 text-xl font-semibold text-content-primary"
             data-testid="lbt-max-attempts"
@@ -2296,71 +2340,74 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="!lbtHasData && !lbtError" class="text-sm text-content-secondary border border-stroke-subtle rounded-lg p-4">
-        No LBT transmission-path data is available for this window. This is different from zero retries.
+      <div v-if="!lbtHasData && !visibleLbtError" class="text-sm text-content-secondary border border-stroke-subtle rounded-lg p-4">
+        {{ t('rf.noLbt') }}
       </div>
 
+      <p class="sm:hidden text-xs text-content-muted">{{ t('rf.swipeChart') }}</p>
+      <div role="region" :aria-label="t('rf.lbt')" tabindex="0" class="max-w-full overflow-x-auto overscroll-x-contain">
       <ChartCard
-        class="h-[18rem] sm:h-[24rem]"
+        class="min-w-[32rem] sm:min-w-0 h-[18rem] sm:h-[24rem]"
         :is-loading="chartLoading"
         :is-updating="isRefreshing"
-        :error="lbtError"
-        status="Aggregating LBT buckets..."
+        :error="visibleLbtError"
+        :error-key="lbtErrorKey"
+        :status="t('rf.lbtAggregating')"
         @retry="() => polling.runNow()"
       >
-        <canvas ref="lbtCanvasRef" class="w-full h-full"></canvas>
+        <canvas ref="lbtCanvasRef" role="img" :aria-label="t('rf.lbt')" class="w-full h-full"></canvas>
       </ChartCard>
+      </div>
 
       <div class="space-y-2">
         <h4 class="text-content-primary text-sm sm:text-base font-semibold">
-          Retry rate by packet type over time<span v-if="lbtIsPerRadio" class="font-normal">
-            · all radios</span
+          {{ t('rf.retryByType') }}<span v-if="lbtIsPerRadio" class="font-normal">
+            · {{ t('rf.allRadios') }}</span
           >
         </h4>
         <p class="text-xs sm:text-sm text-content-secondary">
-          Rows are packet types and columns are compact time windows across the selected range. Color intensity highlights retry pressure; hover for exact values and sample size.
+          {{ t('rf.heatmapIntro') }}
         </p>
         <p v-if="lbtIsPerRadio" class="text-xs text-content-muted" data-testid="packet-type-scope">
-          Every radio, not just {{ radioScope }}: a packet's type is recorded once for the packet,
-          not once per radio that sent it.
+          {{ t('rf.packetScope', { radio: radioScope }) }}
         </p>
 
         <div
           v-if="heatmapDisplayRows.length === 0 || lbtHeatmapBucketGroups.length === 0"
           class="text-sm text-content-secondary border border-stroke-subtle rounded-lg p-4"
         >
-          No packet-type LBT transmissions are available for this range.
+          {{ t('rf.noTypeLbt') }}
         </div>
 
         <div v-else ref="heatmapContainerRef" class="border border-stroke-subtle rounded-lg p-3 space-y-2">
-          <div class="flex items-center justify-between gap-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="text-[11px] text-content-muted">
-              {{ lbtHeatmapBucketGroups.length }} columns shown (adaptive compact view)
+              {{ t('rf.columns', { count: lbtHeatmapBucketGroups.length }) }}
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <button
                 v-if="hiddenInactiveRowCount > 0"
-                class="text-xs px-2.5 py-1 rounded-md border border-stroke-subtle text-content-secondary hover:text-content-primary"
+                class="min-h-11 text-xs px-2.5 py-1 rounded-md border border-stroke-subtle text-content-secondary hover:text-content-primary"
                 @click="showInactivePacketTypes = !showInactivePacketTypes"
               >
-                {{ showInactivePacketTypes ? 'Hide inactive packet types' : `Show inactive packet types (${hiddenInactiveRowCount})` }}
+                {{ showInactivePacketTypes ? t('rf.hideInactive') : t('rf.showInactive', { count: hiddenInactiveRowCount }) }}
               </button>
               <button
                 v-if="heatmapViewMode === 'mobile' && hiddenMobileRowCount > 0"
-                class="text-xs px-2.5 py-1 rounded-md border border-stroke-subtle text-content-secondary hover:text-content-primary"
+                class="min-h-11 text-xs px-2.5 py-1 rounded-md border border-stroke-subtle text-content-secondary hover:text-content-primary"
                 @click="showAllMobileRows = !showAllMobileRows"
               >
-                {{ showAllMobileRows ? 'Show fewer packet types' : `Show more packet types (${hiddenMobileRowCount})` }}
+                {{ showAllMobileRows ? t('rf.fewerTypes') : t('rf.moreTypes', { count: hiddenMobileRowCount }) }}
               </button>
             </div>
           </div>
 
-          <div class="space-y-1">
+          <div role="region" :aria-label="t('rf.retryByType')" tabindex="0" class="max-w-full space-y-1 overflow-x-auto overscroll-x-contain">
             <div
               class="grid gap-1"
-              :style="{ gridTemplateColumns: `${heatmapLabelColumnStyle} repeat(${lbtHeatmapBucketGroups.length}, minmax(0, 1fr))` }"
+              :style="{ gridTemplateColumns: heatmapGridColumns }"
             >
-              <div class="text-xs text-content-secondary font-medium p-1">Packet type</div>
+              <div class="text-xs text-content-secondary font-medium p-1">{{ t('rf.packetType') }}</div>
               <div
                 v-for="(group, columnIndex) in lbtHeatmapBucketGroups"
                 :key="`h-${group.id}`"
@@ -2375,7 +2422,7 @@ onBeforeUnmount(() => {
               v-for="row in heatmapDisplayRows"
               :key="row.packet_type"
               class="grid gap-1"
-              :style="{ gridTemplateColumns: `${heatmapLabelColumnStyle} repeat(${lbtHeatmapBucketGroups.length}, minmax(0, 1fr))` }"
+              :style="{ gridTemplateColumns: heatmapGridColumns }"
             >
               <div class="px-1 py-1.5 leading-tight" :title="row.packet_type_label">
                 <div class="text-xs text-content-primary font-medium truncate">
@@ -2389,29 +2436,32 @@ onBeforeUnmount(() => {
                     {{ splitPacketTypeLabel(row.packet_type_label).code }}
                   </span>
                   <span v-else class="inline-flex items-center px-1.5 py-0.5 rounded border border-stroke-subtle">
-                    TYPE {{ row.packet_type }}
+                    {{ t('rf.typeCode', { type: row.packet_type }) }}
                   </span>
                 </div>
               </div>
-              <div
+              <component
+                :is="heatmapViewMode === 'mobile' ? 'button' : 'div'"
+                :type="heatmapViewMode === 'mobile' ? 'button' : undefined"
                 v-for="group in lbtHeatmapBucketGroups"
                 :key="`${row.packet_type}-${group.id}`"
-                class="h-8 rounded border"
-                :class="{ 'cursor-pointer': heatmapViewMode === 'mobile' }"
+                class="min-w-0 rounded border"
+                :class="heatmapViewMode === 'mobile' ? 'h-11 cursor-pointer' : 'h-8'"
                 :style="getHeatmapCellStyle(getHeatmapCellAggregate(row.packet_type, group))"
                 :title="getHeatmapCellTitle(row.packet_type_label, group, getHeatmapCellAggregate(row.packet_type, group))"
+                :aria-label="getHeatmapCellTitle(row.packet_type_label, group, getHeatmapCellAggregate(row.packet_type, group))"
                 @click="openHeatmapDetail(row.packet_type_label, group, getHeatmapCellAggregate(row.packet_type, group))"
               />
             </div>
           </div>
 
           <div v-if="heatmapViewMode === 'mobile'" class="text-[11px] text-content-muted">
-            Tip: tap a cell for exact metrics and interval details.
+            {{ t('rf.tapTip') }}
           </div>
 
           <div class="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-content-secondary">
             <div class="flex flex-wrap items-center gap-2">
-              <span>Retry severity:</span>
+              <span>{{ t('rf.retrySeverity') }}</span>
               <div v-for="item in heatmapSeverityLegendItems" :key="item.label" class="inline-flex items-center gap-1.5">
                 <span class="inline-block h-3 w-4 rounded border" :style="{ backgroundColor: item.color }" />
                 <span>{{ item.label }}</span>
@@ -2419,35 +2469,36 @@ onBeforeUnmount(() => {
             </div>
             <div class="flex items-center gap-2">
               <span class="inline-block h-3 w-3 rounded border" style="background-color: transparent;" />
-              <span>No traffic</span>
+              <span>{{ t('rf.noTraffic') }}</span>
             </div>
             <div class="flex items-center gap-2">
               <span class="inline-block h-3 w-3 rounded border border-dashed" style="background-color: rgba(148, 163, 184, 0.16);" />
-              <span>Missing data</span>
+              <span>{{ t('rf.missingData') }}</span>
             </div>
             <div class="flex items-center gap-2">
               <span class="inline-block h-3 w-3 rounded border" style="background-image: radial-gradient(rgba(255, 255, 255, 0.45) 0.75px, transparent 0.75px); background-size: 4px 4px; background-color: rgba(56, 189, 248, 0.36);" />
-              <span>Low sample (&lt; {{ LOW_SAMPLE_TRANSMISSIONS }} tx)</span>
+              <span>{{ t('rf.lowSample', { count: LOW_SAMPLE_TRANSMISSIONS }) }}</span>
             </div>
           </div>
         </div>
       </div>
 
+      <Teleport to="body">
       <div
         v-if="selectedHeatmapDetail"
-        class="fixed inset-0 z-[70] bg-black/40 flex items-end sm:items-center sm:justify-center"
+        class="fixed inset-0 z-[300] bg-black/40 flex items-end sm:items-center sm:justify-center p-2 pb-[calc(var(--app-safe-area-bottom)+0.5rem)]"
         @click.self="closeHeatmapDetail"
       >
-        <div class="w-full sm:w-[28rem] bg-surface-elevated border border-stroke-subtle rounded-t-2xl sm:rounded-2xl p-4 space-y-3">
+        <div ref="heatmapDialogRef" role="dialog" aria-modal="true" :aria-label="heatmapDetailTitle" class="w-full sm:w-[28rem] max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere] bg-surface-elevated border border-stroke-subtle rounded-t-2xl sm:rounded-2xl p-4 space-y-3">
           <div class="flex items-start justify-between gap-3">
-            <div>
+            <div class="min-w-0">
               <h5 class="text-sm font-semibold text-content-primary">{{ heatmapDetailTitle }}</h5>
             </div>
             <button
-              class="text-xs px-2 py-1 rounded border border-stroke-subtle text-content-secondary"
+              class="min-h-11 min-w-11 shrink-0 text-xs px-2 py-1 rounded border border-stroke-subtle text-content-secondary"
               @click="closeHeatmapDetail"
             >
-              Close
+              {{ t('rf.close') }}
             </button>
           </div>
           <div class="space-y-1 text-xs text-content-secondary">
@@ -2455,24 +2506,24 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
+      </Teleport>
 
       <p v-if="lbtIsPerRadio" class="text-xs text-content-muted" data-testid="correlation-scope">
-        The two correlations below pair every radio's retry rate with node-wide SNR and packet
-        loss, so they describe the node rather than {{ radioScope }}.
+        {{ t('rf.correlationScope', { radio: radioScope }) }}
       </p>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <div class="border border-stroke-subtle rounded-lg p-3">
-          <div class="text-content-primary font-medium">Retry rate vs avg SNR</div>
+          <div class="text-content-primary font-medium">{{ t('rf.retrySnr') }}</div>
           <div class="text-sm text-content-secondary mt-1">
             {{ formatCorrelationMetric(lbtCorrelations?.retry_rate_vs_avg_snr?.coefficient) }}
-            <span class="text-content-muted">({{ lbtCorrelations?.retry_rate_vs_avg_snr?.sample_count ?? 0 }} buckets)</span>
+            <span class="text-content-muted">{{ t('rf.buckets', { count: lbtCorrelations?.retry_rate_vs_avg_snr?.sample_count ?? 0 }) }}</span>
           </div>
         </div>
         <div class="border border-stroke-subtle rounded-lg p-3">
-          <div class="text-content-primary font-medium">Retry rate vs packet loss</div>
+          <div class="text-content-primary font-medium">{{ t('rf.retryLoss') }}</div>
           <div class="text-sm text-content-secondary mt-1">
             {{ formatCorrelationMetric(lbtCorrelations?.retry_rate_vs_packet_loss_rate?.coefficient) }}
-            <span class="text-content-muted">({{ lbtCorrelations?.retry_rate_vs_packet_loss_rate?.sample_count ?? 0 }} buckets)</span>
+            <span class="text-content-muted">{{ t('rf.buckets', { count: lbtCorrelations?.retry_rate_vs_packet_loss_rate?.sample_count ?? 0 }) }}</span>
           </div>
         </div>
       </div>
@@ -2480,10 +2531,9 @@ onBeforeUnmount(() => {
 
     <div class="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
       <div class="glass-card rounded-[15px] p-4 sm:p-6">
-        <h3 class="text-content-primary text-lg font-semibold mb-1">Correlation details</h3>
+        <h3 class="text-content-primary text-lg font-semibold mb-1">{{ t('rf.details') }}</h3>
         <p v-if="isMultiRadio" class="text-xs text-content-muted mb-4" data-testid="details-scope">
-          Noise is {{ radioScope }}'s; packet activity is the node's, so the second row pairs one
-          radio's noise with every radio's traffic.
+          {{ t('rf.detailScope', { radio: radioScope }) }}
         </p>
 
         <div class="space-y-3">
@@ -2494,21 +2544,20 @@ onBeforeUnmount(() => {
           >
             <div class="text-content-primary font-medium">{{ row.label }}</div>
             <div class="text-content-secondary text-sm mt-1">
-              Base correlation: {{ formatCorrelation(row.correlation) }}
+              {{ t('rf.baseCorrelation', { value: formatCorrelation(row.correlation) }) }}
             </div>
             <div class="text-content-secondary text-sm mt-1">
-              Strongest lag: +{{ row.strongestLagBuckets }} bucket(s),
-              {{ formatCorrelation(row.strongestLagCorrelation) }}
+              {{ t('rf.lag', { count: row.strongestLagBuckets, value: formatCorrelation(row.strongestLagCorrelation) }) }}
             </div>
           </div>
         </div>
       </div>
 
       <div class="glass-card rounded-[15px] p-4 sm:p-6">
-        <h3 class="text-content-primary text-lg font-semibold mb-4">Detected incidents</h3>
+        <h3 class="text-content-primary text-lg font-semibold mb-4">{{ t('rf.incidents') }}</h3>
 
         <div v-if="incidents.length === 0" class="text-content-secondary text-sm">
-          No degradation windows detected for the selected time range.
+          {{ t('rf.noIncidents') }}
         </div>
 
         <div v-else class="space-y-3 max-h-[26rem] overflow-y-auto pr-1">
@@ -2520,7 +2569,7 @@ onBeforeUnmount(() => {
           >
             <div class="flex items-center justify-between gap-2">
               <div class="text-content-primary font-medium">
-                {{ formatDateTime(incident.startMs) }} to {{ formatDateTime(incident.endMs) }}
+                {{ t('rf.range', { start: formatDateTime(incident.startMs), end: formatDateTime(incident.endMs) }) }}
               </div>
               <span
                 class="text-xs font-semibold px-2 py-1 rounded-full"
@@ -2530,37 +2579,37 @@ onBeforeUnmount(() => {
                   'bg-accent-green-bg text-accent-green': incident.severity === 'low',
                 }"
               >
-                {{ incident.severity }}
+                {{ t('rf.' + incident.severity) }}
               </span>
             </div>
 
             <div class="grid grid-cols-2 gap-2 mt-3 text-xs sm:text-sm text-content-secondary group-hover:text-content-primary transition-colors">
-              <div>Noise delta: +{{ incident.peakNoiseDelta.toFixed(1) }} dB</div>
-              <div>CRC burst: {{ Math.round(incident.totalCrc).toLocaleString() }} errors</div>
+              <div>{{ t('rf.noiseDelta', { value: formatNullable(incident.peakNoiseDelta, 1) }) }}</div>
+              <div>{{ t('rf.crcBurst', { count: Math.round(incident.totalCrc).toLocaleString(locale) }) }}</div>
             </div>
-            <div class="text-xs text-content-tertiary mt-2 opacity-0 group-hover:opacity-100 transition-opacity">Click to view details</div>
+            <div class="text-xs text-content-tertiary mt-2 opacity-0 group-hover:opacity-100 transition-opacity">{{ t('rf.viewDetails') }}</div>
           </div>
         </div>
       </div>
     </div>
 
     <div class="glass-card rounded-[15px] p-4 sm:p-6">
-      <h3 class="text-content-primary text-lg font-semibold mb-4">Data quality</h3>
+      <h3 class="text-content-primary text-lg font-semibold mb-4">{{ t('rf.quality') }}</h3>
       <div class="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
         <div class="border border-stroke-subtle rounded-lg p-3">
-          <div class="text-content-secondary">Noise samples</div>
+          <div class="text-content-secondary">{{ t('rf.noiseSamples') }}</div>
           <div class="text-content-primary font-medium">{{ qualitySummary.noiseSamples }}</div>
         </div>
         <div class="border border-stroke-subtle rounded-lg p-3">
-          <div class="text-content-secondary">CRC samples</div>
+          <div class="text-content-secondary">{{ t('rf.crcSamples') }}</div>
           <div class="text-content-primary font-medium">{{ qualitySummary.crcSamples }}</div>
         </div>
         <div class="border border-stroke-subtle rounded-lg p-3">
-          <div class="text-content-secondary">Packet events</div>
+          <div class="text-content-secondary">{{ t('rf.packetEvents') }}</div>
           <div class="text-content-primary font-medium">{{ qualitySummary.packetSamples }}</div>
         </div>
         <div class="border border-stroke-subtle rounded-lg p-3">
-          <div class="text-content-secondary">Freshness</div>
+          <div class="text-content-secondary">{{ t('rf.freshness') }}</div>
           <div class="text-content-primary font-medium">
             {{ formatFreshness(qualitySummary.freshnessSeconds) }}
           </div>
