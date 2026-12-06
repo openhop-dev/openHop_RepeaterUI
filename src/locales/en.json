@@ -835,5 +835,20 @@
     "dropBuilding": "Building drop-reason breakdown...",
     "lbtAggregating": "Aggregating LBT buckets...",
     "swipeChart": "Swipe horizontally to see the full chart."
+  },
+  "releaseNotes": {
+    "title": "What’s new",
+    "close": "Close release notes",
+    "preview": "Preview · these notes describe a different version than the one installed.",
+    "highlights": "Release highlights",
+    "inThisRelease": "In this release",
+    "alsoImproved": "Also improved",
+    "community": "Built with the community",
+    "allChanges": "All changes & credits",
+    "changelog": "View full changelog on GitHub",
+    "reopen": "You can reopen this from the user menu.",
+    "gotIt": "Got it",
+    "loading": "Loading release notes…",
+    "unavailable": "Release notes are not available for this installation."
   }
 }

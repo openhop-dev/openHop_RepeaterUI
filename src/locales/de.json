@@ -835,5 +835,20 @@
     "dropBuilding": "Verwerfungsgründe werden aufgeschlüsselt…",
     "lbtAggregating": "LBT-Intervalle werden zusammengefasst…",
     "swipeChart": "Horizontal wischen, um das ganze Diagramm zu sehen."
+  },
+  "releaseNotes": {
+    "title": "Was ist neu?",
+    "close": "Versionshinweise schließen",
+    "preview": "Vorschau · diese Hinweise beschreiben eine andere als die installierte Version.",
+    "highlights": "Die wichtigsten Änderungen",
+    "inThisRelease": "In dieser Version",
+    "alsoImproved": "Außerdem verbessert",
+    "community": "Gemeinsam weiterentwickelt",
+    "allChanges": "Alle Änderungen & Mitwirkenden",
+    "changelog": "Vollständiges Änderungsprotokoll auf GitHub",
+    "reopen": "Über das Benutzermenü erneut aufrufbar.",
+    "gotIt": "Alles klar",
+    "loading": "Versionshinweise werden geladen…",
+    "unavailable": "Für diese Installation sind keine Versionshinweise verfügbar."
   }
 }

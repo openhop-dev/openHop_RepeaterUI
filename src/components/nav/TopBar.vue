@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, computed } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed, defineAsyncComponent } from 'vue';
 import { useI18n } from 'vue-i18n';
 import LanguageSelector from '@/components/ui/LanguageSelector.vue';
 import { useAnchoredDropdown } from '@/composables/useAnchoredDropdown';
@@ -19,6 +19,8 @@ import { useAppRuntimeStore } from '@/stores/appRuntime';
 import { useWebSocketStore } from '@/stores/websocket';
 import Spinner from '@/components/ui/Spinner.vue';
 import { getRadioWarning } from '@/utils/radioWarning';
+import { useDataService } from '@/stores/dataService';
+import { useReleaseNotes } from '@/composables/useReleaseNotes';
 
 defineOptions({ name: 'TopBar' });
 
@@ -34,6 +36,22 @@ const systemStore = useSystemStore();
 const neighborStore = useNeighborStore();
 const appRuntime = useAppRuntimeStore();
 const websocketStore = useWebSocketStore();
+const dataService = useDataService();
+const ReleaseNotesModal = defineAsyncComponent(() => import('@/components/modals/ReleaseNotesModal.vue'));
+const releaseNotesReady = computed(() =>
+  appRuntime.isAuthenticated &&
+  !['/login', '/setup'].includes(router.currentRoute.value.path) &&
+  !dataService.isBootstrapping &&
+  // Stats is terminal only after bootstrap started; radioConfig is not a bootstrap step.
+  ['done', 'error'].includes(dataService.loadProgress.stats),
+);
+const releaseNotes = useReleaseNotes(releaseNotesReady, computed(() => systemStore.version));
+const openReleaseNotes = () => {
+  // The menu item is removed before the lazy dialog mounts; keep a stable focus return target.
+  userMenu.triggerRef.value?.focus();
+  userMenu.close();
+  void releaseNotes.openManual();
+};
 
 const notif = useAnchoredDropdown();
 const userMenu = useAnchoredDropdown();
@@ -836,6 +854,13 @@ const toggleMobileSidebar = () => {
             </div>
             <div class="border-t border-stroke-subtle dark:border-stroke/opacity-heavy my-1 mx-2"></div>
             <button
+              @click="openReleaseNotes"
+              class="user-menu-item w-full min-h-11 flex items-center gap-2.5 px-3 py-2.5 text-sm text-content-primary rounded-lg transition-colors"
+            >
+              <svg class="w-4 h-4 text-content-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z" /></svg>
+              <span>{{ t('releaseNotes.title') }}</span>
+            </button>
+            <button
               @click="showChangePasswordModal = true; userMenu.close()"
               class="user-menu-item w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-content-primary rounded-lg transition-colors"
             >
@@ -922,6 +947,14 @@ const toggleMobileSidebar = () => {
       </div>
     </div>
   </div>
+  <ReleaseNotesModal
+    v-if="releaseNotes.activated.value"
+    :open="releaseNotes.visible.value"
+    :release="releaseNotes.release.value"
+    :loading="releaseNotes.loading.value"
+    :preview="releaseNotes.preview.value"
+    @close="releaseNotes.dismiss"
+  />
   <RestartModal
     v-model="showRestartModal"
     :title="t('common.restartService')"
