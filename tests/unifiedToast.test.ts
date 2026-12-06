@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { mount, type VueWrapper } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
-import { nextTick } from 'vue';
+import { defineComponent, nextTick } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import App from '@/App.vue';
+import TopBar from '@/components/nav/TopBar.vue';
+import ApiService from '@/utils/api';
 import ConnectionSnackbar from '@/components/ui/ConnectionSnackbar.vue';
 import { useAppRuntimeStore } from '@/stores/appRuntime';
 import { useDataService } from '@/stores/dataService';
@@ -90,4 +92,45 @@ it('clears startup progress when leaving the authenticated layout', async () => 
   expect(wrapper.find('[role="status"]').exists()).toBe(true);
   await wrapper.setProps({ showStartup: false });
   expect(wrapper.find('[role="status"]').exists()).toBe(false);
+});
+
+it.each(['before startup completes', 'after startup completes'])('keeps automatic update results in the bell %s without a second toast', async (timing) => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  vi.spyOn(ApiService, 'post').mockResolvedValue({ success: true });
+  vi.spyOn(ApiService, 'get').mockImplementation(async () => {
+    await gate;
+    return { success: true, state: 'idle', has_update: true, current_version: '1.0', latest_version: '2.0' };
+  });
+  vi.spyOn(ApiService, 'listPluginCatalogue').mockImplementation(async () => {
+    await gate;
+    return { success: true, plugins: [1, 2, 3].map(id => ({ id: String(id), name: 'Plugin '+id, repository: 'https://example.com/plugin', installed: true, updateAvailable: true })) };
+  });
+  const pinia = createPinia();
+  const data = useDataService(pinia);
+  data.isBootstrapping = true;
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }] });
+  await router.push('/');
+  wrapper = mount(defineComponent({ components: { TopBar, ConnectionSnackbar }, template: '<TopBar /><ConnectionSnackbar show-startup />' }), {
+    attachTo: document.body,
+    global: { plugins: [pinia, router], stubs: { UpdateModal: true, RestartModal: true, ChangePasswordModal: true } },
+  });
+  if (timing === 'before startup completes') {
+    release();
+    await flushPromises();
+    expect(wrapper.get('[role="status"]').text()).toContain('Starting up');
+  }
+  useWebSocketStore(pinia).connectionState = 'open';
+  data.isBootstrapping = false;
+  await nextTick();
+  expect(wrapper.get('[role="status"]').text()).toContain('Ready');
+  await vi.advanceTimersByTimeAsync(2300);
+  if (timing === 'after startup completes') {
+    release();
+    await flushPromises();
+  }
+  expect(wrapper.find('[role="status"]').exists()).toBe(false);
+  expect(wrapper.get('button.topbar-icon-btn.relative').text()).toBe('4');
+  await wrapper.get('button.topbar-icon-btn.relative').trigger('click');
+  expect(document.body.textContent).toContain('2.0');
 });

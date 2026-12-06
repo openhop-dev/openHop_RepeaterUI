@@ -88,12 +88,12 @@ const pluginUpdateError = computed(() => pluginUpdateInfo.value.error || (
 const username = ref<string>(getUsername() || 'User');
 const lastUpdateToastState = ref({ appHasUpdate: false, pluginCount: 0 });
 
-const showUpdateToastIfNeeded = (appHasUpdate: boolean, pluginCount: number) => {
+const showUpdateToastIfNeeded = (appHasUpdate: boolean, pluginCount: number, announce = true) => {
   const previous = lastUpdateToastState.value;
   const appChangedToAvailable = appHasUpdate && !previous.appHasUpdate;
   const pluginsChangedToAvailable = pluginCount > 0 && previous.pluginCount === 0;
 
-  if (appChangedToAvailable || pluginsChangedToAvailable) {
+  if (announce && (appChangedToAvailable || pluginsChangedToAvailable)) {
     const messages: string[] = [];
 
     if (appHasUpdate) messages.push(t('topbar.repeaterUpdateAvailable'));
@@ -133,7 +133,7 @@ const lastUpdateTime = computed(() =>
 
 
 // Check for updates via the backend API (server-side GitHub check)
-const checkForUpdates = async (force = false) => {
+const checkForUpdates = async (force = false, announce = true) => {
   if (updateInfo.value.isChecking) return;
 
   try {
@@ -154,7 +154,7 @@ const checkForUpdates = async (force = false) => {
         updateInfo.value.lastChecked = new Date();
         updateInfo.value.error = status.error ?? null;
         updateInfo.value.rateLimitUntil = status.rate_limit_until ?? null;
-        showUpdateToastIfNeeded(updateInfo.value.hasUpdate, pluginUpdateInfo.value.availableCount);
+        showUpdateToastIfNeeded(updateInfo.value.hasUpdate, pluginUpdateInfo.value.availableCount, announce);
         return;
       }
       await new Promise((r) => setTimeout(r, 500));
@@ -218,7 +218,7 @@ const countAvailablePluginUpdates = (entries: CataloguePlugin[]): number =>
     return installed && updateAvailable;
   }).length;
 
-const checkPluginUpdates = async (force = false) => {
+const checkPluginUpdates = async (force = false, announce = true) => {
   if (pluginUpdateInfo.value.isChecking) return;
 
   try {
@@ -234,7 +234,7 @@ const checkPluginUpdates = async (force = false) => {
     const entries = Array.isArray(res.plugins) ? res.plugins : [];
     pluginUpdateInfo.value.availableCount = countAvailablePluginUpdates(entries);
     pluginUpdateInfo.value.lastChecked = new Date();
-    showUpdateToastIfNeeded(updateInfo.value.hasUpdate, pluginUpdateInfo.value.availableCount);
+    showUpdateToastIfNeeded(updateInfo.value.hasUpdate, pluginUpdateInfo.value.availableCount, announce);
   } catch (err) {
     pluginUpdateInfo.value.error = err instanceof Error ? err.message : null;
     pluginUpdateInfo.value.errorKey = pluginUpdateInfo.value.error ? null : 'topbar.pluginCheckError';
@@ -298,8 +298,10 @@ const handlePluginStateChanged = () => {
 };
 
 onMounted(() => {
-  checkForUpdates();
-  void checkPluginUpdates();
+  // Startup has its own progress/Ready toast. Populate the bell quietly even
+  // when these background checks finish after that toast has closed.
+  checkForUpdates(false, false);
+  void checkPluginUpdates(false, false);
   window.addEventListener('plugins-state-changed', handlePluginStateChanged);
 });
 
