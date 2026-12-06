@@ -1,12 +1,24 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch, nextTick, computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { ref, onMounted, onUnmounted, watch, nextTick, computed, useId } from 'vue';
 import Spinner from '@/components/ui/Spinner.vue';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Supercluster from 'supercluster';
-import { formatRSSI, formatSNR, formatTimestamp, formatRouteType } from '@/utils/formatters';
+import { formatRSSI, formatSNR } from '@/utils/formatters';
 import { createMapBaseLayer } from '@/utils/mapTiles';
+import { useNeighborLocale } from '@/composables/useNeighborLocale';
 import { escapeHtml } from '@/utils/escapeHtml';
+import { refreshPopupWithoutPanning, setPopupCloseLabel } from '@/utils/mapPopup';
+
+const { t, locale } = useI18n();
+const { contactTypeLabel, formatTimestamp } = useNeighborLocale();
+const htmlText = (key: string, params: Record<string, string | number> = {}) => escapeHtml(t(key, params));
+const routeKeys = new Map([[0, 'transportFlood'], [1, 'flood'], [2, 'direct'], [3, 'transportDirect']]);
+const routeLabel = (route: number | null) => {
+  const key = routeKeys.get(route ?? -1);
+  return key ? t('map.' + key) : t('neighbors.unknown');
+};
 
 // Prevent chrome detection errors
 if (typeof window !== 'undefined' && !(window as unknown as Record<string, unknown>).chrome) {
@@ -70,6 +82,8 @@ const emit = defineEmits<{
   'update:showLegend': [value: boolean];
 }>();
 
+const legendId = useId();
+
 const toggleLegend = () => {
   emit('update:showLegend', !props.showLegend);
 };
@@ -77,6 +91,7 @@ const toggleLegend = () => {
 // Map refs
 const mapContainer = ref<HTMLDivElement>();
 let map: L.Map | null = null;
+let baseMarker: L.Marker | null = null;
 let baseLayer: ReturnType<typeof createMapBaseLayer> | null = null;
 let disposed = false;
 let initialization = 0;
@@ -141,6 +156,7 @@ const cleanupMap = () => {
   ++initialization;
   baseLayer?.dispose();
   baseLayer = null;
+  baseMarker = null;
   if (map) {
     // Remove all connection lines
     connectionLines.value.forEach((line) => {
@@ -240,6 +256,8 @@ const initializeOpenStreetMap = async () => {
   });
 
   baseLayer = createMapBaseLayer(map);
+  updateMapLanguage();
+  map.on('popupopen', (event: L.PopupEvent) => setPopupCloseLabel(event.popup, t('map.closePopup')));
 
   try {
     // Create custom icons for different contact types
@@ -288,10 +306,10 @@ const initializeOpenStreetMap = async () => {
     const baseIcon = createCustomIcon(MAP_COLORS.base, true);
 
     // Add base station marker
-    L.marker([lat, lng], { icon: baseIcon }).addTo(map!).bindPopup(`
+    baseMarker = L.marker([lat, lng], { icon: baseIcon, title: t('map.base') }).addTo(map!).bindPopup(() => `
         <div class="p-2">
-          <strong style="color: ${MAP_COLORS.base};">Base Station</strong><br>
-          <span class="text-sm" style="color: ${MAP_COLORS.popupText};">Base Station</span><br>
+          <strong style="color: ${MAP_COLORS.base};">${htmlText('map.base')}</strong><br>
+          <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.base')}</span><br>
           <span class="text-xs" style="color: ${MAP_COLORS.popupSubtle};">${lat.toFixed(6)}, ${lng.toFixed(6)}</span>
         </div>
       `);
@@ -394,12 +412,12 @@ const initializeOpenStreetMap = async () => {
       });
 
       const distance = calculateDistance(baseLat, baseLng, endLat, endLng);
-      finalLine.bindPopup(`
+      finalLine.bindPopup(() => `
         <div class="p-2">
-          <strong style="color: ${nodeColor}">Connection to ${escapeHtml(advert.node_name || 'Unknown Node')}</strong><br>
-          <span class="text-sm" style="color: ${MAP_COLORS.popupText};">Distance: ${distance.toFixed(2)} km</span><br>
-          <span class="text-sm" style="color: ${MAP_COLORS.popupText};">Route: ${formatRouteType(advert.route_type)}</span><br>
-          <span class="text-sm" style="color: ${MAP_COLORS.popupText};">Signal: ${formatRSSI(advert.rssi)} / ${formatSNR(advert.snr)}</span>
+          <strong style="color: ${nodeColor}">${escapeHtml(t('map.connection', { name: advert.node_name || t('neighbors.unknownNode') }))}</strong><br>
+          <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.distance', { distance: distance.toFixed(2) })}</span><br>
+          <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.route', { route: routeLabel(advert.route_type) })}</span><br>
+          <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.signal', { rssi: formatRSSI(advert.rssi), snr: formatSNR(advert.snr) })}</span>
         </div>
       `);
 
@@ -493,25 +511,25 @@ const initializeOpenStreetMap = async () => {
 
           // Create cluster popup with node information
           const clusterLeaves = supercluster!.getLeaves(props.cluster_id!, Infinity);
-          const nodeList = clusterLeaves
+          const nodeList = () => clusterLeaves
             .map((leaf) => {
               const leafAdvert = leaf.properties.advert;
               const leafColor =
                 colorMap[leafAdvert.contact_type as keyof typeof colorMap] || colorMap['Unknown'];
               return `<div style="margin: 2px 0; color: ${leafColor};">
-              • ${escapeHtml(leafAdvert.node_name || 'Unknown Node')} (${escapeHtml(leafAdvert.contact_type)})
+              • ${escapeHtml(leafAdvert.node_name || t('neighbors.unknownNode'))} (${escapeHtml(contactTypeLabel(leafAdvert.contact_type))})
             </div>`;
             })
             .join('');
 
-          marker.bindPopup(`
+          marker.bindPopup(() => `
             <div class="p-2">
-              <strong style="color: ${MAP_COLORS.cluster};">Cluster: ${props.point_count} nodes</strong><br>
+              <strong style="color: ${MAP_COLORS.cluster};">${escapeHtml(t('map.cluster', { count: props.point_count || 0 }, props.point_count || 0))}</strong><br>
               <div style="max-height: 200px; overflow-y: auto; margin-top: 8px;">
-                ${nodeList}
+                ${nodeList()}
               </div>
               <div style="margin-top: 8px; font-size: 11px; color: ${MAP_COLORS.popupSubtle};">
-                Click to zoom in and separate nodes
+                ${htmlText('map.clusterHint')}
               </div>
             </div>
           `);
@@ -529,15 +547,15 @@ const initializeOpenStreetMap = async () => {
           const markerLng = longitude;
           const distance = calculateDistance(lat, lng, markerLat, markerLng);
 
-          const marker = L.marker([markerLat, markerLng], { icon }).addTo(map!).bindPopup(`
+          const marker = L.marker([markerLat, markerLng], { icon }).addTo(map!).bindPopup(() => `
               <div class="p-2">
-                <strong style="color: ${color}">${escapeHtml(advert.node_name || 'Unknown Node')}</strong><br>
-                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">Type: ${escapeHtml(advert.contact_type)}</span><br>
-                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">Distance: ${distance.toFixed(2)} km</span><br>
-                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">Signal: ${formatRSSI(advert.rssi)} / ${formatSNR(advert.snr)}</span><br>
-                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">Route: ${formatRouteType(advert.route_type)}</span><br>
-                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">Last Seen: ${formatTimestamp(advert.last_seen)}</span>
-                ${advert.jittered_latitude ? `<br><span class="text-xs" style="color: ${MAP_COLORS.popupSubtle};">Position adjusted to separate overlapping nodes</span>` : ''}
+                <strong style="color: ${color}">${escapeHtml(advert.node_name || t('neighbors.unknownNode'))}</strong><br>
+                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${escapeHtml(t('map.type', { type: contactTypeLabel(advert.contact_type) }))}</span><br>
+                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.distance', { distance: distance.toFixed(2) })}</span><br>
+                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.signal', { rssi: formatRSSI(advert.rssi), snr: formatSNR(advert.snr) })}</span><br>
+                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.route', { route: routeLabel(advert.route_type) })}</span><br>
+                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.lastSeen', { time: formatTimestamp(advert.last_seen) })}</span>
+                ${advert.jittered_latitude ? `<br><span class="text-xs" style="color: ${MAP_COLORS.popupSubtle};">${htmlText('map.adjusted')}</span>` : ''}
               </div>
             `);
 
@@ -565,15 +583,15 @@ const initializeOpenStreetMap = async () => {
           const markerLng = advert.jittered_longitude || advert.longitude;
 
           // Add the marker (initially hidden, will show after line animation)
-          const marker = L.marker([markerLat, markerLng], { icon }).addTo(map!).bindPopup(`
+          const marker = L.marker([markerLat, markerLng], { icon }).addTo(map!).bindPopup(() => `
               <div class="p-2">
-                <strong style="color: ${color}">${escapeHtml(advert.node_name || 'Unknown Node')}</strong><br>
-                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">Type: ${escapeHtml(advert.contact_type)}</span><br>
-                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">Distance: ${calculateDistance(baseLat, baseLng, markerLat, markerLng).toFixed(2)} km</span><br>
-                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">Signal: ${formatRSSI(advert.rssi)} / ${formatSNR(advert.snr)}</span><br>
-                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">Route: ${formatRouteType(advert.route_type)}</span><br>
-                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">Last Seen: ${formatTimestamp(advert.last_seen)}</span>
-                ${advert.jittered_latitude ? `<br><span class="text-xs" style="color: ${MAP_COLORS.popupSubtle};">Position adjusted to separate overlapping nodes</span>` : ''}
+                <strong style="color: ${color}">${escapeHtml(advert.node_name || t('neighbors.unknownNode'))}</strong><br>
+                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${escapeHtml(t('map.type', { type: contactTypeLabel(advert.contact_type) }))}</span><br>
+                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.distance', { distance: calculateDistance(baseLat, baseLng, markerLat, markerLng).toFixed(2) })}</span><br>
+                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.signal', { rssi: formatRSSI(advert.rssi), snr: formatSNR(advert.snr) })}</span><br>
+                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.route', { route: routeLabel(advert.route_type) })}</span><br>
+                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.lastSeen', { time: formatTimestamp(advert.last_seen) })}</span>
+                ${advert.jittered_latitude ? `<br><span class="text-xs" style="color: ${MAP_COLORS.popupSubtle};">${htmlText('map.adjusted')}</span>` : ''}
               </div>
             `);
 
@@ -696,6 +714,29 @@ defineExpose({
   initializeOpenStreetMap,
 });
 
+const updateMapLanguage = () => {
+  baseMarker?.getElement()?.setAttribute('title', t('map.base'));
+  baseMarker?.getElement()?.setAttribute('aria-label', t('map.base'));
+  const zoom = map?.zoomControl?.getContainer();
+  for (const [selector, key] of [
+    ['.leaflet-control-zoom-in', 'map.zoomIn'],
+    ['.leaflet-control-zoom-out', 'map.zoomOut'],
+  ]) {
+    const button = zoom?.querySelector(selector);
+    button?.setAttribute('title', t(key));
+    button?.setAttribute('aria-label', t(key));
+  }
+  map?.eachLayer((layer) => {
+    const popup = layer.getPopup?.();
+    if (popup?.isOpen()) {
+      refreshPopupWithoutPanning(popup);
+      setPopupCloseLabel(popup, t('map.closePopup'));
+    }
+  });
+};
+
+watch(locale, updateMapLanguage);
+
 // Watch for prop changes
 watch(
   () => props.adverts,
@@ -745,7 +786,7 @@ onUnmounted(() => {
         class="flex items-center gap-2 text-content-secondary dark:text-content-muted"
       >
         <Spinner size="xs" />
-        <p class="text-xs sm:text-sm">Fetching base station location…</p>
+        <p class="text-xs sm:text-sm">{{ t('map.loading') }}</p>
       </div>
 
       <!-- Stats returned but no valid coordinates configured -->
@@ -759,9 +800,9 @@ onUnmounted(() => {
             d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z"
           />
         </svg>
-        <p class="text-sm text-content-primary">No valid coordinates available</p>
+        <p class="text-sm text-content-primary">{{ t('map.noCoordinates') }}</p>
         <p class="text-xs text-content-secondary dark:text-content-muted">
-          Configure base station location to view map
+          {{ t('map.configureLocation') }}
         </p>
       </div>
     </div>
@@ -778,7 +819,10 @@ onUnmounted(() => {
     <button
       v-if="hasValidCoordinates && adverts.length > 0"
       @click="toggleLegend"
-      class="absolute bottom-3 right-3 z-200 flex items-center gap-2 px-3 py-2 bg-surface/opacity-heavy border border-stroke-subtle rounded-lg text-content-secondary hover:bg-background-mute hover:text-content-primary transition-colors text-sm backdrop-blur-sm"
+      :aria-label="showLegend ? t('map.hideLegend') : t('map.showLegend')"
+      :aria-expanded="showLegend"
+      :aria-controls="legendId"
+      class="min-h-11 min-w-11 absolute bottom-3 right-3 z-200 flex items-center gap-2 px-3 py-2 bg-surface/opacity-heavy border border-stroke-subtle rounded-lg text-content-secondary hover:bg-background-mute hover:text-content-primary transition-colors text-sm backdrop-blur-sm"
     >
       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path
@@ -788,69 +832,73 @@ onUnmounted(() => {
           d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
         />
       </svg>
-      <span class="hidden sm:inline">{{ showLegend ? 'Hide' : 'Show' }}</span>
+      <span class="hidden sm:inline">{{ showLegend ? t('map.hide') : t('map.show') }}</span>
     </button>
 
     <!-- Legend overlay -->
-    <div v-if="hasValidCoordinates && adverts.length > 0 && showLegend" class="map-legend z-200">
+    <div v-if="hasValidCoordinates && adverts.length > 0 && showLegend" :id="legendId"
+      role="region"
+      :aria-label="t('map.legend')"
+      tabindex="0"
+      class="map-legend z-200">
       <!-- Node Types -->
       <div class="legend-section">
-        <div class="legend-subtitle">Node Types</div>
+        <div class="legend-subtitle">{{ t('map.nodeTypes') }}</div>
         <div class="legend-items">
           <div class="legend-item">
             <div class="legend-icon" style="background-color: var(--color-accent-red)"></div>
-            <span>Base Station</span>
+            <span>{{ t('map.base') }}</span>
           </div>
           <div class="legend-item">
             <div class="legend-icon" style="background-color: var(--color-primary)"></div>
-            <span>Chat Node</span>
+            <span>{{ t('map.chat') }}</span>
           </div>
           <div class="legend-item">
             <div class="legend-icon" style="background-color: var(--color-secondary)"></div>
-            <span>Repeater</span>
+            <span>{{ t('map.repeater') }}</span>
           </div>
           <div class="legend-item">
             <div class="legend-icon" style="background-color: var(--color-secondary)"></div>
-            <span>Room Server</span>
+            <span>{{ t('map.room') }}</span>
           </div>
           <div class="legend-item">
             <div class="legend-icon" style="background-color: var(--color-accent-cyan)"></div>
-            <span>Hybrid Node</span>
+            <span>{{ t('map.hybrid') }}</span>
           </div>
         </div>
       </div>
 
       <!-- Route Types -->
       <div class="legend-section">
-        <div class="legend-subtitle">Route Types</div>
+        <div class="legend-subtitle">{{ t('map.routeTypes') }}</div>
         <div class="legend-items">
           <div class="legend-item">
             <div class="legend-line" style="background: var(--color-primary); height: 3px"></div>
-            <span>Direct</span>
+            <span>{{ t('map.direct') }}</span>
           </div>
           <div class="legend-item">
             <div class="legend-line" style="background: var(--color-secondary); height: 4px"></div>
-            <span>Transport Direct</span>
+            <span>{{ t('map.transportDirect') }}</span>
           </div>
           <div class="legend-item">
             <div
               class="legend-line legend-line-dashed"
               style="color: var(--color-accent-cyan)"
             ></div>
-            <span>Flood</span>
+            <span>{{ t('map.flood') }}</span>
           </div>
           <div class="legend-item">
             <div
               class="legend-line legend-line-dashed"
               style="color: var(--color-accent-red)"
             ></div>
-            <span>Transport Flood</span>
+            <span>{{ t('map.transportFlood') }}</span>
           </div>
         </div>
       </div>
 
       <div class="legend-footer">
-        {{ adverts.length }} node{{ adverts.length !== 1 ? 's' : '' }} visible
+        {{ t('map.visible', adverts.length) }}
       </div>
     </div>
   </div>
@@ -886,7 +934,10 @@ onUnmounted(() => {
   color: var(--color-text-primary);
   backdrop-filter: blur(20px);
   min-width: 150px;
-  max-width: 180px;
+  max-width: min(180px, calc(100% - 4.5rem));
+  max-height: calc(100% - 5rem);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   box-shadow: 0 8px 32px color-mix(in srgb, var(--color-background) 35%, transparent);
 }
 
@@ -969,6 +1020,29 @@ onUnmounted(() => {
     transparent 8px
   ) !important;
   background-color: transparent !important;
+}
+
+@media (max-width: 639px) {
+  :global(.leaflet-control-zoom a),
+  :global(.leaflet-touch .leaflet-bar.leaflet-control-zoom a) {
+    width: 44px;
+    height: 44px;
+    line-height: 44px;
+  }
+
+  :global(.leaflet-popup-close-button) {
+    width: 44px !important;
+    height: 44px !important;
+    line-height: 44px !important;
+  }
+
+  :global(.leaflet-popup-content) {
+    max-width: calc(100vw - 5rem);
+    max-height: min(320px, 60vh);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    margin-top: 44px;
+  }
 }
 
 /* Custom marker highlight animation for table hover */

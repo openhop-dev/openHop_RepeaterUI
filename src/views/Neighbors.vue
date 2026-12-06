@@ -127,6 +127,8 @@ interface DiscoveryResult {
 const showDiscoveryModal = ref(false);
 const discoveryLoading = ref(false);
 const discoveryError = ref<string | null>(null);
+const discoveryErrorKey = ref<string | null>(null);
+const visibleDiscoveryError = computed(() => discoveryErrorKey.value ? t(discoveryErrorKey.value) : discoveryError.value);
 const discoverySession = ref<DiscoverySession | null>(null);
 const discoveryResults = ref<DiscoveryResult[]>([]);
 let discoveryEventSource: EventSource | null = null;
@@ -144,6 +146,8 @@ const pingResult = ref<{
   path_hash_mode?: number;
 } | null>(null);
 const pingError = ref<string | null>(null);
+const pingErrorKey = ref<string | null>(null);
+const visiblePingError = computed(() => pingErrorKey.value ? t(pingErrorKey.value) : pingError.value);
 const pingNodeName = ref<string | null>(null);
 const selectedNeighborForDeletion = ref<Advert | null>(null);
 
@@ -390,7 +394,8 @@ const attachDiscoveryStream = (sessionId: string) => {
 
   source.addEventListener('error', (event) => {
     const data = JSON.parse((event as MessageEvent).data) as { error?: string };
-    discoveryError.value = data.error || 'Discovery failed';
+    discoveryError.value = data.error || null;
+    discoveryErrorKey.value = data.error ? null : 'discovery.failed';
     discoveryLoading.value = false;
     finalized = true;
     closeDiscoveryStream();
@@ -398,7 +403,8 @@ const attachDiscoveryStream = (sessionId: string) => {
 
   source.onerror = () => {
     if (finalized) return;
-    discoveryError.value = 'Discovery stream disconnected unexpectedly';
+    discoveryError.value = null;
+    discoveryErrorKey.value = 'discovery.disconnected';
     discoveryLoading.value = false;
     closeDiscoveryStream();
   };
@@ -409,13 +415,15 @@ const startDiscovery = async () => {
   showDiscoveryModal.value = true;
   discoveryLoading.value = true;
   discoveryError.value = null;
+  discoveryErrorKey.value = null;
   discoverySession.value = null;
   discoveryResults.value = [];
 
   try {
     const response = await ApiService.startNeighborDiscovery(5, 1 << 2, 0, false);
     if (!response.success || !response.data) {
-      discoveryError.value = response.error || 'Failed to start discovery';
+      discoveryError.value = response.error || null;
+      discoveryErrorKey.value = response.error ? null : 'discovery.startFailed';
       discoveryLoading.value = false;
       return;
     }
@@ -424,7 +432,9 @@ const startDiscovery = async () => {
     attachDiscoveryStream(response.data.session_id);
   } catch (error) {
     console.error('Error starting discovery:', error);
-    discoveryError.value = error instanceof Error ? error.message : 'Failed to start discovery';
+    discoveryError.value = error instanceof Error ? error.message : null;
+    discoveryErrorKey.value = error instanceof Error
+      ? (error.name === 'ApiNetworkError' ? 'common.networkError' : null) : 'discovery.startFailed';
     discoveryLoading.value = false;
   }
 };
@@ -434,13 +444,15 @@ const closeDiscoveryModal = () => {
   showDiscoveryModal.value = false;
   discoveryLoading.value = false;
   discoveryError.value = null;
+  discoveryErrorKey.value = null;
   discoverySession.value = null;
   discoveryResults.value = [];
 };
 
-const executePing = async (targetId: string, nodeLabel: string) => {
+const executePing = async (targetId: string, nodeLabel: string | null) => {
   pingResult.value = null;
   pingError.value = null;
+  pingErrorKey.value = null;
   pingLoading.value = true;
   pingNodeName.value = nodeLabel;
   showPingModal.value = true;
@@ -451,12 +463,15 @@ const executePing = async (targetId: string, nodeLabel: string) => {
     if (response.success && response.data) {
       pingResult.value = response.data;
     } else {
-      pingError.value = response.error || 'Unknown error occurred';
+      pingError.value = response.error || null;
+      pingErrorKey.value = response.error ? null : 'common.unknownError';
       console.error('Failed to ping neighbor:', response.error);
     }
   } catch (error) {
     console.error('Error pinging neighbor:', error);
-    pingError.value = error instanceof Error ? error.message : 'Unknown error occurred';
+    pingError.value = error instanceof Error ? error.message : null;
+    pingErrorKey.value = error instanceof Error
+      ? (error.name === 'ApiNetworkError' ? 'common.networkError' : null) : 'common.unknownError';
   } finally {
     pingLoading.value = false;
   }
@@ -470,7 +485,7 @@ const handleMenuPing = async (neighbor: unknown) => {
   const targetHash = parseInt(advert.pubkey.substring(0, hexChars), 16);
   const targetId = `0x${targetHash.toString(16).padStart(hexChars, '0')}`;
 
-  await executePing(targetId, advert.node_name || t('neighbors.unknownNode'));
+  await executePing(targetId, advert.node_name || null);
 };
 
 const handleDiscoveryPing = async (result: DiscoveryResult) => {
@@ -489,7 +504,8 @@ const handleDiscoveryAdd = async (result: DiscoveryResult) => {
     });
 
     if (!response.success) {
-      discoveryError.value = response.error || 'Failed to add discovered neighbor';
+      discoveryError.value = response.error || null;
+      discoveryErrorKey.value = response.error ? null : 'discovery.addFailed';
       return;
     }
 
@@ -500,8 +516,9 @@ const handleDiscoveryAdd = async (result: DiscoveryResult) => {
     await neighborStore.fetchAll(selectedHours.value);
   } catch (error) {
     console.error('Error adding discovered neighbor:', error);
-    discoveryError.value =
-      error instanceof Error ? error.message : 'Failed to add discovered neighbor';
+    discoveryError.value = error instanceof Error ? error.message : null;
+    discoveryErrorKey.value = error instanceof Error
+      ? (error.name === 'ApiNetworkError' ? 'common.networkError' : null) : 'discovery.addFailed';
   }
 };
 
@@ -509,6 +526,7 @@ const closePingModal = () => {
   showPingModal.value = false;
   pingResult.value = null;
   pingError.value = null;
+  pingErrorKey.value = null;
   pingNodeName.value = null;
 };
 
@@ -1120,7 +1138,7 @@ onUnmounted(() => {
     <DiscoveryModal
       :show="showDiscoveryModal"
       :loading="discoveryLoading"
-      :error="discoveryError"
+      :error="visibleDiscoveryError"
       :session="discoverySession"
       :results="discoveryResults"
       @close="closeDiscoveryModal"
@@ -1132,9 +1150,9 @@ onUnmounted(() => {
     <!-- Ping Result Modal -->
     <PingResultModal
       :show="showPingModal"
-      :node-name="pingNodeName"
+      :node-name="pingNodeName || t('neighbors.unknownNode')"
       :result="pingResult"
-      :error="pingError"
+      :error="visiblePingError"
       :loading="pingLoading"
       @close="closePingModal"
     />

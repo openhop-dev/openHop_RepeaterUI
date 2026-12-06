@@ -11,8 +11,11 @@ Logs (including stream controls, filters and entry details), and Help.
 The recent-packet table, Packet Archive and packet-detail dialog are also covered,
 including duplicate summaries, decoder explanations and LBT labels. Other pages
 and configuration panels remain for later batches. Neighbors now covers its list,
-filters, actions and details/scopes/delete/contact-QR dialogs. Discovery, ping-result
-dialogs and map popup/legend text remain for a later pass. Backend diagnostics, log
+filters, actions and details/scopes/delete/contact-QR dialogs. Discovery and
+ping-result dialogs, map guidance/legends/popups and the details
+mini-map popups are also covered. Open popups update in place when language
+changes. Node names, coordinates, request values and packet paths remain data,
+with popup HTML escaped before rendering. Backend diagnostics, log
 messages, logger identifiers, log levels and protocol packet type names retain their original text.
 
 Language can be changed before login or in the authenticated user menu. A saved

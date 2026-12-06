@@ -10,10 +10,11 @@ import SignalBars from '@/components/ui/SignalBars.vue';
 import L from 'leaflet';
 import { createMapBaseLayer } from '@/utils/mapTiles';
 import { escapeHtml } from '@/utils/escapeHtml';
+import { refreshPopupWithoutPanning, setPopupCloseLabel } from '@/utils/mapPopup';
 import 'leaflet/dist/leaflet.css';
 
 defineOptions({ name: 'NeighborDetailsModal' });
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { contactTypeLabel: formatContactType, formatTimestamp } = useNeighborLocale();
 
 
@@ -141,6 +142,8 @@ const initMap = () => {
   });
 
   baseLayer = createMapBaseLayer(map);
+  updateMiniMapLanguage();
+  map.on('popupopen', (event: L.PopupEvent) => setPopupCloseLabel(event.popup, t('map.closePopup')));
 
   // Add neighbor marker
   const neighborIcon = L.divIcon({
@@ -153,7 +156,7 @@ const initMap = () => {
   L.marker([props.neighbor.latitude!, props.neighbor.longitude!], { icon: neighborIcon })
     .addTo(map)
     .bindPopup(
-      `<b>${escapeHtml(props.neighbor.node_name || 'Unknown')}</b><br>${escapeHtml(props.neighbor.pubkey.slice(0, 8))}...`,
+      () => `<b>${escapeHtml(props.neighbor?.node_name || t('neighbors.unknownNode'))}</b><br>${escapeHtml(props.neighbor?.pubkey.slice(0, 8) || '')}...`,
     );
 
   // Add base station marker and line if valid coordinates are available
@@ -181,7 +184,7 @@ const initMap = () => {
 
     L.marker([props.baseLatitude!, props.baseLongitude!], { icon: baseIcon })
       .addTo(map)
-      .bindPopup('<b>Base Station</b>');
+      .bindPopup(() => `<b>${escapeHtml(t('map.base'))}</b>`);
 
     // Draw line between base and neighbor
     L.polyline(
@@ -205,6 +208,25 @@ const initMap = () => {
     map.fitBounds(bounds, { padding: [50, 50] });
   }
 };
+
+const updateMiniMapLanguage = () => {
+  const zoom = map?.zoomControl?.getContainer();
+  for (const [selector, key] of [
+    ['.leaflet-control-zoom-in', 'map.zoomIn'],
+    ['.leaflet-control-zoom-out', 'map.zoomOut'],
+  ]) {
+    zoom?.querySelector(selector)?.setAttribute('title', t(key));
+    zoom?.querySelector(selector)?.setAttribute('aria-label', t(key));
+  }
+  map?.eachLayer((layer) => {
+    const popup = layer.getPopup?.();
+    if (popup?.isOpen()) {
+      refreshPopupWithoutPanning(popup);
+      setPopupCloseLabel(popup, t('map.closePopup'));
+    }
+  });
+};
+watch(locale, updateMiniMapLanguage);
 
 // Close modal on escape key
 const handleKeyDown = (event: KeyboardEvent) => {
