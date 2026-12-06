@@ -1,5 +1,11 @@
 import type { MCPHealth } from '@/generated/openapi';
 
+// The repeater also reports this reason after a failed MCP shutdown. The OpenAPI enum does
+// not list it yet, so it is widened here instead of hand-editing the generated client.
+export type MCPHealthStatus = Omit<MCPHealth, 'reason'> & {
+  reason: MCPHealth['reason'] | 'resource_close_failed';
+};
+
 // Packet related types
 export interface PacketStats {
   total_packets: number;
@@ -237,7 +243,7 @@ export interface SystemStats {
   radio_status?: string;
   radio_error?: string;
   modem_disconnected?: string[];
-  mcp?: MCPHealth;
+  mcp?: MCPHealthStatus;
   last_packet_time?: number;
   noise_floor_dbm?: number;
   /** The other radios' latest samples; present only on a node with two or more. */

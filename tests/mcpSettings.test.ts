@@ -38,6 +38,37 @@ const runtime = (overrides = {}) => ({
   ...overrides,
 });
 const ok = (data: unknown) => ({ success: true, data });
+const keepsRejections = expect.objectContaining({ validateStatus: expect.any(Function) });
+// Same key and payload shape as src/utils/auth.ts; the signature is never checked client-side.
+const SESSION_KEY = 'pymc_jwt_token';
+const sessionJwt = (expiresInSeconds = 3600) =>
+  `header.${btoa(
+    JSON.stringify({
+      sub: 'admin',
+      iat: 0,
+      exp: Math.floor(Date.now() / 1000) + expiresInSeconds,
+      client_id: 'test',
+    }),
+  )}.signature`;
+// What another tab's logout or login looks like from this one.
+function storageEvent(newValue: string | null) {
+  if (newValue === null) localStorage.removeItem(SESSION_KEY);
+  else localStorage.setItem(SESSION_KEY, newValue);
+  window.dispatchEvent(new StorageEvent('storage', { key: SESSION_KEY, newValue }));
+}
+// Answers like ApiService over Axios: a status the request's validateStatus accepts
+// resolves with the body; any other status loses the body and rejects.
+function respondWithStatus(status: number, body: unknown) {
+  vi.mocked(ApiService.post).mockImplementation(async (_path, _data, config) => {
+    const accepted = config?.validateStatus
+      ? config.validateStatus(status)
+      : status >= 200 && status < 300;
+    if (!accepted) throw new Error(`Request failed with status code ${status}`);
+    return body as never;
+  });
+}
+const rawTokenField = () =>
+  document.querySelector<HTMLInputElement>('[data-testid="mcp-raw-token"]');
 let current = { settings: settings(), runtime: runtime() };
 const wrappers: VueWrapper[] = [];
 const hosts: HTMLElement[] = [];
@@ -65,6 +96,7 @@ async function panel() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.setItem(SESSION_KEY, sessionJwt());
   current = { settings: settings(), runtime: runtime() };
   vi.mocked(ApiService.get).mockImplementation(async (path) =>
     ok(path === '/mcp/settings' ? current : { tokens: [] }),
@@ -75,6 +107,8 @@ afterEach(() => {
   hosts.splice(0).forEach((host) => host.remove());
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+  localStorage.removeItem(SESSION_KEY);
 });
 
 const tokenInfo = {
@@ -508,11 +542,15 @@ describe('MCP settings (new API design fixtures)', () => {
     await w.get('[data-testid="mcp-token-days"]').setValue(7);
     await w.get('[data-testid="mcp-create"]').trigger('click');
     await flushPromises();
-    expect(ApiService.post).toHaveBeenCalledWith('/mcp/create_token', {
-      name: 'Desk agent',
-      expires_days: 7,
-      access: 'read_only',
-    });
+    expect(ApiService.post).toHaveBeenCalledWith(
+      '/mcp/create_token',
+      {
+        name: 'Desk agent',
+        expires_days: 7,
+        access: 'read_only',
+      },
+      keepsRejections,
+    );
     expect(document.querySelector('label[for="mcp-token-value"]')?.textContent).toBe(
       'Read-only token',
     );
@@ -532,11 +570,15 @@ describe('MCP settings (new API design fixtures)', () => {
     await w.get('[data-testid="mcp-token-name"]').setValue('Control agent');
     await w.get('[data-testid="mcp-token-days"]').setValue(30);
     await w.get('[data-testid="mcp-create"]').trigger('click');
-    expect(ApiService.post).toHaveBeenCalledWith('/mcp/create_token', {
-      name: 'Control agent',
-      expires_days: 30,
-      access: 'read_write',
-    });
+    expect(ApiService.post).toHaveBeenCalledWith(
+      '/mcp/create_token',
+      {
+        name: 'Control agent',
+        expires_days: 30,
+        access: 'read_write',
+      },
+      keepsRejections,
+    );
     // A later form value is not evidence of what was actually granted.
     await w.get('[data-testid="mcp-token-access"]').setValue('read_only');
     await w.get('[data-testid="mcp-token-days"]').setValue(365);
@@ -913,7 +955,11 @@ describe('MCP settings (new API design fixtures)', () => {
     document.querySelector<HTMLButtonElement>('[data-testid="mcp-confirm-revoke"]')!.click();
     await flushPromises();
     expect(w.get('[data-testid="mcp-token-access"]').attributes('disabled')).toBeDefined();
-    expect(ApiService.post).toHaveBeenCalledExactlyOnceWith('/mcp/revoke_token', { id: 'agent-2' });
+    expect(ApiService.post).toHaveBeenCalledExactlyOnceWith(
+      '/mcp/revoke_token',
+      { id: 'agent-2' },
+      keepsRejections,
+    );
     resolve(ok({ revoked: true }));
     await flushPromises();
     expect(w.text()).toContain('Token revoked.');
@@ -1009,15 +1055,20 @@ describe('MCP settings (new API design fixtures)', () => {
     );
     const w = await panel();
     const input = w.get('[data-testid="mcp-token-name"]');
-    expect(input.attributes('maxlength')).toBe('128');
+    // Room for 128 code points of any width; the code-point check enforces the real limit.
+    expect(input.attributes('maxlength')).toBe('256');
     await input.setValue(name);
     await w.get('[data-testid="mcp-create"]').trigger('click');
     await flushPromises();
-    expect(ApiService.post).toHaveBeenCalledWith('/mcp/create_token', {
-      name,
-      expires_days: 365,
-      access: 'read_only',
-    });
+    expect(ApiService.post).toHaveBeenCalledWith(
+      '/mcp/create_token',
+      {
+        name,
+        expires_days: 365,
+        access: 'read_only',
+      },
+      keepsRejections,
+    );
   });
 
   it.each([
@@ -1230,11 +1281,15 @@ describe('MCP settings (new API design fixtures)', () => {
       );
       expect(prompt).not.toContain(secret);
       expect(prompt).not.toContain(info.name);
-      expect(ApiService.post).toHaveBeenCalledExactlyOnceWith('/mcp/create_token', {
-        name: info.name,
-        access: info.access,
-        expires_days: 365,
-      });
+      expect(ApiService.post).toHaveBeenCalledExactlyOnceWith(
+        '/mcp/create_token',
+        {
+          name: info.name,
+          access: info.access,
+          expires_days: 365,
+        },
+        keepsRejections,
+      );
     },
   );
 
@@ -1465,11 +1520,15 @@ describe('MCP settings (new API design fixtures)', () => {
       await button.trigger('click');
       await button.trigger('click');
       expect(ApiService.post).toHaveBeenCalledTimes(1);
-      expect(ApiService.post).toHaveBeenCalledWith('/mcp/create_token', {
-        name: 'Desk agent',
-        expires_days: 365,
-        access,
-      });
+      expect(ApiService.post).toHaveBeenCalledWith(
+        '/mcp/create_token',
+        {
+          name: 'Desk agent',
+          expires_days: 365,
+          access,
+        },
+        keepsRejections,
+      );
       expect(button.attributes('disabled')).toBeDefined();
       resolve(ok({ token: 'synthetic-one-time-credential', token_info: info }));
       await flushPromises();
@@ -1563,7 +1622,11 @@ describe('MCP settings (new API design fixtures)', () => {
     await row.get('button').trigger('click');
     (document.querySelector('[data-testid="mcp-confirm-revoke"]') as HTMLButtonElement).click();
     await flushPromises();
-    expect(ApiService.post).toHaveBeenCalledWith('/mcp/revoke_token', { id: 'agent-1' });
+    expect(ApiService.post).toHaveBeenCalledWith(
+      '/mcp/revoke_token',
+      { id: 'agent-1' },
+      keepsRejections,
+    );
     expect(w.text()).not.toContain('Token revoked.');
     expect(
       (document.querySelector('[data-testid="mcp-confirm-revoke"]') as HTMLButtonElement).disabled,
@@ -1627,6 +1690,443 @@ describe('MCP settings (new API design fixtures)', () => {
     resolve(ok({ token: 'synthetic-late-secret', token_info: tokenInfo }));
     await flushPromises();
     expect(document.querySelector('[data-testid="mcp-raw-token"]')).toBeNull();
+  });
+
+  describe('definite backend rejections', () => {
+    it.each([
+      [409, 'token_limit_reached', 'Revoke an unused MCP token before creating another.'],
+      [409, 'mcp_not_ready', 'MCP is not ready to issue a token. Refresh status.'],
+      [400, 'invalid_request', 'Use a name of 1–128 characters and an expiry of 1–365 days.'],
+      [403, 'owner_session_required', 'Log in to the WebUI to manage MCP.'],
+    ])(
+      'shows the %i %s rejection instead of an uncertain issuance',
+      async (status, error_code, error) => {
+        running();
+        respondWithStatus(status, { success: false, error, error_code });
+        const w = await panel();
+        await w.get('[data-testid="mcp-token-name"]').setValue('Desk agent');
+        await w.get('[data-testid="mcp-create"]').trigger('click');
+        await flushPromises();
+        expect(w.text()).toContain(error);
+        expect(w.text()).not.toContain('may have been created');
+        expect(rawTokenField()).toBeNull();
+        expect(ApiService.post).toHaveBeenCalledTimes(1);
+        // The form is usable again, with the operator's name kept for a corrected retry.
+        expect(w.get<HTMLInputElement>('[data-testid="mcp-token-name"]').element.value).toBe(
+          'Desk agent',
+        );
+        expect(w.get('[data-testid="mcp-create"]').attributes('disabled')).toBeUndefined();
+      },
+    );
+
+    it.each([
+      [500, { success: false, error: 'Internal error' }],
+      [502, 'Bad Gateway'],
+      [503, { success: false, error: 'MCP token storage is unavailable.' }],
+      [401, { success: false, error: 'Unauthorized' }],
+      [404, { success: false, error: 'Not found' }],
+    ])('keeps a %i creation response on the uncertain-issuance path', async (status, body) => {
+      running();
+      respondWithStatus(status, body);
+      const w = await panel();
+      await w.get('[data-testid="mcp-token-name"]').setValue('Desk agent');
+      await w.get('[data-testid="mcp-create"]').trigger('click');
+      await flushPromises();
+      expect(w.text()).toContain('may have been created');
+      expect(w.text()).not.toContain('MCP token storage is unavailable.');
+      expect(rawTokenField()).toBeNull();
+      expect(ApiService.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('still reveals a token when a 2xx creation passes through the status filter', async () => {
+      running();
+      respondWithStatus(200, ok({ token: 'synthetic-filtered-secret', token_info: tokenInfo }));
+      const w = await panel();
+      await w.get('[data-testid="mcp-token-name"]').setValue('Desk agent');
+      await w.get('[data-testid="mcp-create"]').trigger('click');
+      await flushPromises();
+      expect(rawTokenField()?.value).toBe('synthetic-filtered-secret');
+    });
+
+    it('accepts exactly the definite statuses for each token request', async () => {
+      running();
+      vi.mocked(ApiService.get).mockImplementation(async (path) =>
+        ok(path === '/mcp/settings' ? current : { tokens: [tokenInfo] }),
+      );
+      vi.mocked(ApiService.post).mockResolvedValue({ success: false, error: 'Rejected' });
+      const w = await panel();
+      await w.get('[data-testid="mcp-token-name"]').setValue('Desk agent');
+      await w.get('[data-testid="mcp-create"]').trigger('click');
+      await flushPromises();
+      await w.get('[data-testid="mcp-token-agent-1"] button').trigger('click');
+      document.querySelector<HTMLButtonElement>('[data-testid="mcp-confirm-revoke"]')!.click();
+      await flushPromises();
+      const statuses = [200, 204, 299, 300, 400, 401, 403, 404, 409, 429, 500, 502, 503, 504];
+      const accepted = (path: string) => {
+        const call = vi.mocked(ApiService.post).mock.calls.find(([called]) => called === path)!;
+        return statuses.filter((status) => call[2]!.validateStatus!(status));
+      };
+      expect(accepted('/mcp/create_token')).toEqual([200, 204, 299, 400, 403, 409]);
+      expect(accepted('/mcp/revoke_token')).toEqual([200, 204, 299, 400, 403]);
+    });
+
+    it.each([
+      [400, 'invalid_request', 'Provide the id of the token to revoke.'],
+      [403, 'owner_session_required', 'Log in to the WebUI to manage MCP.'],
+    ])(
+      'shows the %i %s revocation rejection without re-reading the token list',
+      async (status, error_code, error) => {
+        vi.mocked(ApiService.get).mockImplementation(async (path) =>
+          ok(path === '/mcp/settings' ? current : { tokens: [tokenInfo] }),
+        );
+        respondWithStatus(status, { success: false, error, error_code });
+        const w = await panel();
+        const reads = vi.mocked(ApiService.get).mock.calls.length;
+        await w.get('[data-testid="mcp-token-agent-1"] button').trigger('click');
+        document.querySelector<HTMLButtonElement>('[data-testid="mcp-confirm-revoke"]')!.click();
+        await flushPromises();
+        expect(w.text()).toContain(error);
+        expect(w.text()).not.toContain('could not be confirmed');
+        expect(w.text()).not.toContain('Token revoked.');
+        expect(w.find('[data-testid="mcp-token-agent-1"]').exists()).toBe(true);
+        expect(document.querySelector('[data-testid="mcp-confirm-revoke"]')).toBeNull();
+        expect(ApiService.post).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(ApiService.get).mock.calls).toHaveLength(reads);
+      },
+    );
+
+    it.each([409, 500, 503])(
+      'keeps a %i revocation response on the unconfirmed path',
+      async (status) => {
+        vi.mocked(ApiService.get).mockImplementation(async (path) =>
+          ok(path === '/mcp/settings' ? current : { tokens: [tokenInfo] }),
+        );
+        respondWithStatus(status, { success: false, error: 'Token storage is unavailable.' });
+        const w = await panel();
+        await w.get('[data-testid="mcp-token-agent-1"] button').trigger('click');
+        document.querySelector<HTMLButtonElement>('[data-testid="mcp-confirm-revoke"]')!.click();
+        await flushPromises();
+        expect(w.text()).toContain('Revocation could not be confirmed');
+        expect(w.text()).not.toContain('Token storage is unavailable.');
+        expect(ApiService.post).toHaveBeenCalledTimes(1);
+      },
+    );
+  });
+
+  describe('token names counted in Unicode code points', () => {
+    const emoji = '\u{1F6F0}'; // One astral code point: two UTF-16 code units.
+
+    it('lists and revokes an API-created token whose name exceeds 128 UTF-16 code units', async () => {
+      const name = emoji.repeat(65);
+      expect(name.length).toBe(130);
+      expect(Array.from(name)).toHaveLength(65);
+      let listReads = 0;
+      vi.mocked(ApiService.get).mockImplementation(async (path) => {
+        if (path === '/mcp/settings') return ok(current);
+        return ok({ tokens: ++listReads === 1 ? [{ ...tokenInfo, name }, writableTokenInfo] : [] });
+      });
+      vi.mocked(ApiService.post).mockResolvedValue(ok({ revoked: true }));
+      const w = await panel();
+      expect(w.text()).not.toContain('Token metadata could not be verified');
+      expect(w.get('[data-testid="mcp-token-agent-1"]').text()).toContain(name);
+      expect(w.find('[data-testid="mcp-token-agent-2"]').exists()).toBe(true);
+      await w.get('[data-testid="mcp-token-agent-1"] button').trigger('click');
+      expect(document.querySelector('[aria-labelledby="mcp-revoke-title"]')?.textContent).toContain(
+        name,
+      );
+      document.querySelector<HTMLButtonElement>('[data-testid="mcp-confirm-revoke"]')!.click();
+      await flushPromises();
+      expect(ApiService.post).toHaveBeenCalledExactlyOnceWith(
+        '/mcp/revoke_token',
+        { id: 'agent-1' },
+        keepsRejections,
+      );
+      expect(w.text()).toContain('Token revoked.');
+    });
+
+    it.each([
+      ['128 astral code points', emoji.repeat(128), true],
+      ['129 astral code points', emoji.repeat(129), false],
+      ['129 BMP characters', 'a'.repeat(129), false],
+      ['mixed 127 BMP + 1 astral', 'a'.repeat(127) + emoji, true],
+      ['mixed 128 BMP + 1 astral', 'a'.repeat(128) + emoji, false],
+    ])('validates a listed name of %s by code points', async (_label, name, valid) => {
+      vi.mocked(ApiService.get).mockImplementation(async (path) =>
+        ok(path === '/mcp/settings' ? current : { tokens: [{ ...tokenInfo, name }] }),
+      );
+      const w = await panel();
+      expect(w.find('[data-testid="mcp-token-agent-1"]').exists()).toBe(valid);
+      expect(w.text().includes('Token metadata could not be verified')).toBe(!valid);
+    });
+
+    it.each([65, 128])(
+      'creates and reveals a token named with %i astral code points',
+      async (count) => {
+        running();
+        const name = emoji.repeat(count);
+        vi.mocked(ApiService.post).mockResolvedValue(
+          ok({ token: 'synthetic-astral-secret', token_info: { ...tokenInfo, name } }),
+        );
+        const w = await panel();
+        await w.get('[data-testid="mcp-token-name"]').setValue(`  ${name}  `);
+        expect(w.find('[data-testid="mcp-token-name-limit"]').exists()).toBe(false);
+        expect(w.get('[data-testid="mcp-create"]').attributes('disabled')).toBeUndefined();
+        await w.get('[data-testid="mcp-create"]').trigger('click');
+        await flushPromises();
+        expect(ApiService.post).toHaveBeenCalledExactlyOnceWith(
+          '/mcp/create_token',
+          { name, expires_days: 365, access: 'read_only' },
+          keepsRejections,
+        );
+        expect(rawTokenField()?.value).toBe('synthetic-astral-secret');
+        expect(w.text()).not.toContain('may have been created');
+      },
+    );
+
+    it.each([
+      ['129 astral code points', emoji.repeat(129)],
+      ['129 BMP characters', 'a'.repeat(129)],
+    ])('explains and blocks creation for a name of %s', async (_label, name) => {
+      running();
+      const w = await panel();
+      await w.get('[data-testid="mcp-token-name"]').setValue(name);
+      expect(w.get('[data-testid="mcp-token-name-limit"]').text()).toContain(
+        'at most 128 characters',
+      );
+      expect(w.get('[data-testid="mcp-create"]').attributes('disabled')).toBeDefined();
+      await w.get('[data-testid="mcp-create"]').trigger('click');
+      expect(ApiService.post).not.toHaveBeenCalled();
+      // Surrounding whitespace is trimmed before the limit applies, as in the request.
+      await w.get('[data-testid="mcp-token-name"]').setValue(`  ${'a'.repeat(128)}  `);
+      expect(w.find('[data-testid="mcp-token-name-limit"]').exists()).toBe(false);
+      expect(w.get('[data-testid="mcp-create"]').attributes('disabled')).toBeUndefined();
+    });
+  });
+
+  describe('canonicalized bind address readback', () => {
+    async function saveHost(submitted: string, stored: string, readback = stored) {
+      running();
+      current.settings.public_url = '';
+      let settingsReads = 0;
+      vi.mocked(ApiService.get).mockImplementation(async (path) => {
+        if (path !== '/mcp/settings') return ok({ tokens: [] });
+        return ok(
+          ++settingsReads === 1
+            ? current
+            : { ...current, settings: settings({ ...current.settings, host: readback }) },
+        );
+      });
+      vi.mocked(ApiService.post).mockResolvedValue(
+        ok({ ...current, settings: settings({ ...current.settings, host: stored }), saved: true }),
+      );
+      const w = await panel();
+      await w.get('[data-testid="mcp-edit"]').trigger('click');
+      await w.get('[data-testid="mcp-host"]').setValue(submitted);
+      await w.get('[data-testid="mcp-save"]').trigger('click');
+      await flushPromises();
+      // The operator's spelling is sent untouched; only the comparison is canonical.
+      expect(vi.mocked(ApiService.post).mock.calls[0][1]).toEqual({
+        host: submitted,
+        public_url: '',
+      });
+      return w;
+    }
+
+    it.each([
+      ['LOCALHOST', 'localhost'],
+      ['Repeater.LAN', 'repeater.lan'],
+      ['0:0:0:0:0:0:0:1', '::1'],
+      ['0000:0000:0000:0000:0000:0000:0000:0001', '::1'],
+      ['FD00:0:0:0:0:0:0:42', 'fd00::42'],
+      ['fd00:0000::0042', 'fd00::42'],
+      ['2001:DB8:0:0:1:0:0:1', '2001:db8::1:0:0:1'],
+      // Python renders IPv4-mapped addresses as hex before 3.13 and dotted from 3.13.
+      ['::FFFF:192.168.1.5', '::ffff:c0a8:105'],
+      ['::FFFF:192.168.1.5', '::ffff:192.168.1.5'],
+      ['192.168.1.50', '192.168.1.50'],
+    ])('confirms %s saved as its canonical form %s', async (submitted, stored) => {
+      const w = await saveHost(submitted, stored);
+      expect(w.text()).toContain('Connection saved.');
+      expect(w.text()).not.toContain('may have been saved');
+      expect(w.find('[data-testid="mcp-save"]').exists()).toBe(false);
+      expect(w.get('[data-testid="mcp-bind-address"]').text()).toContain(stored);
+      await w.get('[data-testid="mcp-edit"]').trigger('click');
+      expect(w.get<HTMLInputElement>('[data-testid="mcp-host"]').element.value).toBe(stored);
+    });
+
+    it.each([
+      ['LOCALHOST', 'otherhost'],
+      ['localhost', 'localhost.'],
+      ['0:0:0:0:0:0:0:1', '::2'],
+      ['fd00::42', 'fd00::4:2'],
+      ['192.168.1.50', '192.168.1.5'],
+      ['::1', '0.0.0.1'],
+    ])('does not confirm %s when the save response stored %s', async (submitted, stored) => {
+      const w = await saveHost(submitted, stored);
+      expect(w.text()).not.toContain('Connection saved.');
+      expect(w.text()).toContain('may have been saved');
+      expect(w.get<HTMLInputElement>('[data-testid="mcp-host"]').element.value).toBe(submitted);
+    });
+
+    it('does not confirm a canonical save response whose fresh readback differs', async () => {
+      const w = await saveHost('LOCALHOST', 'localhost', '0.0.0.0');
+      expect(w.text()).not.toContain('Connection saved.');
+      expect(w.text()).toContain('could not be verified');
+      expect(w.get<HTMLInputElement>('[data-testid="mcp-host"]').element.value).toBe('LOCALHOST');
+    });
+  });
+
+  describe('owner session ending while a raw token is issued or shown', () => {
+    async function reveal(secret: string) {
+      running();
+      vi.mocked(ApiService.post).mockResolvedValue(ok({ token: secret, token_info: tokenInfo }));
+      const w = await panel();
+      await w.get('[data-testid="mcp-token-name"]').setValue('Desk agent');
+      await w.get('[data-testid="mcp-create"]').trigger('click');
+      await flushPromises();
+      expect(rawTokenField()?.value).toBe(secret);
+      return w;
+    }
+    async function pendingCreation() {
+      running();
+      let resolve!: (value: ReturnType<typeof ok>) => void;
+      vi.mocked(ApiService.post).mockImplementation(
+        () =>
+          new Promise((done) => {
+            resolve = done;
+          }),
+      );
+      const w = await panel();
+      await w.get('[data-testid="mcp-token-name"]').setValue('Desk agent');
+      await w.get('[data-testid="mcp-create"]').trigger('click');
+      return {
+        w,
+        respond: async (secret: string) => {
+          resolve(ok({ token: secret, token_info: tokenInfo }));
+          await flushPromises();
+        },
+      };
+    }
+    function expectNoTrace(w: VueWrapper, secret: string) {
+      expect(rawTokenField()).toBeNull();
+      expect(document.querySelector('[aria-labelledby="mcp-token-title"]')).toBeNull();
+      expect(document.body.innerHTML).not.toContain(secret);
+      expect(w.text()).toContain('Your WebUI session ended');
+      expect(w.text()).toContain('revoke the new token');
+    }
+
+    it('hides a revealed token when another tab logs out', async () => {
+      const w = await reveal('synthetic-logout-secret');
+      storageEvent(null);
+      await flushPromises();
+      expectNoTrace(w, 'synthetic-logout-secret');
+    });
+
+    it('hides a revealed token when another tab clears all storage', async () => {
+      const w = await reveal('synthetic-cleared-secret');
+      localStorage.removeItem(SESSION_KEY);
+      window.dispatchEvent(new StorageEvent('storage', { key: null }));
+      await flushPromises();
+      expectNoTrace(w, 'synthetic-cleared-secret');
+    });
+
+    it('keeps a revealed token through unrelated storage changes and a token refresh', async () => {
+      const w = await reveal('synthetic-kept-secret');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'theme', newValue: 'dark' }));
+      storageEvent(sessionJwt(7200));
+      await flushPromises();
+      expect(rawTokenField()?.value).toBe('synthetic-kept-secret');
+      expect(w.text()).not.toContain('Your WebUI session ended');
+    });
+
+    it('does not copy a token after the session ended without a storage event', async () => {
+      const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+      const w = await reveal('synthetic-uncopied-secret');
+      localStorage.removeItem(SESSION_KEY);
+      document.querySelector<HTMLButtonElement>('[data-testid="mcp-copy-token"]')!.click();
+      await flushPromises();
+      expect(writeText).not.toHaveBeenCalled();
+      expectNoTrace(w, 'synthetic-uncopied-secret');
+    });
+
+    it('still copies the token while the session is active', async () => {
+      const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+      await reveal('synthetic-copied-secret');
+      document.querySelector<HTMLButtonElement>('[data-testid="mcp-copy-token"]')!.click();
+      await flushPromises();
+      expect(writeText).toHaveBeenCalledExactlyOnceWith('synthetic-copied-secret');
+      expect(rawTokenField()?.value).toBe('synthetic-copied-secret');
+    });
+
+    it('hides a revealed token once the session expires on its own', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      const w = await reveal('synthetic-expired-secret');
+      vi.advanceTimersByTime(5000);
+      await flushPromises();
+      expect(rawTokenField()?.value).toBe('synthetic-expired-secret');
+      localStorage.setItem(SESSION_KEY, sessionJwt(-60));
+      vi.advanceTimersByTime(1000);
+      await flushPromises();
+      expectNoTrace(w, 'synthetic-expired-secret');
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('stops watching the session once the token is dismissed or the panel unmounts', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      const removeListener = vi.spyOn(window, 'removeEventListener');
+      const w = await reveal('synthetic-dismissed-secret');
+      expect(vi.getTimerCount()).toBe(1);
+      document.querySelector<HTMLButtonElement>('[data-testid="mcp-dismiss-token"]')!.click();
+      await flushPromises();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(w.text()).not.toContain('Your WebUI session ended');
+      w.unmount();
+      expect(removeListener).toHaveBeenCalledWith('storage', expect.any(Function));
+      storageEvent(null);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('discards an in-flight issuance when another tab logs out before it returns', async () => {
+      const { w, respond } = await pendingCreation();
+      storageEvent(null);
+      await respond('synthetic-inflight-secret');
+      expectNoTrace(w, 'synthetic-inflight-secret');
+      expect(ApiService.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('discards an in-flight issuance even if a new session started before it returns', async () => {
+      const { w, respond } = await pendingCreation();
+      storageEvent(null);
+      storageEvent(sessionJwt());
+      await respond('synthetic-relogin-secret');
+      expectNoTrace(w, 'synthetic-relogin-secret');
+    });
+
+    it('discards an in-flight issuance when the session expired before it returns', async () => {
+      const { w, respond } = await pendingCreation();
+      localStorage.setItem(SESSION_KEY, sessionJwt(-60));
+      await respond('synthetic-late-expiry-secret');
+      expectNoTrace(w, 'synthetic-late-expiry-secret');
+    });
+
+    it('reports the backend rejection, not a hidden token, when the request itself was refused', async () => {
+      running();
+      respondWithStatus(403, {
+        success: false,
+        error: 'Log in to the WebUI to manage MCP.',
+        error_code: 'owner_session_required',
+      });
+      const w = await panel();
+      await w.get('[data-testid="mcp-token-name"]').setValue('Desk agent');
+      storageEvent(null);
+      await w.get('[data-testid="mcp-create"]').trigger('click');
+      await flushPromises();
+      expect(w.text()).toContain('Log in to the WebUI to manage MCP.');
+      expect(w.text()).not.toContain('Your WebUI session ended');
+      expect(rawTokenField()).toBeNull();
+    });
   });
 
   it('loads disabled token defaults without writing or treating desired URL as running', async () => {
