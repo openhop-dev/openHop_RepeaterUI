@@ -31,37 +31,37 @@ const outcomes: Record<MCPActivityEntry['status'], { label: string; help: string
     applied: {
       label: 'Applied',
       help: 'Applied to the running repeater.',
-      badge: 'status-badge-green',
+      badge: 'pill-green',
     },
     saved: {
       label: 'Saved',
       help: 'Saved configuration is not proof of running state.',
-      badge: 'status-badge-amber',
+      badge: 'pill-amber',
     },
     accepted: {
       label: 'Accepted locally',
       help: 'Accepted locally; remote delivery is not confirmed.',
-      badge: 'status-badge-muted',
+      badge: 'pill-neutral',
     },
     scheduled: {
       label: 'Scheduled',
       help: 'Scheduled, not completed. Check current service state separately.',
-      badge: 'status-badge-amber',
+      badge: 'pill-amber',
     },
     rejected: {
       label: 'Rejected',
       help: 'Request rejected.',
-      badge: 'status-badge-red',
+      badge: 'pill-red',
     },
     failed: {
       label: 'Failed',
       help: 'Request failed. Inspect current state before another request.',
-      badge: 'status-badge-red',
+      badge: 'pill-red',
     },
     unknown: {
       label: 'Outcome unknown',
       help: 'Inspect current state; do not retry blindly.',
-      badge: 'status-badge-amber',
+      badge: 'pill-amber',
     },
   };
 const flagLabel = (value: boolean | null) => (value === null ? 'Unknown' : value ? 'Yes' : 'No');
@@ -231,7 +231,7 @@ onBeforeUnmount(() => {
       >
         <Spinner size="sm" />Loading agent activity…
       </div>
-      <p v-if="error" data-testid="mcp-activity-error" class="alert-error text-sm" role="alert">
+      <p v-if="error" data-testid="mcp-activity-error" class="notice-error text-sm" role="alert">
         {{ error }}
         <span v-if="loaded">Showing the last verified page; it may be out of date.</span>
       </p>
@@ -257,7 +257,7 @@ onBeforeUnmount(() => {
           <p>Targets: {{ entry.targets.join(', ') }}</p>
           <p>{{ entry.summary.join(' · ') }}</p>
           <p>{{ outcomes[entry.status].help }}</p>
-          <p v-if="entry.restart_required" class="text-accent-amber">Restart required.</p>
+          <p v-if="entry.restart_required" class="text-badge-amber-text">Restart required.</p>
           <p v-if="entry.error_code === 'forbidden'">This agent did not have permission.</p>
           <p class="text-xs">
             Saved: {{ flagLabel(entry.saved) }} · Applied: {{ flagLabel(entry.applied) }} ·

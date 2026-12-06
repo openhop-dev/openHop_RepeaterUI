@@ -87,6 +87,27 @@ afterEach(() => {
 });
 
 describe('owner MCP activity history', () => {
+  it('uses the existing accessible status pills and error notice', async () => {
+    const wrapper = historyPanel();
+    await setOpen(wrapper);
+    for (const [id, expected] of [
+      [5, 'pill-red'],
+      [4, 'pill-amber'],
+      [3, 'pill-amber'],
+      [2, 'pill-amber'],
+      [1, 'pill-green'],
+    ] as const) {
+      expect(wrapper.get(`[data-testid="mcp-activity-${id}"] span`).classes()).toContain(expected);
+    }
+    expect(wrapper.get('[data-testid="mcp-activity-2"] .text-badge-amber-text').text()).toBe(
+      'Restart required.',
+    );
+    vi.mocked(ApiService.get).mockRejectedValue(new Error('synthetic retrieval failure'));
+    await wrapper.get('[data-testid="mcp-activity-refresh"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="mcp-activity-error"]').classes()).toContain('notice-error');
+  });
+
   it('loads the real producer page only on first opening, including fractional Unix seconds', async () => {
     const wrapper = await settingsPanel();
     expect(activityReads()).toHaveLength(0);
