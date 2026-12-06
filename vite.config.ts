@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 
 import { defineConfig, loadEnv, type ResolvedConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import VueI18nPlugin from '@intlify/unplugin-vue-i18n/vite'
 
 // https://vite.dev/config/
 export default defineConfig(async ({ command, mode }) => {
@@ -18,6 +19,9 @@ export default defineConfig(async ({ command, mode }) => {
   return {
     plugins: [
       vue(),
+      VueI18nPlugin({
+        include: fileURLToPath(new URL('./src/locales/**', import.meta.url)),
+      }),
       {
         name: 'frontend-build-provenance',
         apply: 'build',

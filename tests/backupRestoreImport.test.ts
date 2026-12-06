@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import BackupRestore from '@/components/configuration/BackupRestore.vue';
 import ApiService from '@/utils/api';
 import { generatedApiClient } from '@/services/api/generatedClient';
+import { i18n } from '@/i18n';
 
 vi.mock('@/services/api/generatedClient', () => ({
   generatedApiClient: { configImport: { configImportCreate: vi.fn() } },
@@ -35,6 +36,19 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('flat config-import boundary', () => {
+  it.each(['en', 'de'] as const)(
+    'keeps the %s restart notice applicable to non-radio imports',
+    (locale) => {
+      const message = i18n.global.t(
+        'settings.BackupRestore.importedRestart',
+        { message: flatResult.message },
+        { locale },
+      );
+      expect(message).toContain(flatResult.message);
+      expect(message).not.toMatch(/radio|Funkänderungen/i);
+    },
+  );
+
   it('preserves the generated flat result through ApiService', async () => {
     const result = await ApiService.importConfig(importedConfig);
     expect(result).toEqual(flatResult);

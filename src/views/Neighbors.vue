@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { ref, onMounted, computed, watch, onUnmounted } from 'vue';
 import ApiService from '@/utils/api';
 import { useSystemStore } from '@/stores/system';
@@ -22,6 +23,8 @@ import {
 } from '@/utils/meshcoreQr';
 
 defineOptions({ name: 'NeighborsView' });
+const { t } = useI18n();
+
 
 // Get system store for base coordinates
 const systemStore = useSystemStore();
@@ -46,12 +49,12 @@ const error = ref<string | null>(null);
 
 // Hours dropdown
 const selectedHours = ref(getPreference('neighbors_selectedHours', neighborStore.currentHours));
-const hoursOptions = [
-  { label: '2 Days', value: 48 },
-  { label: '7 Days', value: 168 },
-  { label: '14 Days', value: 336 },
-  { label: '30 Days', value: 720 },
-];
+const hoursOptions = computed(() => [
+  { label: t('neighbors.days', 2), value: 48 },
+  { label: t('neighbors.days', 7), value: 168 },
+  { label: t('neighbors.days', 14), value: 336 },
+  { label: t('neighbors.days', 30), value: 720 },
+]);
 const changeHours = async (hours: number) => {
   selectedHours.value = hours;
   neighborStore.currentHours = hours;
@@ -124,6 +127,8 @@ interface DiscoveryResult {
 const showDiscoveryModal = ref(false);
 const discoveryLoading = ref(false);
 const discoveryError = ref<string | null>(null);
+const discoveryErrorKey = ref<string | null>(null);
+const visibleDiscoveryError = computed(() => discoveryErrorKey.value ? t(discoveryErrorKey.value) : discoveryError.value);
 const discoverySession = ref<DiscoverySession | null>(null);
 const discoveryResults = ref<DiscoveryResult[]>([]);
 let discoveryEventSource: EventSource | null = null;
@@ -141,6 +146,8 @@ const pingResult = ref<{
   path_hash_mode?: number;
 } | null>(null);
 const pingError = ref<string | null>(null);
+const pingErrorKey = ref<string | null>(null);
+const visiblePingError = computed(() => pingErrorKey.value ? t(pingErrorKey.value) : pingError.value);
 const pingNodeName = ref<string | null>(null);
 const selectedNeighborForDeletion = ref<Advert | null>(null);
 
@@ -148,8 +155,9 @@ const selectedNeighborForDeletion = ref<Advert | null>(null);
 const showDetailsModal = ref(false);
 const selectedNeighborForDetails = ref<Advert | null>(null);
 const showQrModal = ref(false);
-const qrModalTitle = ref('');
-const qrModalSubtitle = ref('');
+const qrContactName = ref<string | null>(null);
+const qrModalTitle = computed(() => t('neighbors.qrTitle', { name: qrContactName.value || t('neighbors.unnamed') }));
+const qrModalSubtitle = computed(() => t('neighbors.qrSubtitle'));
 const qrModalValue = ref('');
 
 // Region scopes panel. Only offered for repeaters: core answers the anon-regions
@@ -163,6 +171,7 @@ const selectedNeighborForScopes = ref<Advert | null>(null);
 // inherit the first one's spinner or its error.
 const scopesQueryPubkey = ref<string | null>(null);
 const scopesQueryErrors = ref<Record<string, string>>({});
+const scopesQueryMessageKeys = ref<Record<string, { key: string; params?: Record<string, string> }>>({});
 
 const selectedScopesPubkey = computed(
   () => selectedNeighborForScopes.value?.pubkey?.toLowerCase() ?? null,
@@ -178,9 +187,12 @@ const scopesQueryLoading = computed(
   () => scopesQueryPubkey.value !== null && scopesQueryPubkey.value === selectedScopesPubkey.value,
 );
 
-const scopesQueryError = computed(() =>
-  selectedScopesPubkey.value ? (scopesQueryErrors.value[selectedScopesPubkey.value] ?? null) : null,
-);
+const scopesQueryError = computed(() => {
+  const pubkey = selectedScopesPubkey.value;
+  if (!pubkey) return null;
+  const message = scopesQueryMessageKeys.value[pubkey];
+  return message ? t(message.key, message.params || {}) : scopesQueryErrors.value[pubkey] ?? null;
+});
 
 // Convert Advert to Neighbor interface for modal
 const neighborForModal = computed(() => {
@@ -382,7 +394,8 @@ const attachDiscoveryStream = (sessionId: string) => {
 
   source.addEventListener('error', (event) => {
     const data = JSON.parse((event as MessageEvent).data) as { error?: string };
-    discoveryError.value = data.error || 'Discovery failed';
+    discoveryError.value = data.error || null;
+    discoveryErrorKey.value = data.error ? null : 'discovery.failed';
     discoveryLoading.value = false;
     finalized = true;
     closeDiscoveryStream();
@@ -390,7 +403,8 @@ const attachDiscoveryStream = (sessionId: string) => {
 
   source.onerror = () => {
     if (finalized) return;
-    discoveryError.value = 'Discovery stream disconnected unexpectedly';
+    discoveryError.value = null;
+    discoveryErrorKey.value = 'discovery.disconnected';
     discoveryLoading.value = false;
     closeDiscoveryStream();
   };
@@ -401,13 +415,15 @@ const startDiscovery = async () => {
   showDiscoveryModal.value = true;
   discoveryLoading.value = true;
   discoveryError.value = null;
+  discoveryErrorKey.value = null;
   discoverySession.value = null;
   discoveryResults.value = [];
 
   try {
     const response = await ApiService.startNeighborDiscovery(5, 1 << 2, 0, false);
     if (!response.success || !response.data) {
-      discoveryError.value = response.error || 'Failed to start discovery';
+      discoveryError.value = response.error || null;
+      discoveryErrorKey.value = response.error ? null : 'discovery.startFailed';
       discoveryLoading.value = false;
       return;
     }
@@ -416,7 +432,9 @@ const startDiscovery = async () => {
     attachDiscoveryStream(response.data.session_id);
   } catch (error) {
     console.error('Error starting discovery:', error);
-    discoveryError.value = error instanceof Error ? error.message : 'Failed to start discovery';
+    discoveryError.value = error instanceof Error ? error.message : null;
+    discoveryErrorKey.value = error instanceof Error
+      ? (error.name === 'ApiNetworkError' ? 'common.networkError' : null) : 'discovery.startFailed';
     discoveryLoading.value = false;
   }
 };
@@ -426,13 +444,15 @@ const closeDiscoveryModal = () => {
   showDiscoveryModal.value = false;
   discoveryLoading.value = false;
   discoveryError.value = null;
+  discoveryErrorKey.value = null;
   discoverySession.value = null;
   discoveryResults.value = [];
 };
 
-const executePing = async (targetId: string, nodeLabel: string) => {
+const executePing = async (targetId: string, nodeLabel: string | null) => {
   pingResult.value = null;
   pingError.value = null;
+  pingErrorKey.value = null;
   pingLoading.value = true;
   pingNodeName.value = nodeLabel;
   showPingModal.value = true;
@@ -443,12 +463,15 @@ const executePing = async (targetId: string, nodeLabel: string) => {
     if (response.success && response.data) {
       pingResult.value = response.data;
     } else {
-      pingError.value = response.error || 'Unknown error occurred';
+      pingError.value = response.error || null;
+      pingErrorKey.value = response.error ? null : 'common.unknownError';
       console.error('Failed to ping neighbor:', response.error);
     }
   } catch (error) {
     console.error('Error pinging neighbor:', error);
-    pingError.value = error instanceof Error ? error.message : 'Unknown error occurred';
+    pingError.value = error instanceof Error ? error.message : null;
+    pingErrorKey.value = error instanceof Error
+      ? (error.name === 'ApiNetworkError' ? 'common.networkError' : null) : 'common.unknownError';
   } finally {
     pingLoading.value = false;
   }
@@ -462,7 +485,7 @@ const handleMenuPing = async (neighbor: unknown) => {
   const targetHash = parseInt(advert.pubkey.substring(0, hexChars), 16);
   const targetId = `0x${targetHash.toString(16).padStart(hexChars, '0')}`;
 
-  await executePing(targetId, advert.node_name || 'Unknown Node');
+  await executePing(targetId, advert.node_name || null);
 };
 
 const handleDiscoveryPing = async (result: DiscoveryResult) => {
@@ -481,7 +504,8 @@ const handleDiscoveryAdd = async (result: DiscoveryResult) => {
     });
 
     if (!response.success) {
-      discoveryError.value = response.error || 'Failed to add discovered neighbor';
+      discoveryError.value = response.error || null;
+      discoveryErrorKey.value = response.error ? null : 'discovery.addFailed';
       return;
     }
 
@@ -492,8 +516,9 @@ const handleDiscoveryAdd = async (result: DiscoveryResult) => {
     await neighborStore.fetchAll(selectedHours.value);
   } catch (error) {
     console.error('Error adding discovered neighbor:', error);
-    discoveryError.value =
-      error instanceof Error ? error.message : 'Failed to add discovered neighbor';
+    discoveryError.value = error instanceof Error ? error.message : null;
+    discoveryErrorKey.value = error instanceof Error
+      ? (error.name === 'ApiNetworkError' ? 'common.networkError' : null) : 'discovery.addFailed';
   }
 };
 
@@ -501,6 +526,7 @@ const closePingModal = () => {
   showPingModal.value = false;
   pingResult.value = null;
   pingError.value = null;
+  pingErrorKey.value = null;
   pingNodeName.value = null;
 };
 
@@ -546,9 +572,7 @@ const handleShowQr = (neighbor: unknown) => {
   }
 
   const contactName = advert.node_name || 'Neighbor';
-  qrModalTitle.value = `Neighbor QR: ${contactName}`;
-  qrModalSubtitle.value =
-    'Scan in MeshCore app to add this neighbor contact.';
+  qrContactName.value = advert.node_name;
   qrModalValue.value = buildMeshCoreAddContactUrl({
     name: contactName,
     publicKey: advert.pubkey,
@@ -561,7 +585,11 @@ const closeQrModal = () => {
   showQrModal.value = false;
 };
 
-const setScopesQueryError = (pubkey: string, message: string | null) => {
+const setScopesQueryError = (
+  pubkey: string, message: string | null, key?: string, params?: Record<string, string>,
+) => {
+  if (key) scopesQueryMessageKeys.value[pubkey] = { key, params };
+  else delete scopesQueryMessageKeys.value[pubkey];
   const next = { ...scopesQueryErrors.value };
   if (message === null) {
     delete next[pubkey];
@@ -595,7 +623,7 @@ const runScopeQuery = async (neighbor: { pubkey: string }) => {
     const result = response.data;
 
     if (!response.success || !result) {
-      setScopesQueryError(pubkey, response.error || 'Scope query failed');
+      setScopesQueryError(pubkey, response.error || '', response.error ? undefined : 'neighbors.scopeFailed');
       // The repeater may still have stored an answer that outran the HTTP wait.
       await neighborStore.fetchScopes();
       return;
@@ -604,7 +632,7 @@ const runScopeQuery = async (neighbor: { pubkey: string }) => {
     if (result.queried_at == null) {
       // Nothing was recorded because the sweep never got to this neighbour, so
       // there is no row to merge — say that rather than invent a "no reply".
-      setScopesQueryError(pubkey, 'The query did not run — the repeater did not reach it.');
+      setScopesQueryError(pubkey, '', 'neighbors.queryNotRun');
       return;
     }
 
@@ -620,18 +648,18 @@ const runScopeQuery = async (neighbor: { pubkey: string }) => {
     if (result.status === 'timeout') {
       setScopesQueryError(
         pubkey,
-        'No reply. The repeater must be in direct radio range, and it limits ' +
-          'anonymous replies to 4 every 3 minutes.',
+        '', 'neighbors.queryNoReply',
       );
     } else if (result.status === 'send_failed') {
       setScopesQueryError(
         pubkey,
-        'The request could not be transmitted — the duty-cycle budget may be exhausted.',
+        '', 'neighbors.querySendFailed',
       );
     }
   } catch (error) {
     console.error('Error querying neighbor scopes:', error);
-    setScopesQueryError(pubkey, error instanceof Error ? error.message : 'Scope query failed');
+    setScopesQueryError(pubkey, error instanceof Error ? error.message : '',
+      error instanceof Error ? (error.name === 'ApiNetworkError' ? 'common.networkError' : undefined) : 'neighbors.scopeFailed');
   } finally {
     scopesQueryPubkey.value = null;
   }
@@ -661,7 +689,7 @@ const addScopeToRepeater = async (scope: string) => {
     // key is held but never announced.
     const response = await ApiService.createTransportKey(`#${scope}`, 'allow');
     if (response.success === false) {
-      if (pubkey) setScopesQueryError(pubkey, response.error || `Could not add ${scope}`);
+      if (pubkey) setScopesQueryError(pubkey, response.error || '', response.error ? undefined : 'neighbors.addFailed', { scope });
       return;
     }
     // Re-read rather than assume: this is the repeater's own served list, and it
@@ -672,7 +700,8 @@ const addScopeToRepeater = async (scope: string) => {
     if (pubkey) {
       setScopesQueryError(
         pubkey,
-        error instanceof Error ? error.message : `Could not add ${scope}`,
+        error instanceof Error ? error.message : '',
+        error instanceof Error ? (error.name === 'ApiNetworkError' ? 'common.networkError' : undefined) : 'neighbors.addFailed', { scope },
       );
     }
   } finally {
@@ -715,7 +744,7 @@ onUnmounted(() => {
     <div v-if="loading" class="flex items-center justify-center py-12">
       <div class="text-center">
         <Spinner size="lg" class="mx-auto mb-4" />
-        <p class="text-content-secondary dark:text-content-muted">Loading neighbor data...</p>
+        <p class="text-content-secondary dark:text-content-muted">{{ t('neighbors.loading') }}</p>
       </div>
     </div>
 
@@ -739,7 +768,7 @@ onUnmounted(() => {
           />
         </svg>
         <div>
-          <h3 class="text-accent-red dark:text-accent-red font-medium">Error Loading Neighbors</h3>
+          <h3 class="text-accent-red dark:text-accent-red font-medium">{{ t('neighbors.errorTitle') }}</h3>
           <p class="text-accent-red dark:text-accent-red/opacity-heavy text-sm">{{ error }}</p>
         </div>
       </div>
@@ -760,7 +789,7 @@ onUnmounted(() => {
 
       <!-- Global Filter Controls (only show if we have data) -->
       <div v-if="Object.keys(advertsByType).length > 0" class="">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <button
               @click="startDiscovery"
@@ -774,10 +803,10 @@ onUnmounted(() => {
                   d="M12 18h.01M8.5 14.5a5 5 0 017 0M5 11a10 10 0 0114 0M2 7.5a15 15 0 0120 0"
                 />
               </svg>
-              Discover Repeaters
+              {{ t('neighbors.discover') }}
             </button>
           </div>
-          <div class="flex items-center gap-3">
+          <div class="min-w-0 flex flex-wrap items-center gap-3">
             <!-- View Toggle Buttons -->
             <div
               class="hidden lg:flex bg-background-mute dark:bg-surface-elevated/30 backdrop-blur rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light mb p-1"
@@ -791,7 +820,7 @@ onUnmounted(() => {
                     ? 'bg-primary/opacity-medium text-primary border border-primary/opacity-medium'
                     : 'text-content-secondary dark:text-content-muted hover:text-primary hover:bg-primary/opacity-light',
                 ]"
-                title="Comfortable view"
+                :title="t('neighbors.comfortable')"
               >
                 <svg
                   width="18"
@@ -830,7 +859,7 @@ onUnmounted(() => {
                     ? 'bg-primary/opacity-medium text-primary border border-primary/opacity-medium'
                     : 'text-content-secondary dark:text-content-muted hover:text-primary hover:bg-primary/opacity-light',
                 ]"
-                title="Compact view"
+                :title="t('neighbors.compact')"
               >
                 <svg
                   width="18"
@@ -871,9 +900,10 @@ onUnmounted(() => {
             </div>
 
             <!-- Hours Selector -->
-            <div class="flex items-center gap-2">
+            <div class="min-w-0 flex flex-wrap items-center gap-2">
               <select
                 :value="selectedHours"
+                :aria-label="t('neighbors.range')"
                 @change="changeHours(+($event.target as HTMLSelectElement).value)"
                 :disabled="loading"
                 class="text-xs px-2 py-1.5 rounded-lg bg-background-mute dark:bg-white/opacity-subtle text-content-secondary dark:text-content-primary border border-stroke-subtle dark:border-stroke/opacity-medium focus:outline-none focus:border-primary/opacity-heavy disabled:opacity-50"
@@ -895,7 +925,7 @@ onUnmounted(() => {
                     : 'bg-background-mute dark:bg-white/opacity-light text-content-secondary dark:text-content-primary border-stroke-subtle dark:border-stroke/opacity-medium hover:bg-stroke-subtle dark:hover:bg-white/opacity-medium',
                 ]"
               >
-                Map: {{ showAllMapContacts ? 'All Contacts' : 'Zero Hop' }}
+                {{ t('neighbors.map') }} {{ showAllMapContacts ? t('neighbors.allContacts') : t('neighbors.zeroHop') }}
               </button>
 
               <button
@@ -920,12 +950,12 @@ onUnmounted(() => {
                     d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707v6.586a1 1 0 01-1.447.894l-4-2A1 1 0 717 18.586V13.414a1 1 0 00-.293-.707L.293 6.293A1 1 0 010 5.586V3a1 1 0 011-1z"
                   />
                 </svg>
-                Filters
+                {{ t('neighbors.filters') }}
                 <span
                   v-if="hasActiveFilters"
                   class="ml-1 bg-accent-cyan/opacity-medium text-accent-cyan border border-accent-cyan/opacity-medium text-xs px-1.5 py-0.5 rounded-full font-medium"
                 >
-                  Active
+                  {{ t('neighbors.active') }}
                 </span>
               </button>
 
@@ -934,7 +964,7 @@ onUnmounted(() => {
                 @click="resetFilters"
                 class="px-3 py-1.5 text-xs rounded-lg bg-background-mute dark:bg-white/opacity-light text-content-secondary dark:text-content-primary border border-stroke-subtle dark:border-stroke/opacity-medium hover:bg-stroke-subtle dark:hover:bg-white/opacity-medium transition-colors"
               >
-                Clear Filters
+                {{ t('neighbors.clearFilters') }}
               </button>
             </div>
           </div>
@@ -950,15 +980,16 @@ onUnmounted(() => {
             <div>
               <label
                 class="block text-xs font-medium text-content-secondary dark:text-content-muted mb-1"
-                >Zero Hop</label
+                >{{ t('neighbors.zeroHop') }}</label
               >
               <select
                 v-model="filters.zeroHop"
+                :aria-label="t('neighbors.zeroHop')"
                 class="w-full bg-surface dark:bg-surface/opacity-heavy border border-stroke-subtle dark:border-stroke/opacity-medium rounded-lg px-3 py-2 text-content-primary text-sm focus:border-primary/opacity-heavy focus:outline-none"
               >
-                <option value="all">All Nodes</option>
-                <option value="true">Zero Hop Only</option>
-                <option value="false">Multi-Hop Only</option>
+                <option value="all">{{ t('neighbors.allNodes') }}</option>
+                <option value="true">{{ t('neighbors.zeroHopOnly') }}</option>
+                <option value="false">{{ t('neighbors.multiHopOnly') }}</option>
               </select>
             </div>
 
@@ -966,17 +997,18 @@ onUnmounted(() => {
             <div>
               <label
                 class="block text-xs font-medium text-content-secondary dark:text-content-muted mb-1"
-                >Route Type</label
+                >{{ t('neighbors.routeType') }}</label
               >
               <select
                 v-model="filters.routeType"
+                :aria-label="t('neighbors.routeType')"
                 class="w-full bg-surface dark:bg-surface/opacity-heavy border border-stroke-subtle dark:border-stroke/opacity-medium rounded-lg px-3 py-2 text-content-primary text-sm focus:border-primary/opacity-heavy focus:outline-none"
               >
-                <option value="all">All Types</option>
-                <option value="direct">Direct</option>
-                <option value="transport_direct">Transport Direct</option>
-                <option value="flood">Flood</option>
-                <option value="transport_flood">Transport Flood</option>
+                <option value="all">{{ t('neighbors.allTypes') }}</option>
+                <option value="direct">{{ t('map.direct') }}</option>
+                <option value="transport_direct">{{ t('map.transportDirect') }}</option>
+                <option value="flood">{{ t('map.flood') }}</option>
+                <option value="transport_flood">{{ t('map.transportFlood') }}</option>
               </select>
             </div>
 
@@ -984,12 +1016,13 @@ onUnmounted(() => {
             <div>
               <label
                 class="block text-xs font-medium text-content-secondary dark:text-content-muted mb-1"
-                >Search</label
+                >{{ t('neighbors.search') }}</label
               >
               <input
                 v-model="filters.searchText"
+                :aria-label="t('neighbors.search')"
                 type="text"
-                placeholder="Node name or pubkey..."
+                :placeholder="t('neighbors.searchPlaceholder')"
                 class="w-full bg-surface dark:bg-surface/opacity-heavy border border-stroke-subtle dark:border-stroke/opacity-medium rounded-lg px-3 py-2 text-content-primary text-sm focus:border-primary/opacity-heavy focus:outline-none placeholder-content-muted dark:placeholder-content-muted"
               />
             </div>
@@ -1047,15 +1080,15 @@ onUnmounted(() => {
             />
           </svg>
         </div>
-        <h3 class="text-content-primary text-lg font-medium mb-2">No Neighbors Found</h3>
+        <h3 class="text-content-primary text-lg font-medium mb-2">{{ t('neighbors.emptyTitle') }}</h3>
         <p class="text-content-secondary dark:text-content-muted">
-          No mesh neighbors have been discovered in your area yet.
+          {{ t('neighbors.emptyDescription') }}
         </p>
         <button
           @click="loadAllAdverts"
           class="mt-4 px-4 py-2 bg-primary/opacity-medium text-primary border border-primary/opacity-medium rounded-lg hover:bg-primary/opacity-medium transition-colors"
         >
-          Refresh
+          {{ t('neighbors.refresh') }}
         </button>
       </div>
 
@@ -1080,16 +1113,16 @@ onUnmounted(() => {
           </svg>
         </div>
         <h3 class="text-content-primary text-lg font-medium mb-2">
-          No neighbors match your filters
+          {{ t('neighbors.noMatches') }}
         </h3>
         <p class="text-content-secondary dark:text-content-muted mb-4">
-          Try adjusting your filter criteria to see more results.
+          {{ t('neighbors.adjustFilters') }}
         </p>
         <button
           @click="resetFilters"
           class="px-4 py-2 bg-primary/opacity-medium text-primary border border-primary/opacity-medium rounded-lg hover:bg-primary/opacity-medium transition-colors"
         >
-          Clear Filters
+          {{ t('neighbors.clearFilters') }}
         </button>
       </div>
     </template>
@@ -1105,7 +1138,7 @@ onUnmounted(() => {
     <DiscoveryModal
       :show="showDiscoveryModal"
       :loading="discoveryLoading"
-      :error="discoveryError"
+      :error="visibleDiscoveryError"
       :session="discoverySession"
       :results="discoveryResults"
       @close="closeDiscoveryModal"
@@ -1117,9 +1150,9 @@ onUnmounted(() => {
     <!-- Ping Result Modal -->
     <PingResultModal
       :show="showPingModal"
-      :node-name="pingNodeName"
+      :node-name="pingNodeName || t('neighbors.unknownNode')"
       :result="pingResult"
-      :error="pingError"
+      :error="visiblePingError"
       :loading="pingLoading"
       @close="closePingModal"
     />

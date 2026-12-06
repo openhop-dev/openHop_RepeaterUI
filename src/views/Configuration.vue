@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+const { t } = useI18n();
 import { computed, ref, onMounted, watch, type Ref, type ComponentPublicInstance } from 'vue';
 import { useRoute, onBeforeRouteUpdate } from 'vue-router';
 import { useSystemStore } from '@/stores/system';
@@ -168,18 +170,12 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="p-3 sm:p-6 space-y-4 sm:space-y-6">
+  <div class="screen-mobile-page p-3 sm:p-6 space-y-4 sm:space-y-6">
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
       <div>
-        <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary">
-          Configuration
-        </h1>
-        <p
-          class="text-content-secondary dark:text-content-muted mt-1 sm:mt-2 text-ui-label sm:text-ui-body"
-        >
-          System configuration and settings
-        </p>
+        <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary"> {{ t('screens.Configuration.configuration') }} </h1>
+        <p class="text-content-secondary dark:text-content-muted mt-1 sm:mt-2 text-ui-label sm:text-ui-body"> {{ t('screens.Configuration.system_configuration_and_settings') }} </p>
       </div>
 
       <!-- CAD Calibration Tool Banner — shown only when no calibration is saved yet -->
@@ -188,7 +184,7 @@ onMounted(async () => {
           initialLoadComplete && !(systemStore.stats?.config?.radio as any)?.cad?.peak_threshold
         "
         to="/cad-calibration"
-        class="flex-shrink-0 flex items-center gap-4 px-5 py-3 min-w-[280px] rounded-xl border border-primary/opacity-medium bg-primary/opacity-light text-primary hover:bg-primary/opacity-medium transition-colors"
+        class="flex-shrink-0 flex items-center gap-4 px-5 py-3 min-w-0 sm:min-w-[280px] rounded-xl border border-primary/opacity-medium bg-primary/opacity-light text-primary hover:bg-primary/opacity-medium transition-colors"
       >
         <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path
@@ -199,8 +195,8 @@ onMounted(async () => {
           />
         </svg>
         <div>
-          <div class="text-sm font-semibold">CAD Calibration Available</div>
-          <div class="text-xs text-primary/opacity-heavy">Optimise CAD settings →</div>
+          <div class="text-sm font-semibold">{{ t('screens.Configuration.cad_calibration_available') }}</div>
+          <div class="text-xs text-primary/opacity-heavy">{{ t('screens.Configuration.optimise_cad_settings') }}</div>
         </div>
       </router-link>
     </div>
@@ -210,25 +206,25 @@ onMounted(async () => {
       <!-- Loading state — only on initial load -->
       <div
         v-if="!initialLoadComplete && systemStore.isLoading"
-        class="flex items-center justify-center py-12"
+        class="flex flex-wrap items-center justify-center py-12"
       >
         <div class="text-center">
           <Spinner class="mx-auto mb-4" />
-          <div class="text-content-secondary dark:text-content-muted">Loading configuration...</div>
+          <div class="text-content-secondary dark:text-content-muted">{{ t('screens.Configuration.loading_configuration') }}</div>
         </div>
       </div>
 
       <!-- Error state -->
       <div
         v-else-if="initialLoadComplete && !systemStore.stats"
-        class="flex items-center justify-center py-12"
+        class="flex flex-wrap items-center justify-center py-12"
       >
         <div class="text-center">
-          <div class="text-accent-red mb-2">Failed to load configuration</div>
+          <div class="text-accent-red mb-2">{{ t('screens.Configuration.failed_to_load_configuration') }}</div>
           <div class="text-content-secondary dark:text-content-muted text-sm mb-4">
             {{ systemStore.error }}
           </div>
-          <button @click="systemStore.fetchStats()" class="btn-primary">Retry</button>
+          <button @click="systemStore.fetchStats()" class="btn-primary">{{ t('screens.Configuration.retry') }}</button>
         </div>
       </div>
 
@@ -275,3 +271,17 @@ onMounted(async () => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.screen-mobile-page { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 639px) {
+  .screen-mobile-page :deep(.cfg-section) { padding: 1rem; }
+  .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
+  .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }
+  .screen-mobile-page :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  .screen-mobile-page .overflow-x-auto { max-height: 68dvh; overflow: auto; overscroll-behavior: contain; }
+  .screen-mobile-page label:has(input[type='checkbox']) { min-height: 44px; }
+  .screen-mobile-dialog { max-width: 100%; }
+}
+</style>

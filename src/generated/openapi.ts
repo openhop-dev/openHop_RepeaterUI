@@ -341,6 +341,40 @@ export interface MCPLimitsConfig {
   max_response_bytes?: number;
 }
 
+export interface ReleaseNotes {
+  schema_version: 1;
+  /** Stable identifier persisted as seen by the browser */
+  id: string;
+  version: string;
+  core_version: string;
+  content: {
+    en: ReleaseContent;
+    de: ReleaseContent;
+  };
+  contributors: {
+    login: string;
+    url: string;
+  }[];
+  /** External GitHub HTTPS links are rendered only after client validation */
+  changelog_url: string;
+}
+
+export interface ReleaseContent {
+  summary: string;
+  highlights: {
+    /** Known icon IDs are languages, mobile, radio and features; others use a generic icon */
+    id: string;
+    title: string;
+    description: string;
+  }[];
+  fixes: string[];
+  changes: {
+    text: string;
+    url?: string;
+  }[];
+  thanks: string;
+}
+
 export interface NetworkUsageInterface {
   /** Interface name in the current network namespace. */
   source: string;
@@ -6498,6 +6532,47 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       }),
   };
   update = {
+    /**
+     * @description Returns null when the resource is missing or malformed. Applicable is true only for an exact stable installed version match, ignoring an optional v prefix. Development, prerelease and local versions are preview only.
+     *
+     * @tags System
+     * @name ReleaseNotesList
+     * @summary Get offline release notes bundled with this installation
+     * @request GET:/update/release_notes
+     * @secure
+     */
+    releaseNotesList: (params: RequestParams = {}) =>
+      this.request<
+        {
+          success: true;
+          installed: string;
+          applicable: boolean;
+          release: ReleaseNotes | null;
+        },
+        void
+      >({
+        path: `/update/release_notes`,
+        method: 'GET',
+        secure: true,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags System
+     * @name OptionsUpdate
+     * @summary Release notes CORS preflight
+     * @request OPTIONS:/update/release_notes
+     */
+    optionsUpdate: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/update/release_notes`,
+        method: 'OPTIONS',
+        ...params,
+      }),
+
     /**
      * No description
      *

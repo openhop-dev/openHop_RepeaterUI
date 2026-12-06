@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useUiMessageRef, uiMessage } from '@/composables/useScreenMessages';
 import { onMounted, ref, computed, watch } from 'vue';
 import TreeNode from '@/components/ui/TreeNode.vue';
 import KeyModal from '@/components/modals/KeyModal.vue';
@@ -13,6 +15,8 @@ import type { TreeNodeData } from '@/types/tree';
 import Spinner from '@/components/ui/Spinner.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 
+const { t } = useI18n();
+
 defineOptions({ name: 'TransportKeys' });
 
 const treeStore = useTreeStateStore();
@@ -22,7 +26,7 @@ const neighborStore = useNeighborStore();
 // ── Edit state ────────────────────────────────────────────────────────────
 const isEditing = ref(false);
 const isSaving = ref(false);
-const saveError = ref<string | null>(null);
+const saveError = useUiMessageRef(t, null);
 
 // ── Temp ID counter for new (unsaved) nodes ───────────────────────────────
 let _nextTempId = -1;
@@ -44,7 +48,7 @@ watch(statsFloodAllow, (val) => {
 const transportKeysData = ref<TreeNodeData[]>([]);
 let snapshot: TreeNodeData[] | null = null;
 const loading = ref(false);
-const error = ref<string | null>(null);
+const error = useUiMessageRef(t, null);
 
 // ── Modal state ───────────────────────────────────────────────────────────
 const showAddModal = ref(false);
@@ -125,7 +129,7 @@ const loadTransportKeys = async () => {
     if (keysResponse.success && keysResponse.data) {
       transportKeysData.value = buildTreeFromApiData(keysResponse.data as any[]);
     } else {
-      error.value = keysResponse.error || 'Failed to load regions';
+      error.value = keysResponse.error || uiMessage('settings.TransportKeys.failedToLoadRegions');
     }
 
     if (defaultRegionResponse.success) {
@@ -135,10 +139,10 @@ const loadTransportKeys = async () => {
         defaultRegionInput.value = loadedDefault ?? '';
       }
     } else if (!error.value) {
-      error.value = defaultRegionResponse.error || 'Failed to load default region';
+      error.value = defaultRegionResponse.error || uiMessage('settings.TransportKeys.failedToLoadDefaultRegion');
     }
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Unknown error occurred';
+    error.value = err instanceof Error ? err.message : uiMessage('settings.TransportKeys.unknownErrorOccurred');
   } finally {
     loading.value = false;
   }
@@ -148,14 +152,14 @@ const loadTransportKeys = async () => {
 // Sourced from the scope answers neighbours gave, which the repeater stores for
 // the Neighbors page; nothing is queried over the radio from here.
 const discoveredLoading = ref(false);
-const discoveredError = ref<string | null>(null);
+const discoveredError = useUiMessageRef(t, null);
 
 const loadDiscoveredRegions = async () => {
   discoveredLoading.value = true;
   discoveredError.value = null;
   const ok = await neighborStore.fetchScopes();
   if (!ok) {
-    discoveredError.value = 'The repeater did not return the stored scope answers.';
+    discoveredError.value = uiMessage('settings.TransportKeys.theRepeaterDidNotReturnTheStoredScope');
   }
   discoveredLoading.value = false;
 };
@@ -298,7 +302,7 @@ async function saveChanges() {
     isEditing.value = false;
     treeStore.setSelectedNode(null);
   } catch (err) {
-    saveError.value = err instanceof Error ? err.message : 'Save failed';
+    saveError.value = err instanceof Error ? err.message : uiMessage('settings.TransportKeys.saveFailed');
   } finally {
     isSaving.value = false;
   }
@@ -399,44 +403,44 @@ defineExpose({ requestLeave, isEditing });
   <UnsavedChangesModal
     :show="showUnsavedModal"
     :is-saving="isSaving"
-    label="Region Configuration"
+    :label="t('settings.TransportKeys.regionConfiguration')"
     @discard="handleDiscard"
     @save="handleSave"
     @cancel="handleCancel"
   />
 
-  <div class="space-y-12">
+  <div class="min-w-0 max-w-full space-y-12">
     <!-- Header -->
     <div class="cfg-page-heading flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3">
-      <div>
+      <div class="min-w-0">
         <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">
-          Region Configuration
+          {{ t('settings.TransportKeys.regionConfiguration') }}
         </h3>
         <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-          Manage regional key hierarchy
+          {{ t('settings.TransportKeys.manageRegionalKeyHierarchy') }}
         </p>
       </div>
 
       <!-- Action Buttons -->
-      <div class="flex items-center gap-2 flex-shrink-0">
+      <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0">
         <button
           v-if="isEditing"
           @click="addNode"
-          class="cfg-btn-secondary flex items-center gap-1.5"
+          class="min-h-11 min-w-11 max-w-full cfg-btn-secondary flex items-center gap-1.5"
           :disabled="isSaving"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
           </svg>
-          Add Region
+          {{ t('settings.TransportKeys.addRegion') }}
         </button>
         <template v-if="!isEditing">
-          <button @click="startEditing" class="cfg-btn-primary">Edit Settings</button>
+          <button @click="startEditing" class="min-h-11 min-w-11 max-w-full cfg-btn-primary">{{ t('settings.TransportKeys.editSettings') }}</button>
         </template>
         <template v-else>
-          <button @click="cancelEditing" :disabled="isSaving" class="cfg-btn-secondary">Cancel</button>
-          <button @click="saveChanges" :disabled="isSaving" class="cfg-btn-primary">
-            {{ isSaving ? 'Saving…' : 'Save Changes' }}
+          <button @click="cancelEditing" :disabled="isSaving" class="min-h-11 min-w-11 max-w-full cfg-btn-secondary">{{ t('settings.TransportKeys.cancel') }}</button>
+          <button @click="saveChanges" :disabled="isSaving" class="min-h-11 min-w-11 max-w-full cfg-btn-primary">
+            {{ isSaving ? t('settings.TransportKeys.saving') : t('settings.TransportKeys.saveChanges') }}
           </button>
         </template>
       </div>
@@ -448,14 +452,14 @@ defineExpose({ requestLeave, isEditing });
     </div>
 
     <!-- Unscoped Flood Control -->
-    <div class="cfg-section">
+    <div class="cfg-section min-w-0 max-w-full">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h4 class="text-xs sm:text-sm font-medium text-content-primary mb-1">
-            Unscoped Flood Policy (*)
+            {{ t('settings.TransportKeys.unscopedFloodPolicy') }}
           </h4>
           <p class="text-content-secondary dark:text-content-muted text-[10px] sm:text-xs">
-            Allow or Deny unscoped flood packets
+            {{ t('settings.TransportKeys.allowOrDenyUnscopedFloodPackets') }}
           </p>
         </div>
         <div
@@ -467,53 +471,53 @@ defineExpose({ requestLeave, isEditing });
           <button
             @click="handleUnscopedFloodPolicyChange('deny')"
             :class="[
-              'px-2 sm:px-3 py-1 text-[10px] sm:text-xs font-medium rounded transition-colors',
+              'min-h-11 min-w-11 px-2 sm:px-3 py-1 text-[10px] sm:text-xs font-medium rounded transition-colors',
               unscopedFloodPolicy === 'deny'
                 ? 'bg-accent-red/opacity-medium text-accent-red border border-accent-red/opacity-heavy'
                 : 'text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-secondary',
             ]"
           >
-            DENY
+            {{ t('settings.TransportKeys.deny') }}
           </button>
           <button
             @click="handleUnscopedFloodPolicyChange('allow')"
             :class="[
-              'px-2 sm:px-3 py-1 text-[10px] sm:text-xs font-medium rounded transition-colors',
+              'min-h-11 min-w-11 px-2 sm:px-3 py-1 text-[10px] sm:text-xs font-medium rounded transition-colors',
               unscopedFloodPolicy === 'allow'
                 ? 'bg-accent-green/opacity-medium text-accent-green border border-accent-green/opacity-heavy'
                 : 'text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-secondary',
             ]"
           >
-            ALLOW
+            {{ t('settings.TransportKeys.allow') }}
           </button>
         </div>
       </div>
     </div>
 
     <!-- Default Region Control -->
-    <div class="cfg-section">
+    <div class="cfg-section min-w-0 max-w-full">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h4 class="text-xs sm:text-sm font-medium text-content-primary mb-1">
-            Default Region Scope
+            {{ t('settings.TransportKeys.defaultRegionScope') }}
           </h4>
           <p class="text-content-secondary dark:text-content-muted text-[10px] sm:text-xs">
-            Used for locally-originated flood adverts. Current: {{ defaultRegion || '<null>' }}
+            {{ t('settings.TransportKeys.usedForLocallyOriginatedFloodAdvertsCurrent') }} {{ defaultRegion || '<null>' }}
           </p>
         </div>
         <div class="w-full sm:w-auto sm:min-w-[320px] flex items-center gap-2">
           <input
             v-model="defaultRegionInput"
             :disabled="!isEditing || isSaving"
-            class="cfg-input flex-1"
-            placeholder="Region name or &lt;null&gt;"
+            class="cfg-input min-h-11 min-w-0 flex-1"
+            :placeholder="t('settings.TransportKeys.regionNameOrNull')"
           />
           <button
             @click="defaultRegionInput = ''"
             :disabled="!isEditing || isSaving"
-            class="cfg-btn-secondary whitespace-nowrap"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-secondary whitespace-nowrap"
           >
-            Clear
+            {{ t('settings.TransportKeys.clear') }}
           </button>
         </div>
       </div>
@@ -522,34 +526,34 @@ defineExpose({ requestLeave, isEditing });
     <!-- Regions + Discovered Regions: side by side on desktop, stacked on mobile -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
     <!-- Tree Viewer -->
-    <div class="cfg-section space-y-4 h-full flex flex-col" @click="isEditing && treeStore.setSelectedNode(null)">
+    <div class="cfg-section min-w-0 max-w-full space-y-4 h-full flex flex-col" @click="isEditing && treeStore.setSelectedNode(null)">
       <div>
-        <h3 class="text-lg font-semibold text-content-primary">Regions</h3>
+        <h3 class="text-lg font-semibold text-content-primary">{{ t('settings.TransportKeys.regions') }}</h3>
         <p class="text-content-secondary dark:text-content-muted text-xs mt-1">
-          Regional key hierarchy carried by this repeater.
+          {{ t('settings.TransportKeys.regionalKeyHierarchyCarriedByThisRepeater') }}
         </p>
       </div>
 
       <!-- Loading State -->
       <div v-if="loading" class="flex items-center py-8">
         <Spinner />
-        <span class="ml-2 text-content-secondary dark:text-content-muted">Loading regions…</span>
+        <span class="ml-2 text-content-secondary dark:text-content-muted">{{ t('settings.TransportKeys.loadingRegions') }}</span>
       </div>
 
       <!-- Error State -->
       <div v-else-if="error" class="text-center py-8">
-        <div class="text-accent-red mb-2">⚠️ Error loading regions</div>
+        <div class="text-accent-red mb-2">{{ t('settings.TransportKeys.errorLoadingRegions') }}</div>
         <div class="text-content-secondary dark:text-content-muted text-sm">{{ error }}</div>
-        <button @click="loadTransportKeys" class="cfg-btn-secondary mt-4">
-          Retry
+        <button @click="loadTransportKeys" class="min-h-11 min-w-11 max-w-full cfg-btn-secondary mt-4">
+          {{ t('settings.TransportKeys.retry') }}
         </button>
       </div>
 
       <!-- Empty State -->
       <div v-else-if="transportKeysData.length === 0" class="text-center py-8">
-        <div class="text-content-muted mb-2">No regions found</div>
+        <div class="text-content-muted mb-2">{{ t('settings.TransportKeys.noRegionsFound') }}</div>
         <div class="text-content-muted/opacity-heavy text-sm">
-          Click "Edit Settings" then "Add Region" to get started
+          {{ t('settings.TransportKeys.clickEditSettingsThenAddRegionToGet') }}
         </div>
       </div>
 
@@ -569,7 +573,7 @@ defineExpose({ requestLeave, isEditing });
           />
         </div>
         <p v-if="isEditing" class="text-content-muted text-xs">
-          To add a child region, click on a region to select it, then click "Add Region".
+          {{ t('settings.TransportKeys.toAddAChildRegionClickOnA') }}
         </p>
       </template>
     </div>

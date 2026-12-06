@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import ApiService, { API_SERVER_URL } from '@/utils/api';
+import ApiService, { API_SERVER_URL, ApiNetworkError } from '@/utils/api';
 import { getToken, isTokenExpired } from '@/utils/auth';
 import { useAppRuntimeStore } from '@/stores/appRuntime';
 import Spinner from '@/components/ui/Spinner.vue';
 
 defineOptions({ name: 'LogsView' });
+const { t, locale } = useI18n();
 
 type StreamState = 'connecting' | 'live' | 'paused' | 'reconnecting' | 'offline';
 
@@ -34,6 +36,10 @@ const allLevels = ref<Set<string>>(new Set());
 const loadingInitial = ref(true);
 const refreshing = ref(false);
 const error = ref<string | null>(null);
+const errorKey = ref<string | null>(null);
+const visibleError = computed(() =>
+  errorKey.value ? t(errorKey.value) : error.value,
+);
 const streamState = ref<StreamState>('connecting');
 const liveStreamingEnabled = ref(true);
 const followTail = ref(true);
@@ -71,7 +77,7 @@ const cleanLogMessage = (entry: LogEntry): string => {
 
 const formatTime = (timestamp: string): string => {
   const date = new Date(timestamp);
-  return date.toLocaleTimeString('en-US', {
+  return date.toLocaleTimeString(locale.value === 'de' ? 'de-DE' : 'en-US', {
     hour12: false,
     hour: '2-digit',
     minute: '2-digit',
@@ -81,7 +87,7 @@ const formatTime = (timestamp: string): string => {
 
 const formatDateTime = (timestamp: string): string => {
   const date = new Date(timestamp);
-  return date.toLocaleString('en-US', {
+  return date.toLocaleString(locale.value === 'de' ? 'de-DE' : 'en-US', {
     hour12: false,
     year: 'numeric',
     month: 'short',
@@ -131,11 +137,11 @@ const streamStatusClass = computed(() => {
 
 const streamStatusLabel = computed(() => {
   const labelMap: Record<StreamState, string> = {
-    connecting: 'Connecting',
-    live: 'Live',
-    paused: 'Paused',
-    reconnecting: 'Reconnecting',
-    offline: 'Offline',
+    connecting: t('logs.connecting'),
+    live: t('logs.live'),
+    paused: t('logs.paused'),
+    reconnecting: t('logs.reconnecting'),
+    offline: t('logs.offline'),
   };
   return labelMap[streamState.value];
 });
@@ -323,9 +329,13 @@ async function loadLogs(mode: 'initial' | 'refresh' = 'refresh') {
     const response = await ApiService.getLogs();
     ingestLogs(response.logs, { replace: true });
     error.value = null;
+    errorKey.value = null;
   } catch (err) {
     console.error('Error loading logs:', err);
-    error.value = err instanceof Error ? err.message : 'Failed to load logs';
+    error.value = err instanceof Error ? err.message : null;
+    errorKey.value = err instanceof ApiNetworkError
+      ? 'common.networkError'
+      : err instanceof Error ? null : 'logs.loadFailed';
     if (!allLogs.value.length) {
       streamState.value = 'offline';
     }
@@ -385,6 +395,7 @@ function connectStream() {
     }
     lastEventAt.value = new Date().toISOString();
     error.value = null;
+    errorKey.value = null;
   };
 
   source.addEventListener('connected', (event) => {
@@ -413,6 +424,7 @@ function connectStream() {
       streamState.value = 'live';
       lastEventAt.value = new Date().toISOString();
       error.value = null;
+      errorKey.value = null;
     } catch (err) {
       console.error('Failed to parse log stream payload:', err);
     }
@@ -527,10 +539,10 @@ onBeforeUnmount(() => {
       <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h1 class="text-content-primary text-ui-title sm:text-ui-title-lg font-semibold mb-1 sm:mb-2">
-            System Logs
+            {{ t('logs.title') }}
           </h1>
           <p class="text-content-secondary dark:text-content-muted text-ui-label sm:text-ui-body max-w-2xl">
-            Live tail for repeater logs with pause, follow, search, and logger-level filtering.
+            {{ t('logs.description') }}
           </p>
         </div>
 
@@ -545,40 +557,40 @@ onBeforeUnmount(() => {
             {{ streamStatusLabel }}
           </span>
           <button @click="toggleLiveStreaming" class="btn-secondary">
-            {{ liveStreamingEnabled ? 'Pause Live' : 'Resume Live' }}
+            {{ liveStreamingEnabled ? t('logs.pause') : t('logs.resume') }}
           </button>
           <button @click="loadLogs('refresh')" :disabled="refreshing" class="btn-primary flex items-center gap-2">
             <svg class="w-4 h-4" :class="{ 'animate-spin': refreshing }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
             </svg>
-            {{ refreshing ? 'Refreshing…' : 'Refresh Snapshot' }}
+            {{ refreshing ? t('logs.refreshing') : t('logs.refresh') }}
           </button>
         </div>
       </div>
 
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div class="rounded-xl border border-stroke-subtle dark:border-stroke/opacity-medium bg-background-mute/opacity-heavy dark:bg-white/opacity-subtle px-4 py-3">
-          <div class="text-xs uppercase tracking-wide text-content-muted">Visible</div>
+          <div class="text-xs uppercase tracking-wide text-content-muted">{{ t('logs.visible') }}</div>
           <div class="mt-1 text-xl font-semibold text-content-primary">{{ filteredLogCount }}</div>
-          <div class="text-xs text-content-secondary dark:text-content-muted">of {{ totalLogCount }} retained lines</div>
+          <div class="text-xs text-content-secondary dark:text-content-muted">{{ t('logs.retained', totalLogCount) }}</div>
         </div>
         <div class="rounded-xl border border-stroke-subtle dark:border-stroke/opacity-medium bg-background-mute/opacity-heavy dark:bg-white/opacity-subtle px-4 py-3">
-          <div class="text-xs uppercase tracking-wide text-content-muted">Logger Filters</div>
+          <div class="text-xs uppercase tracking-wide text-content-muted">{{ t('logs.loggerFilters') }}</div>
           <div class="mt-1 text-xl font-semibold text-content-primary">{{ visibleLoggerCount }}</div>
-          <div class="text-xs text-content-secondary dark:text-content-muted">of {{ allLoggers.size }} selected</div>
+          <div class="text-xs text-content-secondary dark:text-content-muted">{{ t('logs.ofSelected', { count: allLoggers.size }) }}</div>
         </div>
         <div class="rounded-xl border border-stroke-subtle dark:border-stroke/opacity-medium bg-background-mute/opacity-heavy dark:bg-white/opacity-subtle px-4 py-3">
-          <div class="text-xs uppercase tracking-wide text-content-muted">Level Filters</div>
+          <div class="text-xs uppercase tracking-wide text-content-muted">{{ t('logs.levelFilters') }}</div>
           <div class="mt-1 text-xl font-semibold text-content-primary">{{ visibleLevelCount }}</div>
-          <div class="text-xs text-content-secondary dark:text-content-muted">of {{ allLevels.size }} selected</div>
+          <div class="text-xs text-content-secondary dark:text-content-muted">{{ t('logs.ofSelected', { count: allLevels.size }) }}</div>
         </div>
         <div class="rounded-xl border border-stroke-subtle dark:border-stroke/opacity-medium bg-background-mute/opacity-heavy dark:bg-white/opacity-subtle px-4 py-3">
-          <div class="text-xs uppercase tracking-wide text-content-muted">Last Activity</div>
+          <div class="text-xs uppercase tracking-wide text-content-muted">{{ t('logs.lastActivity') }}</div>
           <div class="mt-1 text-sm font-semibold text-content-primary">
-            {{ lastEventAt ? formatDateTime(lastEventAt) : 'Waiting for stream' }}
+            {{ lastEventAt ? formatDateTime(lastEventAt) : t('logs.waiting') }}
           </div>
           <div class="text-xs text-content-secondary dark:text-content-muted">
-            {{ pendingNewLogs ? `${pendingNewLogs} new line${pendingNewLogs === 1 ? '' : 's'} waiting` : 'Up to date' }}
+            {{ pendingNewLogs ? t('logs.pending', pendingNewLogs) : t('logs.upToDate') }}
           </div>
         </div>
       </div>
@@ -587,27 +599,27 @@ onBeforeUnmount(() => {
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
           <div class="xl:col-span-8">
             <label class="block text-xs font-semibold uppercase tracking-wide text-content-muted mb-2">
-              Search Logs
+              {{ t('logs.search') }}
             </label>
             <input
               v-model="searchQuery"
               type="text"
               class="cfg-input"
-              placeholder="Search logger, message, exception, module..."
+              :placeholder="t('logs.searchPlaceholder')"
             />
           </div>
           <div class="xl:col-span-4">
             <label class="block text-xs font-semibold uppercase tracking-wide text-content-muted mb-2">
-              Actions
+              {{ t('logs.actions') }}
             </label>
             <div class="flex flex-wrap items-center gap-2 xl:justify-end">
               <button @click="followTail = !followTail" class="btn-secondary">
-                {{ followTail ? 'Following Tail' : 'Follow Off' }}
+                {{ followTail ? t('logs.following') : t('logs.followOff') }}
               </button>
               <button v-if="pendingNewLogs" @click="jumpToLatest" class="btn-primary">
-                Jump to Latest ({{ pendingNewLogs }})
+                {{ t('logs.jump', { count: pendingNewLogs }) }}
               </button>
-              <button @click="resetFilters" class="btn-secondary">Reset Filters</button>
+              <button @click="resetFilters" class="btn-secondary">{{ t('logs.reset') }}</button>
             </div>
           </div>
         </div>
@@ -616,12 +628,12 @@ onBeforeUnmount(() => {
           <div class="rounded-xl border border-stroke-subtle dark:border-stroke/opacity-medium bg-background-mute/opacity-heavy dark:bg-white/[0.03] p-4">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div>
-                <div class="text-sm font-semibold text-content-primary">Level Filters</div>
-                <div class="text-xs text-content-secondary dark:text-content-muted">{{ visibleLevelCount }} of {{ allLevels.size }} selected</div>
+                <div class="text-sm font-semibold text-content-primary">{{ t('logs.levelFilters') }}</div>
+                <div class="text-xs text-content-secondary dark:text-content-muted">{{ t('logs.selection', { selected: visibleLevelCount, total: allLevels.size }) }}</div>
               </div>
               <div class="flex items-center gap-2">
-                <button @click="selectAllLevels" class="btn-success-xs">All</button>
-                <button @click="clearAllLevels" class="btn-danger-xs">None</button>
+                <button @click="selectAllLevels" class="btn-success-xs">{{ t('logs.all') }}</button>
+                <button @click="clearAllLevels" class="btn-danger-xs">{{ t('logs.none') }}</button>
               </div>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -645,8 +657,8 @@ onBeforeUnmount(() => {
               class="w-full flex items-center justify-between px-4 py-3 text-left"
             >
               <div>
-                <div class="text-sm font-semibold text-content-primary">Logger Filters</div>
-                <div class="text-xs text-content-secondary dark:text-content-muted">{{ visibleLoggerCount }} of {{ allLoggers.size }} selected</div>
+                <div class="text-sm font-semibold text-content-primary">{{ t('logs.loggerFilters') }}</div>
+                <div class="text-xs text-content-secondary dark:text-content-muted">{{ t('logs.selection', { selected: visibleLoggerCount, total: allLoggers.size }) }}</div>
               </div>
               <svg class="w-4 h-4 text-content-muted transition-transform" :class="{ 'rotate-180': showLoggerFilters }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
@@ -659,11 +671,11 @@ onBeforeUnmount(() => {
                   v-model="loggerSearch"
                   type="text"
                   class="cfg-input lg:max-w-sm"
-                  placeholder="Find a logger..."
+                  :placeholder="t('logs.loggerPlaceholder')"
                 />
                 <div class="flex flex-wrap items-center gap-2">
-                  <button @click="selectAllLoggers" class="btn-success-xs">All Loggers</button>
-                  <button @click="clearAllLoggers" class="btn-danger-xs">Clear Loggers</button>
+                  <button @click="selectAllLoggers" class="btn-success-xs">{{ t('logs.allLoggers') }}</button>
+                  <button @click="clearAllLoggers" class="btn-danger-xs">{{ t('logs.clearLoggers') }}</button>
                 </div>
               </div>
 
@@ -684,7 +696,7 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
                 <div v-else class="text-sm text-content-secondary dark:text-content-muted py-6 text-center">
-                  No loggers match this filter.
+                  {{ t('logs.noLoggers') }}
                 </div>
               </div>
             </div>
@@ -696,18 +708,18 @@ onBeforeUnmount(() => {
     <div class="glass-card backdrop-blur border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] overflow-hidden">
       <div v-if="loadingInitial && allLogs.length === 0" class="p-8 text-center">
         <Spinner class="mx-auto mb-4" />
-        <p class="text-content-secondary dark:text-content-muted">Loading log history...</p>
+        <p class="text-content-secondary dark:text-content-muted">{{ t('logs.loading') }}</p>
       </div>
 
-      <div v-else-if="error && allLogs.length === 0" class="p-8 text-center">
+      <div v-else-if="visibleError && allLogs.length === 0" class="p-8 text-center">
         <div class="text-accent-red mb-4">
           <svg class="w-12 h-12 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
         </div>
-        <h3 class="text-content-primary text-lg font-medium mb-2">Error Loading Logs</h3>
-        <p class="text-content-secondary dark:text-content-muted mb-4">{{ error }}</p>
-        <button @click="loadLogs('refresh')" class="btn-primary">Try Again</button>
+        <h3 class="text-content-primary text-lg font-medium mb-2">{{ t('logs.errorTitle') }}</h3>
+        <p class="text-content-secondary dark:text-content-muted mb-4">{{ visibleError }}</p>
+        <button @click="loadLogs('refresh')" class="btn-primary">{{ t('logs.tryAgain') }}</button>
       </div>
 
       <div v-else class="relative">
@@ -717,8 +729,8 @@ onBeforeUnmount(() => {
           @scroll="handleLogScroll"
         >
           <div v-if="filteredLogs.length === 0" class="p-10 text-center text-content-secondary">
-            <h3 class="text-lg font-medium text-content-primary mb-2">No Logs to Display</h3>
-            <p class="text-sm text-content-muted">The current search and filter settings removed every retained line.</p>
+            <h3 class="text-lg font-medium text-content-primary mb-2">{{ t('logs.emptyTitle') }}</h3>
+            <p class="text-sm text-content-muted">{{ t('logs.emptyDescription') }}</p>
           </div>
 
           <div v-else class="divide-y divide-stroke-subtle dark:divide-white/opacity-subtle">
@@ -747,30 +759,30 @@ onBeforeUnmount(() => {
                   <div v-if="selectedLogId === log.id" class="mt-3 rounded-xl border border-stroke-subtle dark:border-white/opacity-light bg-background-mute dark:bg-black/opacity-medium p-3 space-y-3 text-xs text-content-secondary">
                     <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
                       <div>
-                        <div class="uppercase tracking-wide text-content-muted">Timestamp</div>
+                        <div class="uppercase tracking-wide text-content-muted">{{ t('logs.timestamp') }}</div>
                         <div class="mt-1 text-content-primary">{{ formatDateTime(log.timestamp) }}</div>
                       </div>
                       <div>
-                        <div class="uppercase tracking-wide text-content-muted">Logger</div>
+                        <div class="uppercase tracking-wide text-content-muted">{{ t('logs.logger') }}</div>
                         <div class="mt-1 text-content-primary">{{ extractLoggerName(log) }}</div>
                       </div>
                       <div>
-                        <div class="uppercase tracking-wide text-content-muted">Module</div>
+                        <div class="uppercase tracking-wide text-content-muted">{{ t('logs.module') }}</div>
                         <div class="mt-1 text-content-primary">{{ log.module || '—' }}</div>
                       </div>
                       <div>
-                        <div class="uppercase tracking-wide text-content-muted">Line</div>
+                        <div class="uppercase tracking-wide text-content-muted">{{ t('logs.line') }}</div>
                         <div class="mt-1 text-content-primary">{{ log.line ?? '—' }}</div>
                       </div>
                     </div>
 
                     <div>
-                      <div class="uppercase tracking-wide text-content-muted mb-1">Full Message</div>
+                      <div class="uppercase tracking-wide text-content-muted mb-1">{{ t('logs.fullMessage') }}</div>
                       <pre class="whitespace-pre-wrap break-words text-content-primary">{{ log.message }}</pre>
                     </div>
 
                     <div v-if="log.exception">
-                      <div class="uppercase tracking-wide text-content-muted mb-1">Exception</div>
+                      <div class="uppercase tracking-wide text-content-muted mb-1">{{ t('logs.exception') }}</div>
                       <pre class="whitespace-pre-wrap break-words text-accent-red/opacity-heavy">{{ log.exception }}</pre>
                     </div>
                   </div>
@@ -782,7 +794,7 @@ onBeforeUnmount(() => {
 
         <div v-if="!followTail && pendingNewLogs" class="absolute bottom-4 right-4">
           <button @click="jumpToLatest" class="rounded-full border border-primary/opacity-heavy bg-primary/opacity-medium hover:bg-primary/opacity-medium text-primary px-4 py-2 shadow-lg">
-            {{ pendingNewLogs }} new line{{ pendingNewLogs === 1 ? '' : 's' }}
+            {{ t('logs.newLines', pendingNewLogs) }}
           </button>
         </div>
       </div>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { ref, computed, onMounted, watch } from 'vue';
+import { ApiNetworkError } from '@/utils/api';
 import { streamingGet } from '@/utils/streamingFetch';
 import { usePacketStore } from '@/stores/packets';
 import { useWebSocketStore } from '@/stores/websocket';
@@ -7,6 +9,7 @@ import { useManagedPolling } from '@/composables/useManagedPolling';
 import ChartCard from '@/components/ui/ChartCard.vue';
 
 defineOptions({ name: 'PacketTypesChart' });
+const { t } = useI18n();
 
 const cssVar = (name: string, fallback: string): string => {
   if (typeof window === 'undefined') return fallback;
@@ -49,7 +52,12 @@ const wsStore = useWebSocketStore();
 const isLoading = ref(true);
 const isRefreshing = ref(false);
 const errorMessage = ref<string | null>(null);
-const chartStatus = ref('Connecting...');
+const chartStatusKey = ref('charts.connecting');
+const chartStatus = computed(() => t(chartStatusKey.value));
+const errorKey = ref<string | null>(null);
+const visibleError = computed(() =>
+  errorKey.value ? t(errorKey.value) : errorMessage.value,
+);
 const hoveredBucket = ref<BucketData | null>(null);
 
 // Semantic bucket definitions with distinct sub-colors
@@ -128,13 +136,14 @@ const totalPackets = computed(() => {
 });
 
 const fetchChartData = async () => {
-  chartStatus.value = 'Connecting...';
+  chartStatusKey.value = 'charts.connecting';
   errorMessage.value = null;
+  errorKey.value = null;
   if (!isLoading.value) isRefreshing.value = true;
   try {
     const response = await streamingGet('/packet_type_graph_data', undefined, {
       onPhaseChange: (phase) => {
-        chartStatus.value = phase === 'receiving' ? 'Receiving data...' : 'Connecting...';
+        chartStatusKey.value = phase === 'receiving' ? 'charts.receiving' : 'charts.connecting';
       },
     });
 
@@ -167,17 +176,21 @@ const fetchChartData = async () => {
         isLoading.value = false;
         isRefreshing.value = false;
       } else {
-        errorMessage.value = 'No series data in server response';
+        errorKey.value = 'packetTypes.noSeries';
         isLoading.value = false;
         isRefreshing.value = false;
       }
     } else {
-      errorMessage.value = 'Invalid response from server';
+      errorMessage.value = response?.error || null;
+      errorKey.value = response?.error ? null : 'packetTypes.invalidResponse';
       isLoading.value = false;
       isRefreshing.value = false;
     }
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : 'Failed to load data';
+    errorMessage.value = error instanceof Error ? error.message : null;
+    errorKey.value = error instanceof ApiNetworkError
+      ? 'common.networkError'
+      : error instanceof Error ? null : 'packetTypes.loadFailed';
     isLoading.value = false;
     isRefreshing.value = false;
   }
@@ -213,6 +226,7 @@ const updateFromRealtimeBreakdown = () => {
   // Make sure UI leaves loading/error state after realtime update
   isLoading.value = false;
   errorMessage.value = null;
+  errorKey.value = null;
 };
 
 // Calculate percentage for bar height (90% max to leave 10% headroom)
@@ -248,10 +262,10 @@ useManagedPolling(fetchChartData, {
   <div class="glass-card rounded-[10px] p-4 lg:p-6">
     <div class="flex items-baseline justify-between mb-3 lg:mb-4">
       <h3 class="text-content-primary text-lg lg:text-xl font-semibold">
-        Packet Types
+        {{ t('packetTypes.title') }}
       </h3>
       <p class="text-content-secondary dark:text-content-muted text-xs lg:text-sm uppercase">
-        Distribution by Type
+        {{ t('packetTypes.distribution') }}
       </p>
     </div>
 
@@ -259,16 +273,17 @@ useManagedPolling(fetchChartData, {
       class="h-48 lg:h-56"
       :is-loading="isLoading"
       :is-updating="isRefreshing"
-      :error="errorMessage"
+      :error="visibleError"
+      :error-key="errorKey"
       :status="chartStatus"
       @retry="fetchChartData"
     >
       <div
-        v-if="buckets.length === 0 && !isLoading && !errorMessage"
+        v-if="buckets.length === 0 && !isLoading && !visibleError"
         class="absolute inset-0 flex items-center justify-center"
       >
         <div class="text-content-secondary dark:text-content-primary text-sm lg:text-base">
-          No packet data available
+          {{ t('packetTypes.empty') }}
         </div>
       </div>
 
@@ -280,7 +295,7 @@ useManagedPolling(fetchChartData, {
           class="absolute top-2 left-1/2 -translate-x-1/2 bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke rounded-lg px-3 py-2 z-10 pointer-events-none min-w-48"
         >
           <div class="text-content-primary text-sm font-medium mb-1">
-            {{ hoveredBucket.name }} · {{ hoveredBucket.total.toLocaleString() }}
+            {{ t('packetGroups.' + hoveredBucket.name) }} · {{ hoveredBucket.total.toLocaleString() }}
           </div>
           <div
             v-for="item in hoveredBucket.items"
@@ -330,7 +345,7 @@ useManagedPolling(fetchChartData, {
 
             <!-- Label -->
             <span class="text-content-secondary dark:text-content-muted text-xs mt-2 text-center">{{
-              bucket.name
+              t('packetGroups.' + bucket.name)
             }}</span>
           </div>
         </div>
@@ -358,7 +373,7 @@ useManagedPolling(fetchChartData, {
       v-if="buckets.length > 0"
       class="mt-3 text-xs text-content-secondary dark:text-content-muted text-center"
     >
-      Total: {{ totalPackets.toLocaleString() }} packets
+      {{ t('packetTypes.total', { count: totalPackets.toLocaleString() }, totalPackets) }}
     </div>
   </div>
 </template>

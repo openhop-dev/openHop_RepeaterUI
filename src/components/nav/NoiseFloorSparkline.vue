@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+const { t, locale } = useI18n();
 import { computed, watch } from 'vue'
 import { usePacketStore } from '@/stores/packets'
 import { useSystemStore } from '@/stores/system'
@@ -127,10 +129,10 @@ const series = computed<NoiseSeries[]>(() => {
         class="flex items-center justify-between text-[10px] text-content-muted uppercase tracking-wide mb-1"
       >
         <span>
-          Noise Floor<template v-if="entry.label"> • {{ entry.label }}</template>
+          {{ t('interface.noise') }}<template v-if="entry.label"> • {{ entry.label }}</template>
         </span>
         <span class="text-content-primary normal-case tracking-normal font-medium">
-          {{ entry.current.toFixed(1) }} dBm
+          {{ entry.current.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }} dBm
         </span>
       </div>
       <InteractiveSparkline :data="entry.data" unit="dBm" :color="entry.color" />

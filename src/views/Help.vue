@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 defineOptions({ name: 'HelpView' });
+const { t } = useI18n();
 </script>
 
 <template>
@@ -8,7 +10,7 @@ defineOptions({ name: 'HelpView' });
       class="glass-card backdrop-blur border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-4 sm:p-8"
     >
       <h1 class="text-content-primary text-ui-title sm:text-ui-title-lg font-semibold mb-4 sm:mb-6">
-        Help & Documentation
+        {{ t('help.title') }}
       </h1>
 
       <div class="text-center py-12">
@@ -24,13 +26,12 @@ defineOptions({ name: 'HelpView' });
         </div>
 
         <h2 class="text-content-primary text-ui-section sm:text-ui-title font-medium mb-3">
-          Repeater Documentation
+          {{ t('help.documentation') }}
         </h2>
         <p
           class="text-content-secondary dark:text-content-muted text-ui-label sm:text-ui-body mb-8 max-w-md mx-auto"
         >
-          Access setup guides, configuration references, troubleshooting, and hardware documentation
-          on the official openHop documentation site.
+          {{ t('help.description') }}
         </p>
 
         <a
@@ -47,10 +48,10 @@ defineOptions({ name: 'HelpView' });
               d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
             />
           </svg>
-          Visit Documentation
+          {{ t('help.visit') }}
         </a>
 
-        <div class="mt-8 text-xs text-content-muted">Opens in a new tab</div>
+        <div class="mt-8 text-xs text-content-muted">{{ t('help.newTab') }}</div>
       </div>
     </div>
   </div>
