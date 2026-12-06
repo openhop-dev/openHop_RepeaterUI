@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { uiMessage, useUiMessageRef, UiMessageError, resolveUiMessage, type ScreenMessage } from '@/composables/useScreenMessages';
+import { useI18n } from 'vue-i18n';
+const { t, locale } = useI18n();
 import { ref, onMounted, watch, computed } from 'vue';
 import ApiService from '@/utils/api';
 import { getPreference, setPreference } from '@/utils/preferences';
@@ -22,7 +25,7 @@ const showLocationPickerCreate = ref(false);
 const showLocationPickerEdit = ref(false);
 
 const loading = ref(false);
-const error = ref<string | null>(null);
+const error = useUiMessageRef(t, null);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const identities = ref<any>(null);
 const showCreateModal = ref(false);
@@ -51,12 +54,12 @@ const showConfirmDelete = ref(false);
 const deleteTarget = ref<string>('');
 const showMessageDialog = ref(false);
 const messageDialogContent = ref({
-  message: '',
+  message: '' as ScreenMessage,
   variant: 'success' as 'success' | 'error' | 'info',
 });
 const showQrModal = ref(false);
-const qrModalTitle = ref('');
-const qrModalSubtitle = ref('');
+const qrModalTitle = useUiMessageRef(t, '');
+const qrModalSubtitle = useUiMessageRef(t, '');
 const qrModalValue = ref('');
 
 // Room Messages Dialog states
@@ -65,7 +68,7 @@ const selectedRoom = ref<string>('');
 const selectedRoomHash = ref<string>('');
 const roomMessages = ref<any[]>([]);
 const loadingMessages = ref(false);
-const messagesError = ref<string | null>(null);
+const messagesError = useUiMessageRef(t, null);
 const newMessage = ref('');
 const messagesLimit = ref(getPreference('roomServers_messagesLimit', 50));
 const messagesOffset = ref(0); // Don't persist - pagination state is temporary
@@ -107,10 +110,10 @@ async function fetchIdentities() {
     if (response.success) {
       identities.value = response.data;
     } else {
-      error.value = response.error || 'Failed to load identities';
+      error.value = response.error || uiMessage('screens.RoomServers.failed_to_load_identities');
     }
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to load identities';
+    error.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.RoomServers.failed_to_load_identities');
   } finally {
     loading.value = false;
   }
@@ -131,10 +134,10 @@ async function createIdentity() {
       await fetchIdentities();
       showRestartModal.value = true;
     } else {
-      showMessage(`Failed to create identity: ${response.error}`, 'error');
+      showMessage(uiMessage('screens.RoomServers.failed_to_create_identity_value1', { value1: response.error }), 'error');
     }
   } catch (err) {
-    showMessage(`Error creating identity: ${err}`, 'error');
+    showMessage(uiMessage('screens.RoomServers.error_creating_identity_value1', { value1: err }), 'error');
   }
 }
 
@@ -156,10 +159,10 @@ async function updateIdentity() {
       await fetchIdentities();
       showRestartModal.value = true;
     } else {
-      showMessage(`Failed to update identity: ${response.error}`, 'error');
+      showMessage(uiMessage('screens.RoomServers.failed_to_update_identity_value1', { value1: response.error }), 'error');
     }
   } catch (err) {
-    showMessage(`Error updating identity: ${err}`, 'error');
+    showMessage(uiMessage('screens.RoomServers.error_updating_identity_value1', { value1: err }), 'error');
   }
 }
 
@@ -179,16 +182,16 @@ async function confirmDeleteIdentity() {
       await fetchIdentities();
       showRestartModal.value = true;
     } else {
-      showMessage(`Failed to delete identity: ${response.error}`, 'error');
+      showMessage(uiMessage('screens.RoomServers.failed_to_delete_identity_value1', { value1: response.error }), 'error');
     }
   } catch (err) {
-    showMessage(`Error deleting identity: ${err}`, 'error');
+    showMessage(uiMessage('screens.RoomServers.error_deleting_identity_value1', { value1: err }), 'error');
   } finally {
     deleteTarget.value = '';
   }
 }
 
-function showMessage(message: string, variant: 'success' | 'error' | 'info') {
+function showMessage(message: ScreenMessage, variant: 'success' | 'error' | 'info') {
   messageDialogContent.value = { message, variant };
   showMessageDialog.value = true;
 }
@@ -198,12 +201,12 @@ async function sendRoomServerAdvert(name: string) {
     const response = await ApiService.sendRoomServerAdvert(name);
 
     if (response.success) {
-      showMessage(response.message || `Advert sent for '${name}'!`, 'success');
+      showMessage(response.message || uiMessage('screens.RoomServers.advert_sent_for_value1', { value1: name }), 'success');
     } else {
-      showMessage(`Failed to send advert: ${response.error}`, 'error');
+      showMessage(uiMessage('screens.RoomServers.failed_to_send_advert_value1', { value1: response.error }), 'error');
     }
   } catch (err) {
-    showMessage(`Error sending advert: ${err}`, 'error');
+    showMessage(uiMessage('screens.RoomServers.error_sending_advert_value1', { value1: err }), 'error');
   }
 }
 
@@ -344,10 +347,10 @@ async function fetchRoomMessages(reset = false) {
       }
       hasMoreMessages.value = newMessages.length === messagesLimit.value;
     } else {
-      messagesError.value = response.error || 'Failed to load messages';
+      messagesError.value = response.error || uiMessage('screens.RoomServers.failed_to_load_messages');
     }
   } catch (err) {
-    messagesError.value = err instanceof Error ? err.message : 'Failed to load messages';
+    messagesError.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.RoomServers.failed_to_load_messages');
   } finally {
     loadingMessages.value = false;
   }
@@ -372,15 +375,15 @@ async function sendMessage() {
       newMessage.value = '';
       await fetchRoomMessages(true);
     } else {
-      showMessage(`Failed to send message: ${response.error}`, 'error');
+      showMessage(uiMessage('screens.RoomServers.failed_to_send_message_value1', { value1: response.error }), 'error');
     }
   } catch (err) {
-    showMessage(`Error sending message: ${err}`, 'error');
+    showMessage(uiMessage('screens.RoomServers.error_sending_message_value1', { value1: err }), 'error');
   }
 }
 
 async function deleteMessage(messageId: number) {
-  if (!confirm('Are you sure you want to delete this message?')) return;
+  if (!confirm(t('screens.RoomServers.are_you_sure_you_want_to_delete_this'))) return;
 
   try {
     const response = await ApiService.deleteRoomMessage({
@@ -390,19 +393,19 @@ async function deleteMessage(messageId: number) {
 
     if (response.success) {
       await fetchRoomMessages(true);
-      showMessage('Message deleted successfully', 'success');
+      showMessage(uiMessage('screens.RoomServers.message_deleted_successfully'), 'success');
     } else {
-      showMessage(`Failed to delete message: ${response.error}`, 'error');
+      showMessage(uiMessage('screens.RoomServers.failed_to_delete_message_value1', { value1: response.error }), 'error');
     }
   } catch (err) {
-    showMessage(`Error deleting message: ${err}`, 'error');
+    showMessage(uiMessage('screens.RoomServers.error_deleting_message_value1', { value1: err }), 'error');
   }
 }
 
 async function clearAllMessages() {
   if (
     !confirm(
-      `Are you sure you want to clear ALL messages in room '${selectedRoom.value}'? This action cannot be undone.`,
+      t('screens.RoomServers.are_you_sure_you_want_to_clear_all', { value1: selectedRoom.value }),
     )
   )
     return;
@@ -412,12 +415,12 @@ async function clearAllMessages() {
 
     if (response.success) {
       await fetchRoomMessages(true);
-      showMessage('All messages cleared successfully', 'success');
+      showMessage(uiMessage('screens.RoomServers.all_messages_cleared_successfully'), 'success');
     } else {
-      showMessage(`Failed to clear messages: ${response.error}`, 'error');
+      showMessage(uiMessage('screens.RoomServers.failed_to_clear_messages_value1', { value1: response.error }), 'error');
     }
   } catch (err) {
-    showMessage(`Error clearing messages: ${err}`, 'error');
+    showMessage(uiMessage('screens.RoomServers.error_clearing_messages_value1', { value1: err }), 'error');
   }
 }
 
@@ -432,9 +435,9 @@ function closeMessagesDialog() {
 }
 
 function formatMessageTime(timestamp: number): string {
-  if (!timestamp) return 'Unknown';
+  if (!timestamp) return t('screens.RoomServers.unknown');
   const date = new Date(timestamp * 1000);
-  return date.toLocaleString();
+  return date.toLocaleString(locale.value);
 }
 
 function getClientSession(authorPubkey: string) {
@@ -449,13 +452,13 @@ function getClientSession(authorPubkey: string) {
 function openRoomServerQr(identity: any) {
   const publicKey = identity?.public_key;
   if (!isValidMeshCorePublicKey(publicKey)) {
-    showMessage('Room server public key is missing or invalid for QR export.', 'error');
+    showMessage(uiMessage('screens.RoomServers.room_server_public_key_is_missing_or_invalid'), 'error');
     return;
   }
 
-  const contactName = identity?.settings?.node_name || identity?.name || 'Room Server';
-  qrModalTitle.value = `Room Server QR: ${contactName}`;
-  qrModalSubtitle.value = 'Scan in MeshCore app to add as a room server contact (type=3).';
+  const contactName = identity?.settings?.node_name || identity?.name || t('screens.RoomServers.room_server');
+  qrModalTitle.value = uiMessage('screens.RoomServers.room_server_qr_value1', { value1: contactName });
+  qrModalSubtitle.value = uiMessage('screens.RoomServers.scan_in_meshcore_app_to_add_as_a');
   qrModalValue.value = buildMeshCoreAddContactUrl({
     name: contactName,
     publicKey,
@@ -469,7 +472,7 @@ function closeQrModal() {
 }
 
 async function removeClient(publicKey: string, identityHash?: string) {
-  if (!confirm('Are you sure you want to remove this client from the ACL?')) {
+  if (!confirm(t('screens.RoomServers.are_you_sure_you_want_to_remove_this'))) {
     return;
   }
 
@@ -483,18 +486,18 @@ async function removeClient(publicKey: string, identityHash?: string) {
     if (response.success) {
       // Refresh ACL clients list
       await fetchACLClients();
-      showMessage('Client removed successfully', 'success');
+      showMessage(uiMessage('screens.RoomServers.client_removed_successfully'), 'success');
     } else {
-      showMessage(`Failed to remove client: ${response.error}`, 'error');
+      showMessage(uiMessage('screens.RoomServers.failed_to_remove_client_value1', { value1: response.error }), 'error');
     }
   } catch (err) {
-    showMessage(`Error removing client: ${err}`, 'error');
+    showMessage(uiMessage('screens.RoomServers.error_removing_client_value1', { value1: err }), 'error');
   }
 }
 </script>
 
 <template>
-  <div class="p-3 sm:p-6 space-y-4 sm:space-y-6">
+  <div class="screen-mobile-page p-3 sm:p-6 space-y-4 sm:space-y-6">
     <!-- Header with Gradient -->
     <div
       class="relative overflow-hidden rounded-[20px] p-4 sm:p-6 mb-4 sm:mb-6 glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light"
@@ -507,8 +510,8 @@ async function removeClient(publicKey: string, identityHash?: string) {
         class="absolute inset-0 bg-gradient-to-tl from-accent-green/10 via-transparent to-primary/10 animate-pulse"
       ></div>
 
-      <div class="relative flex items-center justify-between">
-        <div class="flex items-center gap-4">
+      <div class="relative flex flex-wrap items-center justify-between">
+        <div class="flex flex-wrap items-center gap-4">
           <!-- Icon with glow effect -->
           <div class="relative">
             <div class="absolute inset-0 bg-primary/opacity-medium blur-xl rounded-full"></div>
@@ -530,12 +533,8 @@ async function removeClient(publicKey: string, identityHash?: string) {
           </div>
 
           <div>
-            <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary mb-1">
-              Room Servers
-            </h1>
-            <p class="text-content-secondary dark:text-content-muted text-ui-label sm:text-ui-body">
-              Manage room server identities and messages
-            </p>
+            <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary mb-1"> {{ t('screens.RoomServers.room_servers') }} </h1>
+            <p class="text-content-secondary dark:text-content-muted text-ui-label sm:text-ui-body"> {{ t('screens.RoomServers.manage_room_server_identities_and_messages') }} </p>
           </div>
         </div>
         <button
@@ -550,9 +549,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 stroke-width="2"
                 d="M12 4v16m8-8H4"
               ></path>
-            </svg>
-            Add Room Server
-          </span>
+            </svg> {{ t('screens.RoomServers.add_room_server') }} </span>
         </button>
       </div>
     </div>
@@ -564,11 +561,9 @@ async function removeClient(publicKey: string, identityHash?: string) {
     >
       <!-- Total Configured -->
       <div class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-5">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between">
           <div>
-            <div class="text-content-secondary dark:text-content-muted text-xs font-medium mb-2 uppercase tracking-wide">
-              Total Configured
-            </div>
+            <div class="text-content-secondary dark:text-content-muted text-xs font-medium mb-2 uppercase tracking-wide"> {{ t('screens.RoomServers.total_configured') }} </div>
             <div class="text-3xl font-bold text-content-primary mb-1">
               {{ roomServerConfiguredCount }}
             </div>
@@ -584,11 +579,9 @@ async function removeClient(publicKey: string, identityHash?: string) {
 
       <!-- Currently Registered -->
       <div class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-5">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between">
           <div>
-            <div class="text-content-secondary dark:text-content-muted text-xs font-medium mb-2 uppercase tracking-wide">
-              Currently Registered
-            </div>
+            <div class="text-content-secondary dark:text-content-muted text-xs font-medium mb-2 uppercase tracking-wide"> {{ t('screens.RoomServers.currently_registered') }} </div>
             <div class="text-3xl font-bold text-primary mb-1">
               {{ roomServerRegisteredCount }}
             </div>
@@ -603,13 +596,11 @@ async function removeClient(publicKey: string, identityHash?: string) {
 
       <!-- Status -->
       <div class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-5">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between">
           <div>
-            <div class="text-content-secondary dark:text-content-muted text-xs font-medium mb-2 uppercase tracking-wide">
-              Status
-            </div>
+            <div class="text-content-secondary dark:text-content-muted text-xs font-medium mb-2 uppercase tracking-wide"> {{ t('screens.RoomServers.status') }} </div>
             <div class="text-3xl font-bold" :class="roomServersSynced ? 'text-accent-green' : 'text-accent-yellow'">
-              {{ roomServersSynced ? 'Synced' : 'Out of Sync' }}
+              {{ roomServersSynced ? t('screens.RoomServers.synced') : t('screens.RoomServers.out_of_sync') }}
             </div>
           </div>
           <div :class="['p-3 rounded-[12px]', roomServersSynced ? 'bg-accent-green/opacity-medium' : 'bg-accent-yellow/20']">
@@ -629,26 +620,22 @@ async function removeClient(publicKey: string, identityHash?: string) {
       class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-6"
     >
       <!-- Loading State -->
-      <div v-if="loading" class="flex items-center justify-center py-12">
+      <div v-if="loading" class="flex flex-wrap items-center justify-center py-12">
         <div class="text-center">
           <Spinner class="mx-auto mb-4" />
-          <div class="text-content-secondary dark:text-content-primary/opacity-heavy">
-            Loading room servers...
-          </div>
+          <div class="text-content-secondary dark:text-content-primary/opacity-heavy"> {{ t('screens.RoomServers.loading_room_servers') }} </div>
         </div>
       </div>
 
       <!-- Error State -->
-      <div v-else-if="error" class="flex items-center justify-center py-12">
+      <div v-else-if="error" class="flex flex-wrap items-center justify-center py-12">
         <div class="text-center">
-          <div class="text-accent-red mb-2">Failed to load room servers</div>
+          <div class="text-accent-red mb-2">{{ t('screens.RoomServers.failed_to_load_room_servers') }}</div>
           <div class="text-content-secondary dark:text-content-muted text-sm mb-4">{{ error }}</div>
           <button
             @click="fetchIdentities"
             class="btn-primary"
-          >
-            Retry
-          </button>
+          > {{ t('screens.RoomServers.retry') }} </button>
         </div>
       </div>
 
@@ -659,9 +646,9 @@ async function removeClient(publicKey: string, identityHash?: string) {
           :key="identity.name"
           class="glass-card backdrop-blur-xl rounded-[15px] p-5 border border-stroke-subtle dark:border-white/opacity-light"
         >
-          <div class="flex items-start justify-between">
+          <div class="flex flex-wrap items-start justify-between">
             <div class="flex-1">
-              <div class="flex items-center gap-3 mb-4">
+              <div class="flex flex-wrap items-center gap-3 mb-4">
                 <!-- Status indicator with pulse -->
                 <div class="relative">
                   <div
@@ -690,7 +677,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
                       : 'bg-accent-red/opacity-medium text-accent-red border border-accent-red/opacity-medium',
                   ]"
                 >
-                  {{ identity.registered ? '● Active' : '○ Inactive' }}
+                  {{ identity.registered ? t('screens.RoomServers.active') : t('screens.RoomServers.inactive') }}
                 </span>
                 <span
                   v-if="identity.hash"
@@ -701,13 +688,13 @@ async function removeClient(publicKey: string, identityHash?: string) {
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm mb-3">
                 <div>
-                  <span class="text-content-muted">Node Name:</span>
+                  <span class="text-content-muted">{{ t('screens.RoomServers.node_name') }}</span>
                   <span class="text-content-primary/opacity-heavy ml-2">{{
-                    identity.settings?.node_name || 'Not set'
+                    identity.settings?.node_name || t('screens.RoomServers.not_set')
                   }}</span>
                 </div>
-                <div class="flex items-center gap-2">
-                  <span class="text-content-muted">Identity Key:</span>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-content-muted">{{ t('screens.RoomServers.identity_key') }}</span>
                   <span
                     v-if="visibleKeys.has(identity.name)"
                     class="text-content-primary/opacity-heavy font-mono ml-2 text-xs"
@@ -721,27 +708,24 @@ async function removeClient(publicKey: string, identityHash?: string) {
                     @click="toggleKeyVisibility(identity.name)"
                     class="text-primary/opacity-heavy hover:text-primary text-xs underline"
                   >
-                    {{ visibleKeys.has(identity.name) ? 'Hide' : 'Show' }}
+                    {{ visibleKeys.has(identity.name) ? t('screens.RoomServers.hide') : t('screens.RoomServers.show') }}
                   </button>
                 </div>
                 <div>
-                  <span class="text-content-muted">Location:</span>
+                  <span class="text-content-muted">{{ t('screens.RoomServers.location_label') }}</span>
                   <span class="text-content-primary/opacity-heavy ml-2">
                     {{ identity.settings?.latitude || 0 }}, {{ identity.settings?.longitude || 0 }}
                   </span>
                 </div>
                 <div>
-                  <span class="text-content-muted">Advert Intervals:</span>
-                  <span class="text-content-primary/opacity-heavy ml-2">
-                    Flood {{ identity.settings?.flood_advert_interval_hours ?? 0 }}h /
-                    Direct {{ identity.settings?.direct_advert_interval_hours ?? 0 }}h
-                  </span>
+                  <span class="text-content-muted">{{ t('screens.RoomServers.advert_intervals') }}</span>
+                  <span class="text-content-primary/opacity-heavy ml-2"> {{ t('screens.RoomServers.flood_value1_h_direct_value2_h', { value1: identity.settings?.flood_advert_interval_hours ?? 0, value2: identity.settings?.direct_advert_interval_hours ?? 0 }) }} </span>
                 </div>
                 <div v-if="identity.settings?.admin_password || identity.settings?.guest_password">
-                  <span class="text-content-muted">Password Roles:</span>
+                  <span class="text-content-muted">{{ t('screens.RoomServers.password_roles') }}</span>
                   <span class="text-content-primary/opacity-heavy ml-2">
                     <span v-if="identity.settings?.admin_password" class="text-accent-green"
-                      >Admin</span
+                      >{{ t('screens.RoomServers.admin') }}</span
                     >
                     <span
                       v-if="identity.settings?.admin_password && identity.settings?.guest_password"
@@ -749,19 +733,19 @@ async function removeClient(publicKey: string, identityHash?: string) {
                     >
                       /
                     </span>
-                    <span v-if="identity.settings?.guest_password" class="text-primary">Guest (read/write)</span>
+                    <span v-if="identity.settings?.guest_password" class="text-primary">{{ t('screens.RoomServers.guest_read_write') }}</span>
                   </span>
                 </div>
                 <div>
-                  <span class="text-content-muted">Blank Password Login:</span>
+                  <span class="text-content-muted">{{ t('screens.RoomServers.blank_password_login') }}</span>
                   <span class="text-content-primary/opacity-heavy ml-2">
                     <span
                       :class="isReadOnlyAllowed(identity.settings) ? 'text-accent-amber' : 'text-content-muted'"
                     >
                       {{
                         isReadOnlyAllowed(identity.settings)
-                          ? 'Allowed as read-only guest'
-                          : 'Disabled'
+                          ? t('screens.RoomServers.allowed_as_read_only_guest')
+                          : t('screens.RoomServers.disabled')
                       }}
                     </span>
                   </span>
@@ -769,7 +753,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
               </div>
 
               <div class="text-xs text-content-muted">
-                <span class="text-content-muted">Public Key:</span>
+                <span class="text-content-muted">{{ t('screens.RoomServers.public_key') }}</span>
                 <span
                   v-if="identity.public_key"
                   class="ml-2 font-mono text-content-primary/opacity-heavy break-all"
@@ -780,18 +764,17 @@ async function removeClient(publicKey: string, identityHash?: string) {
                   class="ml-2 inline-flex items-center gap-1.5 rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium px-2 py-1 text-[11px] text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   :disabled="!isValidMeshCorePublicKey(identity.public_key)"
                   @click="openRoomServerQr(identity)"
-                  title="Show MeshCore add-contact QR"
+                  :title="t('screens.RoomServers.show_meshcore_add_contact_qr')"
                 >
                   <QrCode class="h-3.5 w-3.5" />
-                  <span>QR</span>
+                  <span>{{ t('screens.RoomServers.qr') }}</span>
                 </button>
               </div>
 
               <div
                 v-if="identity.address"
                 class="text-xs text-content-muted font-mono"
-              >
-                Address: {{ identity.address }}
+              > {{ t('screens.RoomServers.address_value1', { value1: identity.address }) }}
               </div>
             </div>
 
@@ -807,8 +790,8 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 ]"
                 :title="
                   identity.registered
-                    ? 'Manage messages for this room'
-                    : 'Room server must be active to manage messages'
+                    ? t('screens.RoomServers.manage_messages_for_this_room')
+                    : t('screens.RoomServers.room_server_must_be_active_to_manage_messages')
                 "
               >
                 <svg
@@ -823,9 +806,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
                     stroke-width="2"
                     d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
                   />
-                </svg>
-                Messages
-              </button>
+                </svg> {{ t('screens.RoomServers.messages') }} </button>
               <button
                 @click="sendRoomServerAdvert(identity.name)"
                 :disabled="!identity.registered"
@@ -837,8 +818,8 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 ]"
                 :title="
                   identity.registered
-                    ? 'Send advert for this room server'
-                    : 'Room server must be active to send advert'
+                    ? t('screens.RoomServers.send_advert_for_this_room_server')
+                    : t('screens.RoomServers.room_server_must_be_active_to_send_advert')
                 "
               >
                 <svg
@@ -853,21 +834,15 @@ async function removeClient(publicKey: string, identityHash?: string) {
                     stroke-width="2"
                     d="M13 10V3L4 14h7v7l9-11h-7z"
                   />
-                </svg>
-                Send Advert
-              </button>
+                </svg> {{ t('screens.RoomServers.send_advert') }} </button>
               <button
                 @click="openEditModal(identity)"
                 class="btn-primary-xs"
-              >
-                Edit
-              </button>
+              > {{ t('screens.RoomServers.edit') }} </button>
               <button
                 @click="promptDeleteIdentity(identity.name)"
                 class="btn-danger-xs"
-              >
-                Delete
-              </button>
+              > {{ t('screens.RoomServers.delete') }} </button>
             </div>
           </div>
         </div>
@@ -888,14 +863,12 @@ async function removeClient(publicKey: string, identityHash?: string) {
             d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"
           />
         </svg>
-        <p class="text-lg mb-2">No room servers configured</p>
-        <p class="text-sm mb-4">Add your first room server to get started</p>
+        <p class="text-lg mb-2">{{ t('screens.RoomServers.no_room_servers_configured') }}</p>
+        <p class="text-sm mb-4">{{ t('screens.RoomServers.add_your_first_room_server_to_get_started') }}</p>
         <button
           @click="openCreateModal"
           class="btn-primary"
-        >
-          + Add Room Server
-        </button>
+        > {{ t('screens.RoomServers.add_room_server_2') }} </button>
       </div>
     </div>
 
@@ -915,14 +888,10 @@ async function removeClient(publicKey: string, identityHash?: string) {
       <div class="modal-card max-w-2xl w-full max-h-[90vh] overflow-y-auto">
 
         <!-- Header -->
-        <div class="flex items-center justify-between mb-7">
+        <div class="flex flex-wrap items-center justify-between mb-7">
           <div>
-            <h3 class="text-xl font-semibold text-content-primary">
-              Add Room Server
-            </h3>
-            <p class="text-content-secondary dark:text-content-muted text-sm mt-1">
-              Configure a new room server identity
-            </p>
+            <h3 class="text-xl font-semibold text-content-primary"> {{ t('screens.RoomServers.add_room_server') }} </h3>
+            <p class="text-content-secondary dark:text-content-muted text-sm mt-1"> {{ t('screens.RoomServers.configure_a_new_room_server_identity') }} </p>
           </div>
           <button
             @click="closeModals"
@@ -939,11 +908,11 @@ async function removeClient(publicKey: string, identityHash?: string) {
 
           <!-- Name -->
           <div>
-            <label class="modal-field-label">Name <span class="text-accent-red">*</span></label>
+            <label class="modal-field-label">{{ t('screens.RoomServers.name') }} <span class="text-accent-red">*</span></label>
             <input
               v-model="newIdentity.name"
               type="text"
-              placeholder="e.g., MainBBS"
+              :placeholder="t('screens.RoomServers.e_g_mainbbs')"
               class="modal-input"
             />
           </div>
@@ -951,60 +920,54 @@ async function removeClient(publicKey: string, identityHash?: string) {
           <!-- Identity Key -->
           <div>
             <div class="modal-field-label-row">
-              <span class="text-xs font-medium text-content-secondary dark:text-content-muted">Identity Key (Optional)</span>
+              <span class="text-xs font-medium text-content-secondary dark:text-content-muted">{{ t('screens.RoomServers.identity_key_optional') }}</span>
               <button
                 @click="showKeyInCreate = !showKeyInCreate"
                 type="button"
                 class="text-primary/opacity-heavy hover:text-primary text-xs underline"
               >
-                {{ showKeyInCreate ? 'Hide' : 'Show/Edit' }}
+                {{ showKeyInCreate ? t('screens.RoomServers.hide') : t('screens.RoomServers.show_edit') }}
               </button>
             </div>
             <div v-if="showKeyInCreate">
               <input
                 v-model="newIdentity.identity_key"
                 type="text"
-                placeholder="Leave empty to auto-generate"
+                :placeholder="t('screens.RoomServers.leave_empty_to_auto_generate')"
                 class="modal-input font-mono"
               />
-              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">
-                Leave empty to automatically generate a secure key
-              </p>
+              <p class="text-content-secondary dark:text-content-muted text-xs mt-1"> {{ t('screens.RoomServers.leave_empty_to_automatically_generate_a_secure_key') }} </p>
             </div>
-            <div v-else class="text-content-secondary dark:text-content-muted text-sm">
-              Will be auto-generated if not provided
-            </div>
+            <div v-else class="text-content-secondary dark:text-content-muted text-sm"> {{ t('screens.RoomServers.will_be_auto_generated_if_not_provided') }} </div>
           </div>
 
           <!-- Node Name -->
           <div>
-            <label class="modal-field-label">Node Name</label>
+            <label class="modal-field-label">{{ t('screens.RoomServers.node_name_2') }}</label>
             <input
               v-model="newIdentity.settings.node_name"
               type="text"
-              placeholder="Display name for the room server"
+              :placeholder="t('screens.RoomServers.display_name_for_the_room_server')"
               class="modal-input"
             />
           </div>
 
           <!-- Location -->
           <div>
-            <label class="modal-field-label">Location</label>
+            <label class="modal-field-label">{{ t('screens.RoomServers.location') }}</label>
             <button
               type="button"
               @click="showLocationPickerCreate = true"
               class="flex items-center gap-1.5 px-2.5 py-1 mb-3 text-xs bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light text-content-secondary dark:text-content-primary rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium transition-colors"
-              title="Pick location on map"
+              :title="t('screens.RoomServers.pick_location_on_map')"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-              </svg>
-              Pick on Map
-            </button>
+              </svg> {{ t('screens.RoomServers.pick_on_map') }} </button>
             <div class="grid grid-cols-2 gap-5">
               <div>
-                <label class="modal-field-label">Latitude</label>
+                <label class="modal-field-label">{{ t('screens.RoomServers.latitude') }}</label>
                 <input
                   v-model.number="newIdentity.settings.latitude"
                   type="number"
@@ -1013,7 +976,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 />
               </div>
               <div>
-                <label class="modal-field-label">Longitude</label>
+                <label class="modal-field-label">{{ t('screens.RoomServers.longitude') }}</label>
                 <input
                   v-model.number="newIdentity.settings.longitude"
                   type="number"
@@ -1027,7 +990,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
           <!-- Passwords -->
           <div class="grid grid-cols-2 gap-5">
             <div>
-              <label class="modal-field-label">Flood Advert Interval (hours)</label>
+              <label class="modal-field-label">{{ t('screens.RoomServers.flood_advert_interval_hours') }}</label>
               <input
                 v-model.number="newIdentity.settings.flood_advert_interval_hours"
                 type="number"
@@ -1035,10 +998,10 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 max="168"
                 class="modal-input"
               />
-              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">0 = disabled, 1-168 hours</p>
+              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">{{ t('screens.RoomServers.0_disabled_1_168_hours') }}</p>
             </div>
             <div>
-              <label class="modal-field-label">Direct Advert Interval (hours)</label>
+              <label class="modal-field-label">{{ t('screens.RoomServers.direct_advert_interval_hours') }}</label>
               <input
                 v-model.number="newIdentity.settings.direct_advert_interval_hours"
                 type="number"
@@ -1046,30 +1009,30 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 max="168"
                 class="modal-input"
               />
-              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">0 = disabled, 1-168 hours</p>
+              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">{{ t('screens.RoomServers.0_disabled_1_168_hours') }}</p>
             </div>
           </div>
 
           <div class="grid grid-cols-2 gap-5">
             <div>
-              <label class="modal-field-label">Admin Password (Optional)</label>
+              <label class="modal-field-label">{{ t('screens.RoomServers.admin_password_optional') }}</label>
               <input
                 v-model="newIdentity.settings.admin_password"
                 type="password"
-                placeholder="Leave empty for no password"
+                :placeholder="t('screens.RoomServers.leave_empty_for_no_password')"
                 class="modal-input"
               />
-              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">Full access to room server</p>
+              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">{{ t('screens.RoomServers.full_access_to_room_server') }}</p>
             </div>
             <div>
-              <label class="modal-field-label">Guest Password (Optional)</label>
+              <label class="modal-field-label">{{ t('screens.RoomServers.guest_password_optional') }}</label>
               <input
                 v-model="newIdentity.settings.guest_password"
                 type="password"
-                placeholder="Leave empty for no password"
+                :placeholder="t('screens.RoomServers.leave_empty_for_no_password')"
                 class="modal-input"
               />
-              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">Guest role with read/write posting (non-admin)</p>
+              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">{{ t('screens.RoomServers.guest_role_with_read_write_posting_non_admin') }}</p>
             </div>
           </div>
 
@@ -1081,12 +1044,12 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 class="mt-0.5 h-4 w-4 rounded border-stroke-subtle text-primary focus:ring-primary/opacity-heavy"
               />
               <div>
-                <p class="text-sm font-medium text-content-primary">Allow blank-password read-only login</p>
+                <p class="text-sm font-medium text-content-primary">{{ t('screens.RoomServers.allow_blank_password_read_only_login') }}</p>
                 <p class="text-content-secondary dark:text-content-muted text-xs mt-1">
                   {{
                     newIdentity.settings.allow_read_only
-                      ? 'Clients without a password can login as read-only guests.'
-                      : 'Clients must provide admin or guest password to login.'
+                      ? t('screens.RoomServers.clients_without_a_password_can_login_as_read')
+                      : t('screens.RoomServers.clients_must_provide_admin_or_guest_password_to')
                   }}
                 </p>
               </div>
@@ -1095,8 +1058,8 @@ async function removeClient(publicKey: string, identityHash?: string) {
 
           <!-- Actions -->
           <div class="modal-actions">
-            <button type="button" @click="closeModals" class="modal-btn-cancel">Cancel</button>
-            <button type="submit" class="modal-btn-primary">Create</button>
+            <button type="button" @click="closeModals" class="modal-btn-cancel">{{ t('screens.RoomServers.cancel') }}</button>
+            <button type="submit" class="modal-btn-primary">{{ t('screens.RoomServers.create') }}</button>
           </div>
 
         </form>
@@ -1130,14 +1093,10 @@ async function removeClient(publicKey: string, identityHash?: string) {
       <div class="modal-card max-w-2xl w-full max-h-[90vh] overflow-y-auto">
 
         <!-- Header -->
-        <div class="flex items-center justify-between mb-7">
+        <div class="flex flex-wrap items-center justify-between mb-7">
           <div>
-            <h3 class="text-xl font-semibold text-content-primary">
-              Edit Room Server
-            </h3>
-            <p class="text-content-secondary dark:text-content-muted text-sm mt-1">
-              Update room server identity
-            </p>
+            <h3 class="text-xl font-semibold text-content-primary"> {{ t('screens.RoomServers.edit_room_server') }} </h3>
+            <p class="text-content-secondary dark:text-content-muted text-sm mt-1"> {{ t('screens.RoomServers.update_room_server_identity') }} </p>
           </div>
           <button
             @click="closeModals"
@@ -1154,7 +1113,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
 
           <!-- Name -->
           <div>
-            <label class="modal-field-label">Name <span class="text-accent-red">*</span></label>
+            <label class="modal-field-label">{{ t('screens.RoomServers.name') }} <span class="text-accent-red">*</span></label>
             <input
               v-model="editingIdentity.name"
               type="text"
@@ -1165,34 +1124,30 @@ async function removeClient(publicKey: string, identityHash?: string) {
           <!-- Identity Key -->
           <div>
             <div class="modal-field-label-row">
-              <span class="text-xs font-medium text-content-secondary dark:text-content-muted">Identity Key (Optional)</span>
+              <span class="text-xs font-medium text-content-secondary dark:text-content-muted">{{ t('screens.RoomServers.identity_key_optional') }}</span>
               <button
                 @click="showKeyInEdit = !showKeyInEdit"
                 type="button"
                 class="text-primary/opacity-heavy hover:text-primary text-xs underline"
               >
-                {{ showKeyInEdit ? 'Hide' : 'Show/Edit' }}
+                {{ showKeyInEdit ? t('screens.RoomServers.hide') : t('screens.RoomServers.show_edit') }}
               </button>
             </div>
             <div v-if="showKeyInEdit">
               <input
                 v-model="editingIdentity.identity_key"
                 type="text"
-                placeholder="Leave empty to keep current key"
+                :placeholder="t('screens.RoomServers.leave_empty_to_keep_current_key')"
                 class="modal-input font-mono"
               />
-              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">
-                Leave empty to keep the current identity key
-              </p>
+              <p class="text-content-secondary dark:text-content-muted text-xs mt-1"> {{ t('screens.RoomServers.leave_empty_to_keep_the_current_identity_key') }} </p>
             </div>
-            <div v-else class="text-content-secondary dark:text-content-muted text-sm">
-              Click "Show/Edit" to change the identity key
-            </div>
+            <div v-else class="text-content-secondary dark:text-content-muted text-sm"> {{ t('screens.RoomServers.click_show_edit_to_change_the_identity_key') }} </div>
           </div>
 
           <!-- Node Name -->
           <div>
-            <label class="modal-field-label">Node Name</label>
+            <label class="modal-field-label">{{ t('screens.RoomServers.node_name_2') }}</label>
             <input
               v-model="editingIdentity.settings.node_name"
               type="text"
@@ -1202,22 +1157,20 @@ async function removeClient(publicKey: string, identityHash?: string) {
 
           <!-- Location -->
           <div>
-            <label class="modal-field-label">Location</label>
+            <label class="modal-field-label">{{ t('screens.RoomServers.location') }}</label>
             <button
               type="button"
               @click="showLocationPickerEdit = true"
               class="flex items-center gap-1.5 px-2.5 py-1 mb-3 text-xs bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light text-content-secondary dark:text-content-primary rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium transition-colors"
-              title="Pick location on map"
+              :title="t('screens.RoomServers.pick_location_on_map')"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-              </svg>
-              Pick on Map
-            </button>
+              </svg> {{ t('screens.RoomServers.pick_on_map') }} </button>
             <div class="grid grid-cols-2 gap-5">
               <div>
-                <label class="modal-field-label">Latitude</label>
+                <label class="modal-field-label">{{ t('screens.RoomServers.latitude') }}</label>
                 <input
                   v-model.number="editingIdentity.settings.latitude"
                   type="number"
@@ -1226,7 +1179,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 />
               </div>
               <div>
-                <label class="modal-field-label">Longitude</label>
+                <label class="modal-field-label">{{ t('screens.RoomServers.longitude') }}</label>
                 <input
                   v-model.number="editingIdentity.settings.longitude"
                   type="number"
@@ -1240,7 +1193,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
           <!-- Passwords -->
           <div class="grid grid-cols-2 gap-5">
             <div>
-              <label class="modal-field-label">Flood Advert Interval (hours)</label>
+              <label class="modal-field-label">{{ t('screens.RoomServers.flood_advert_interval_hours') }}</label>
               <input
                 v-model.number="editingIdentity.settings.flood_advert_interval_hours"
                 type="number"
@@ -1248,10 +1201,10 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 max="168"
                 class="modal-input"
               />
-              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">0 = disabled, 1-168 hours</p>
+              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">{{ t('screens.RoomServers.0_disabled_1_168_hours') }}</p>
             </div>
             <div>
-              <label class="modal-field-label">Direct Advert Interval (hours)</label>
+              <label class="modal-field-label">{{ t('screens.RoomServers.direct_advert_interval_hours') }}</label>
               <input
                 v-model.number="editingIdentity.settings.direct_advert_interval_hours"
                 type="number"
@@ -1259,30 +1212,30 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 max="168"
                 class="modal-input"
               />
-              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">0 = disabled, 1-168 hours</p>
+              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">{{ t('screens.RoomServers.0_disabled_1_168_hours') }}</p>
             </div>
           </div>
 
           <div class="grid grid-cols-2 gap-5">
             <div>
-              <label class="modal-field-label">Admin Password (Optional)</label>
+              <label class="modal-field-label">{{ t('screens.RoomServers.admin_password_optional') }}</label>
               <input
                 v-model="editingIdentity.settings.admin_password"
                 type="password"
-                placeholder="Leave empty for no password"
+                :placeholder="t('screens.RoomServers.leave_empty_for_no_password')"
                 class="modal-input"
               />
-              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">Full access to room server</p>
+              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">{{ t('screens.RoomServers.full_access_to_room_server') }}</p>
             </div>
             <div>
-              <label class="modal-field-label">Guest Password (Optional)</label>
+              <label class="modal-field-label">{{ t('screens.RoomServers.guest_password_optional') }}</label>
               <input
                 v-model="editingIdentity.settings.guest_password"
                 type="password"
-                placeholder="Leave empty for no password"
+                :placeholder="t('screens.RoomServers.leave_empty_for_no_password')"
                 class="modal-input"
               />
-              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">Guest role with read/write posting (non-admin)</p>
+              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">{{ t('screens.RoomServers.guest_role_with_read_write_posting_non_admin') }}</p>
             </div>
           </div>
 
@@ -1294,12 +1247,12 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 class="mt-0.5 h-4 w-4 rounded border-stroke-subtle text-primary focus:ring-primary/opacity-heavy"
               />
               <div>
-                <p class="text-sm font-medium text-content-primary">Allow blank-password read-only login</p>
+                <p class="text-sm font-medium text-content-primary">{{ t('screens.RoomServers.allow_blank_password_read_only_login') }}</p>
                 <p class="text-content-secondary dark:text-content-muted text-xs mt-1">
                   {{
                     editingIdentity.settings.allow_read_only
-                      ? 'Clients without a password can login as read-only guests.'
-                      : 'Clients must provide admin or guest password to login.'
+                      ? t('screens.RoomServers.clients_without_a_password_can_login_as_read')
+                      : t('screens.RoomServers.clients_must_provide_admin_or_guest_password_to')
                   }}
                 </p>
               </div>
@@ -1308,8 +1261,8 @@ async function removeClient(publicKey: string, identityHash?: string) {
 
           <!-- Actions -->
           <div class="modal-actions">
-            <button type="button" @click="closeModals" class="modal-btn-cancel">Cancel</button>
-            <button type="submit" class="modal-btn-primary">Update</button>
+            <button type="button" @click="closeModals" class="modal-btn-cancel">{{ t('screens.RoomServers.cancel') }}</button>
+            <button type="submit" class="modal-btn-primary">{{ t('screens.RoomServers.update') }}</button>
           </div>
 
         </form>
@@ -1329,32 +1282,32 @@ async function removeClient(publicKey: string, identityHash?: string) {
   </div>
 
   <!-- Confirm Delete Dialog -->
-  <ConfirmDialog
+  <ConfirmDialog class="screen-mobile-page"
     :show="showConfirmDelete"
-    title="Delete Room Server"
-    :message="`Are you sure you want to delete '${deleteTarget}'? This action cannot be undone.`"
-    confirm-text="Delete"
-    cancel-text="Cancel"
+    :title="t('screens.RoomServers.delete_room_server')"
+    :message="t('screens.RoomServers.are_you_sure_you_want_to_delete_value1', { value1: deleteTarget })"
+    :confirm-text="t('screens.RoomServers.delete')"
+    :cancel-text="t('screens.RoomServers.cancel')"
     variant="danger"
     @close="showConfirmDelete = false"
     @confirm="confirmDeleteIdentity"
   />
 
   <!-- Message Dialog -->
-  <MessageDialog
+  <MessageDialog class="screen-mobile-page"
     :show="showMessageDialog"
-    :message="messageDialogContent.message"
+    :message="resolveUiMessage(t, messageDialogContent.message)"
     :variant="messageDialogContent.variant"
     @close="showMessageDialog = false"
   />
 
   <!-- Restart Modal -->
-  <RestartModal
+  <RestartModal class="screen-mobile-page"
     v-model="showRestartModal"
-    message="Room server settings have been saved. A service restart is required for the changes to take effect."
+    :message="t('screens.RoomServers.room_server_settings_have_been_saved_a_service')"
   />
 
-  <MeshCoreQrModal
+  <MeshCoreQrModal class="screen-mobile-page"
     :is-open="showQrModal"
     :title="qrModalTitle"
     :subtitle="qrModalSubtitle"
@@ -1364,7 +1317,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
 
 
   <!-- Room Messages Dialog -->
-  <Teleport to="body">
+  <Teleport class="screen-mobile-page" to="body">
   <div
     v-if="showMessagesDialog"
     class="modal-backdrop"
@@ -1385,8 +1338,8 @@ async function removeClient(publicKey: string, identityHash?: string) {
           class="absolute inset-0 bg-gradient-to-br from-transparent via-white/opacity-subtle to-transparent"
         ></div>
 
-        <div class="relative flex items-center justify-between">
-          <div class="flex items-center gap-4">
+        <div class="relative flex flex-wrap items-center justify-between">
+          <div class="flex flex-wrap items-center gap-4">
             <!-- Message Icon with glow -->
             <div class="relative">
               <div class="absolute inset-0 bg-accent-amber/opacity-heavy blur-xl rounded-full"></div>
@@ -1407,9 +1360,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
               </div>
             </div>
             <div>
-              <h2 class="text-2xl font-bold text-content-primary mb-1">
-                Room Messages
-              </h2>
+              <h2 class="text-2xl font-bold text-content-primary mb-1"> {{ t('screens.RoomServers.room_messages') }} </h2>
               <p
                 class="text-content-secondary dark:text-content-muted text-sm flex items-center gap-2"
               >
@@ -1425,11 +1376,11 @@ async function removeClient(publicKey: string, identityHash?: string) {
               </p>
             </div>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <button
               @click="showSessionsDialog = true"
               class="group px-3 py-2 bg-primary/opacity-medium hover:bg-primary/opacity-medium text-primary rounded-[10px] text-xs font-medium transition-all hover:scale-105 border border-primary/opacity-medium flex items-center gap-2"
-              title="View active sessions"
+              :title="t('screens.RoomServers.view_active_sessions')"
             >
               <svg
                 class="w-4 h-4 group-hover:scale-110 transition-transform"
@@ -1444,7 +1395,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
                   d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
                 />
               </svg>
-              <span class="hidden sm:inline">Sessions</span>
+              <span class="hidden sm:inline">{{ t('screens.RoomServers.sessions') }}</span>
               <span class="bg-primary/opacity-medium px-1.5 py-0.5 rounded-full text-[10px]">{{
                 aclClients.length
               }}</span>
@@ -1471,29 +1422,25 @@ async function removeClient(publicKey: string, identityHash?: string) {
         <!-- Loading State -->
         <div
           v-if="loadingMessages && roomMessages.length === 0"
-          class="flex items-center justify-center py-12"
+          class="flex flex-wrap items-center justify-center py-12"
         >
           <div class="text-center">
             <Spinner class="mx-auto mb-4" />
-            <div class="text-content-secondary dark:text-content-primary/opacity-heavy">
-              Loading messages...
-            </div>
+            <div class="text-content-secondary dark:text-content-primary/opacity-heavy"> {{ t('screens.RoomServers.loading_messages') }} </div>
           </div>
         </div>
 
         <!-- Error State -->
-        <div v-else-if="messagesError" class="flex items-center justify-center py-12">
+        <div v-else-if="messagesError" class="flex flex-wrap items-center justify-center py-12">
           <div class="text-center">
-            <div class="text-accent-red mb-2">Failed to load messages</div>
+            <div class="text-accent-red mb-2">{{ t('screens.RoomServers.failed_to_load_messages') }}</div>
             <div class="text-content-secondary dark:text-content-muted text-sm mb-4">
               {{ messagesError }}
             </div>
             <button
               @click="fetchRoomMessages(true)"
               class="btn-primary"
-            >
-              Retry
-            </button>
+            > {{ t('screens.RoomServers.retry') }} </button>
           </div>
         </div>
 
@@ -1509,14 +1456,14 @@ async function removeClient(publicKey: string, identityHash?: string) {
               class="absolute inset-0 bg-gradient-to-r from-secondary/opacity-subtle to-transparent opacity-0 group-hover:opacity-100 transition-opacity"
             ></div>
 
-            <div class="relative flex items-start justify-between gap-3">
+            <div class="relative flex flex-wrap items-start justify-between gap-3">
               <div class="flex-1 min-w-0">
                 <!-- Message Header -->
-                <div class="flex items-center gap-2 mb-3">
+                <div class="flex flex-wrap items-center gap-2 mb-3">
                   <div class="flex items-center gap-2 flex-wrap">
                     <!-- Author avatar placeholder -->
                     <div
-                      class="w-6 h-6 rounded-full bg-gradient-to-br from-primary/30 to-secondary/30 flex items-center justify-center"
+                      class="w-6 h-6 rounded-full bg-gradient-to-br from-primary/30 to-secondary/30 flex flex-wrap items-center justify-center"
                     >
                       <svg
                         class="w-3 h-3 text-content-secondary dark:text-content-primary/opacity-heavy"
@@ -1541,9 +1488,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
                     >
                       {{ message.author_pubkey.substring(0, 8) }}...
                     </span>
-                    <span v-else class="text-content-muted text-xs">
-                      Anonymous
-                    </span>
+                    <span v-else class="text-content-muted text-xs"> {{ t('screens.RoomServers.anonymous') }} </span>
                     <span class="text-content-muted/opacity-heavy text-xs">•</span>
                     <span
                       class="text-content-secondary dark:text-content-muted text-xs flex items-center gap-1"
@@ -1579,7 +1524,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
               <button
                 @click="deleteMessage(message.id)"
                 class="group/delete flex-shrink-0 p-2 bg-accent-red/opacity-light hover:bg-accent-red/opacity-medium text-accent-red rounded-[8px] transition-all hover:scale-110 border border-accent-red/opacity-medium"
-                title="Delete this message"
+                :title="t('screens.RoomServers.delete_this_message')"
               >
                 <svg
                   class="w-4 h-4 group-hover/delete:rotate-12 transition-transform"
@@ -1616,22 +1561,20 @@ async function removeClient(publicKey: string, identityHash?: string) {
                   stroke-width="2"
                   d="M19 9l-7 7-7-7"
                 ></path>
-              </svg>
-              Load More Messages
-            </button>
+              </svg> {{ t('screens.RoomServers.load_more_messages') }} </button>
           </div>
           <div v-else-if="loadingMessages" class="text-center pt-4">
             <div
-              class="flex items-center justify-center gap-2 text-content-secondary dark:text-content-muted text-sm"
+              class="flex flex-wrap items-center justify-center gap-2 text-content-secondary dark:text-content-muted text-sm"
             >
               <Spinner size="sm" />
-              Loading...
+              {{ t('screens.RoomServers.loading') }}
             </div>
           </div>
         </div>
 
         <!-- Enhanced Empty State -->
-        <div v-else class="flex items-center justify-center h-full">
+        <div v-else class="flex flex-wrap items-center justify-center h-full">
           <div class="text-center py-12">
             <div class="relative mb-6">
               <div class="absolute inset-0 bg-accent-amber/opacity-medium blur-3xl rounded-full"></div>
@@ -1653,12 +1596,8 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 </svg>
               </div>
             </div>
-            <p class="text-xl font-bold text-content-primary mb-2">
-              No messages yet
-            </p>
-            <p class="text-sm text-content-secondary dark:text-content-muted">
-              Be the first to start the conversation
-            </p>
+            <p class="text-xl font-bold text-content-primary mb-2"> {{ t('screens.RoomServers.no_messages_yet') }} </p>
+            <p class="text-sm text-content-secondary dark:text-content-muted"> {{ t('screens.RoomServers.be_the_first_to_start_the_conversation') }} </p>
           </div>
         </div>
       </div>
@@ -1674,13 +1613,13 @@ async function removeClient(publicKey: string, identityHash?: string) {
 
         <div class="relative space-y-3">
           <!-- Message Input -->
-          <div class="flex gap-3">
+          <div class="flex flex-wrap gap-3">
             <div class="flex-1 relative">
               <textarea
                 v-model="newMessage"
                 @keydown.ctrl.enter="sendMessage"
                 @keydown.meta.enter="sendMessage"
-                placeholder="Type your message... (Ctrl+Enter to send)"
+                :placeholder="t('screens.RoomServers.type_your_message_ctrl_enter_to_send')"
                 rows="3"
                 class="modal-input resize-none px-4 py-3"
               ></textarea>
@@ -1708,7 +1647,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
                   d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
                 />
               </svg>
-              <span class="hidden sm:inline">Send</span>
+              <span class="hidden sm:inline">{{ t('screens.RoomServers.send') }}</span>
             </button>
           </div>
           <p
@@ -1721,9 +1660,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 stroke-width="2"
                 d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
               ></path>
-            </svg>
-            Press Ctrl+Enter to send message quickly
-          </p>
+            </svg> {{ t('screens.RoomServers.press_ctrl_enter_to_send_message_quickly') }} </p>
         </div>
       </div>
     </div>
@@ -1731,7 +1668,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
   </Teleport>
 
   <!-- Sessions Dialog -->
-  <Teleport to="body">
+  <Teleport class="screen-mobile-page" to="body">
   <div
     v-if="showSessionsDialog"
     class="modal-backdrop z-[350]!"
@@ -1741,14 +1678,12 @@ async function removeClient(publicKey: string, identityHash?: string) {
     >
       <!-- Header -->
       <div
-        class="flex items-center justify-between mb-4 pb-4 border-b border-stroke-subtle dark:border-white/opacity-light"
+        class="flex flex-wrap items-center justify-between mb-4 pb-4 border-b border-stroke-subtle dark:border-white/opacity-light"
       >
         <div>
-          <h2 class="text-xl font-bold text-content-primary">
-            Active Sessions
-          </h2>
+          <h2 class="text-xl font-bold text-content-primary"> {{ t('screens.RoomServers.active_sessions') }} </h2>
           <p class="text-content-secondary dark:text-content-primary/opacity-heavy text-sm mt-1">
-            Room: <span class="text-primary">{{ selectedRoom }}</span>
+            {{ t('screens.RoomServers.room') }} <span class="text-primary">{{ selectedRoom }}</span>
           </p>
         </div>
         <button
@@ -1769,7 +1704,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
       <!-- Sessions List -->
       <div class="flex-1 overflow-y-auto space-y-3">
         <div v-if="aclClients.length === 0" class="text-center py-12">
-          <div class="text-content-secondary dark:text-content-muted">No active sessions found</div>
+          <div class="text-content-secondary dark:text-content-muted">{{ t('screens.RoomServers.no_active_sessions_found') }}</div>
         </div>
 
         <div
@@ -1779,10 +1714,10 @@ async function removeClient(publicKey: string, identityHash?: string) {
         >
           <div class="space-y-2">
             <!-- Identity Name & Permissions -->
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center justify-between">
+              <div class="flex flex-wrap items-center gap-2">
                 <span class="text-content-primary font-semibold">{{
-                  client.identity_name || 'Unknown'
+                  client.identity_name || t('screens.RoomServers.unknown')
                 }}</span>
                 <span
                   :class="[
@@ -1795,30 +1730,28 @@ async function removeClient(publicKey: string, identityHash?: string) {
                   {{ client.permissions }}
                 </span>
               </div>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <span class="text-content-secondary dark:text-content-muted text-xs">{{
                   client.identity_type
                 }}</span>
                 <button
                   @click="removeClient(client.public_key_full, client.identity_hash)"
                   class="px-2 py-1 bg-accent-red/opacity-medium hover:bg-accent-red/opacity-medium text-accent-red rounded text-xs transition-colors"
-                  title="Remove client from ACL"
-                >
-                  Remove
-                </button>
+                  :title="t('screens.RoomServers.remove_client_from_acl')"
+                > {{ t('screens.RoomServers.remove') }} </button>
               </div>
             </div>
 
             <!-- Public Keys -->
             <div class="space-y-1 text-xs">
-              <div class="flex items-center gap-2">
-                <span class="text-content-secondary dark:text-content-muted">Short Key:</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-content-secondary dark:text-content-muted">{{ t('screens.RoomServers.short_key') }}</span>
                 <code class="text-primary font-mono bg-primary/opacity-light px-2 py-0.5 rounded">{{
                   client.public_key
                 }}</code>
               </div>
-              <div class="flex items-center gap-2">
-                <span class="text-content-secondary dark:text-content-muted">Full Key:</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-content-secondary dark:text-content-muted">{{ t('screens.RoomServers.full_key') }}</span>
                 <code
                   class="text-primary font-mono bg-primary/opacity-light px-2 py-0.5 rounded text-[10px] break-all"
                   >{{ client.public_key_full }}</code
@@ -1828,18 +1761,16 @@ async function removeClient(publicKey: string, identityHash?: string) {
 
             <!-- Address & Activity -->
             <div
-              class="flex items-center justify-between text-xs text-content-secondary dark:text-content-muted"
+              class="flex flex-wrap items-center justify-between text-xs text-content-secondary dark:text-content-muted"
             >
-              <div class="flex items-center gap-4">
+              <div class="flex flex-wrap items-center gap-4">
                 <span v-if="client.address">📍 {{ client.address }}</span>
                 <span v-if="client.last_login_success"
-                  >Last Login:
-                  {{ new Date(client.last_login_success * 1000).toLocaleString() }}</span
+                  >{{ t('screens.RoomServers.last_login_value1', { value1: new Date(client.last_login_success * 1000).toLocaleString(locale) }) }}</span
                 >
               </div>
               <span v-if="client.last_activity"
-                >Active: {{ Math.floor((Date.now() / 1000 - client.last_activity) / 60) }}m
-                ago</span
+                >{{ t('screens.RoomServers.active_value1_m_ago', { value1: Math.floor((Date.now() / 1000 - client.last_activity) / 60) }) }}</span
               >
             </div>
           </div>
@@ -1849,3 +1780,16 @@ async function removeClient(publicKey: string, identityHash?: string) {
   </div>
   </Teleport>
 </template>
+
+<style scoped>
+.screen-mobile-page { min-width: 0; max-width: 100%; }
+.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 639px) {
+  .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
+  .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }
+  .screen-mobile-page :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  .screen-mobile-page .overflow-x-auto { max-height: 68dvh; overflow: auto; overscroll-behavior: contain; }
+  .screen-mobile-page label:has(input[type='checkbox']) { min-height: 44px; }
+  .screen-mobile-dialog { max-width: 100%; }
+}
+</style>

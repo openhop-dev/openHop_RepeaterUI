@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useUiMessageRef, uiMessage, type ScreenMessage } from '@/composables/useScreenMessages';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useSystemStore } from '@/stores/system';
 import { useSetupStore } from '@/stores/setup';
@@ -12,6 +14,8 @@ import {
   normalizeModemHardwareOptions,
   normalizeModemTransportConfig,
 } from '@/utils/modemTransport';
+
+const { t } = useI18n();
 
 type SupportedRadioType = 'sx1262' | 'sx1262_ch341' | 'kiss' | 'modem_tcp' | 'modem_usb' | 'none';
 
@@ -47,38 +51,38 @@ const {
   ensureSelection,
 } = useMultiRadioConfig();
 
-const radioTypeOptions: RadioTypeOption[] = [
+const radioTypeOptions = computed<RadioTypeOption[]>(() => [
   {
     value: 'sx1262',
     label: 'sx1262',
-    detail: 'Linux spidev + system GPIO',
+    detail: t('settings.RadioHardwareSettings.linuxSpidevSystemGpio'),
   },
   {
     value: 'sx1262_ch341',
     label: 'sx1262_ch341',
-    detail: 'CH341 USB-to-SPI',
+    detail: t('settings.RadioHardwareSettings.ch341UsbToSpi'),
   },
   {
     value: 'kiss',
     label: 'kiss',
-    detail: 'KISS-modem over serial',
+    detail: t('settings.RadioHardwareSettings.kissModemOverSerial'),
   },
   {
     value: 'modem_tcp',
-    label: 'openHop Modem (Wi-Fi / Ethernet)',
-    detail: 'Network connection to an openHop Modem',
+    label: t('settings.RadioHardwareSettings.openhopModemWiFiEthernet'),
+    detail: t('settings.RadioHardwareSettings.networkConnectionToAnOpenhopModem'),
   },
   {
     value: 'modem_usb',
-    label: 'openHop Modem (USB-CDC)',
-    detail: 'USB-CDC connection to an openHop Modem',
+    label: t('settings.RadioHardwareSettings.openhopModemUsbCdc'),
+    detail: t('settings.RadioHardwareSettings.usbCdcConnectionToAnOpenhopModem'),
   },
   {
     value: 'none',
     label: 'none',
-    detail: 'Disable radio hardware (no RF I/O)',
+    detail: t('settings.RadioHardwareSettings.disableRadioHardwareNoRfIO'),
   },
-];
+]);
 
 const config = computed<Record<string, any>>(() => {
   const stats = systemStore.stats as Record<string, any> | null;
@@ -91,16 +95,16 @@ const config = computed<Record<string, any>>(() => {
 
 const isEditing = ref(false);
 const isSaving = ref(false);
-const errorMessage = ref('');
+const errorMessage = useUiMessageRef(t, '');
 const showRestartModal = ref(false);
 const selectedRadioType = ref<SupportedRadioType>('none');
 const serialDevices = ref<Array<{ device: string; description?: string }>>([]);
 const serialDevicesLoading = ref(false);
-const serialDevicesError = ref('');
+const serialDevicesError = useUiMessageRef(t, '');
 const useCustomSerialPath = ref(false);
 const hardwareOptions = ref<HardwareOption[]>([]);
 const hardwareOptionsLoading = ref(false);
-const hardwareOptionsError = ref('');
+const hardwareOptionsError = useUiMessageRef(t, '');
 const selectedBoardPresetKey = ref('');
 // SX1262 RF / TCXO flags (from board presets like PineDio)
 const sxUseDio2Rf = ref(false);
@@ -205,9 +209,9 @@ const workingRadioOptions = computed(() => {
 const fanoutRadioCount = computed(() => workingRadios.value.length);
 
 const repeatOnIngressBlockedReason = computed(() => {
-  if (fabricTxMode.value !== 'bridge') return 'Requires fabric TX mode “bridge”.';
+  if (fabricTxMode.value !== 'bridge') return t('settings.RadioHardwareSettings.requiresFabricTxModeBridge');
   if (fanoutRadioCount.value !== 2) {
-    return `Requires exactly two radios (this node has ${fanoutRadioCount.value}).`;
+    return t('settings.RadioHardwareSettings.requiresExactlyTwoRadiosThisNodeHasValue', { p0: fanoutRadioCount.value });
   }
   return '';
 });
@@ -215,7 +219,7 @@ const repeatOnIngressBlockedReason = computed(() => {
 const originTxAllBlockedReason = computed(() =>
   fanoutRadioCount.value === 2
     ? ''
-    : `“All radios” requires exactly two radios (this node has ${fanoutRadioCount.value}).`,
+    : t('settings.RadioHardwareSettings.allRadiosRequiresExactlyTwoRadiosThisNode', { p0: fanoutRadioCount.value }),
 );
 
 const canRepeatOnIngress = computed(() => repeatOnIngressBlockedReason.value === '');
@@ -614,7 +618,7 @@ function selectWorkingRadio(id: string) {
     return;
   }
   if (isEditing.value) {
-    errorMessage.value = 'Finish or cancel editing before switching radios.';
+    errorMessage.value = uiMessage('settings.RadioHardwareSettings.finishOrCancelEditingBeforeSwitchingRadios');
     return;
   }
   selectRadio(id);
@@ -660,8 +664,8 @@ const currentRadioType = computed(() => {
 });
 
 const currentRadioTypeLabel = computed(() => {
-  const match = radioTypeOptions.find((opt) => opt.value === currentRadioType.value);
-  return match ? `${match.label} - ${match.detail}` : 'none - Disable radio hardware (no RF I/O)';
+  const match = radioTypeOptions.value.find((opt) => opt.value === currentRadioType.value);
+  return match ? t('settings.RadioHardwareSettings.valueValue', { p0: match.label, p1: match.detail }) : t('settings.RadioHardwareSettings.noneDisableRadioHardwareNoRfIO');
 });
 
 // What Save would send if nothing were edited, so a front-end-only change does not
@@ -732,11 +736,11 @@ async function loadHardwareOptions() {
     }
 
     hardwareOptions.value = [];
-    hardwareOptionsError.value = (result as { error?: string }).error || 'Could not load hardware presets';
+    hardwareOptionsError.value = (result as { error?: string }).error || uiMessage('settings.RadioHardwareSettings.couldNotLoadHardwarePresets');
   } catch (error: unknown) {
     const e = error as { message?: string };
     hardwareOptions.value = [];
-    hardwareOptionsError.value = e.message || 'Could not load hardware presets';
+    hardwareOptionsError.value = e.message || uiMessage('settings.RadioHardwareSettings.couldNotLoadHardwarePresets');
   } finally {
     hardwareOptionsLoading.value = false;
   }
@@ -751,12 +755,12 @@ async function loadSerialDevices() {
       serialDevices.value = result.data;
     } else {
       serialDevices.value = [];
-      serialDevicesError.value = result.error || 'Could not load USB serial devices';
+      serialDevicesError.value = result.error || uiMessage('settings.RadioHardwareSettings.couldNotLoadUsbSerialDevices');
     }
   } catch (error: unknown) {
     const e = error as { message?: string };
     serialDevices.value = [];
-    serialDevicesError.value = e.message || 'Could not load USB serial devices';
+    serialDevicesError.value = e.message || uiMessage('settings.RadioHardwareSettings.couldNotLoadUsbSerialDevices');
   } finally {
     serialDevicesLoading.value = false;
   }
@@ -1058,9 +1062,9 @@ function ch341DeviceKey(ch: Record<string, unknown>): string {
 
 function validateMultiRadioHardware(
   nextRadios: Array<Record<string, unknown>>,
-): { message: string; radioId?: string } | null {
+): { message: ScreenMessage; radioId?: string } | null {
   if (nextRadios.length < 2) {
-    return { message: 'Multi-radio requires at least two radios before saving.' };
+    return { message: uiMessage('settings.RadioHardwareSettings.multiRadioRequiresAtLeastTwoRadiosBefore') };
   }
 
   // Pin ownership is scoped:
@@ -1090,13 +1094,12 @@ function validateMultiRadioHardware(
       if (!sxPinsConfigured(sx, rtype)) {
         const hint =
           rtype === 'sx1262_ch341'
-            ? 'For CH341/PineDio set Busy + IRQ (CH341 GPIO indices). Reset may be -1 on PineDio. Prefer board preset "PineDio CH341 + SX1262".'
-            : 'Set Reset, Busy, and IRQ. CS Pin may stay -1 for native SPI CS (bus/cs id).';
+            ? uiMessage('settings.RadioHardwareSettings.forCh341PinedioSetBusyIrqCh341Gpio')
+            : uiMessage('settings.RadioHardwareSettings.setResetBusyAndIrqCsPinMay');
         return {
           radioId: id,
           message:
-            `Hardware for radio "${id}" is incomplete. ${hint} ` +
-            `Select "${id}" and edit section 2 · Hardware, then Save.`,
+            uiMessage('settings.RadioHardwareSettings.incompleteHardware', { p0: id, p1: hint }),
         };
       }
       const csPin = Number(sx.cs_pin);
@@ -1104,7 +1107,7 @@ function validateMultiRadioHardware(
         if (!Number.isFinite(csPin) || csPin < -1) {
           return {
             radioId: id,
-            message: `Hardware for radio "${id}": cs_pin must be -1 (native/unused CS) or a GPIO >= 0.`,
+            message: uiMessage('settings.RadioHardwareSettings.hardwareForRadioValueCsPinMustBe', { p0: id }),
           };
         }
       }
@@ -1121,9 +1124,8 @@ function validateMultiRadioHardware(
         if (prev && prev !== id) {
           const msg =
             rtype === 'sx1262_ch341'
-              ? `CH341 GPIO ${pin} is used by both "${prev}" and "${id}" on the same USB adapter. ` +
-                `Either use different CH341 pins on that adapter, or set distinct USB bus/address/serial so each radio is a different adapter (same pin numbers on different CH341s are OK).`
-              : `GPIO pin ${pin} is used by both "${prev}" and "${id}". Each native sx1262 radio needs distinct BCM pins.`;
+              ? uiMessage('settings.RadioHardwareSettings.ch341PinsCollision', { p0: pin, p1: prev, p2: id })
+              : uiMessage('settings.RadioHardwareSettings.gpioPinValueIsUsedByBothValue', { p0: pin, p1: prev, p2: id });
           return { radioId: id, message: msg };
         }
         pinOwners.set(scopeKey, id);
@@ -1137,7 +1139,7 @@ function validateMultiRadioHardware(
         if (prev && prev !== id) {
           return {
             radioId: id,
-            message: `SPI bus ${bus} CS ${cs} is used by both "${prev}" and "${id}". Choose a different CS for "${id}".`,
+            message: uiMessage('settings.RadioHardwareSettings.spiBusValueCsValueIsUsedBy', { p0: bus, p1: cs, p2: prev, p3: id, p4: id }),
           };
         }
         spiOwners.set(key, id);
@@ -1154,8 +1156,7 @@ function validateMultiRadioHardware(
         return {
           radioId: id,
           message:
-            `Hardware for radio "${id}" (sx1262_ch341): with ${ch341Count} CH341 radios, set USB bus/address or serial_number so each adapter is unique. ` +
-            `Pin numbers are per-adapter (both may use CS=0 once devices differ).`,
+            uiMessage('settings.RadioHardwareSettings.ch341LocationRequired', { p0: id, p1: ch341Count }),
         };
       }
 
@@ -1166,8 +1167,8 @@ function validateMultiRadioHardware(
           radioId: id,
           message:
             key === 'auto'
-              ? `Radios "${prev}" and "${id}" both use sx1262_ch341 without USB location — set distinct bus/address or serial on each.`
-              : `CH341 device ${key} is used by both "${prev}" and "${id}". Each radio needs its own USB adapter location.`,
+              ? uiMessage('settings.RadioHardwareSettings.radiosValueAndValueBothUseSx1262Ch341', { p0: prev, p1: id })
+              : uiMessage('settings.RadioHardwareSettings.ch341DeviceValueIsUsedByBothValue', { p0: key, p1: prev, p2: id }),
         };
       }
       ch341Owners.set(key, id);
@@ -1179,14 +1180,14 @@ function validateMultiRadioHardware(
       if (!port) {
         return {
           radioId: id,
-          message: `Hardware for radio "${id}": set a serial port before saving.`,
+          message: uiMessage('settings.RadioHardwareSettings.hardwareForRadioValueSetASerialPort', { p0: id }),
         };
       }
       const prev = serialOwners.get(port);
       if (prev && prev !== id) {
         return {
           radioId: id,
-          message: `Serial port ${port} is used by both "${prev}" and "${id}".`,
+          message: uiMessage('settings.RadioHardwareSettings.serialPortValueIsUsedByBothValue', { p0: port, p1: prev, p2: id }),
         };
       }
       serialOwners.set(port, id);
@@ -1197,7 +1198,7 @@ function validateMultiRadioHardware(
       if (!String(tcp.host || '').trim()) {
         return {
           radioId: id,
-          message: `Hardware for radio "${id}": set a TCP host before saving.`,
+          message: uiMessage('settings.RadioHardwareSettings.hardwareForRadioValueSetATcpHost', { p0: id }),
         };
       }
     }
@@ -1207,7 +1208,7 @@ function validateMultiRadioHardware(
 
 function buildHardwarePayloadFromForm(): Record<string, unknown> | null {
   if (selectedRadioType.value === 'modem_tcp' && !modemTcpHost.value.trim()) {
-    errorMessage.value = 'TCP modem host is required for modem_tcp';
+    errorMessage.value = uiMessage('settings.RadioHardwareSettings.tcpModemHostIsRequiredForModemTcp');
     return null;
   }
 
@@ -1217,19 +1218,19 @@ function buildHardwarePayloadFromForm(): Record<string, unknown> | null {
     const sf = asNumber(airSpreadingFactor.value, 0);
     const cr = asNumber(airCodingRate.value, 0);
     if (freq < 100 || freq > 1000) {
-      errorMessage.value = 'Frequency must be between 100 and 1000 MHz';
+      errorMessage.value = uiMessage('settings.RadioHardwareSettings.frequencyMustBeBetween100And1000Mhz');
       return null;
     }
     if (txp < -9 || txp > 30) {
-      errorMessage.value = 'TX Power must be between -9 and +30 dBm';
+      errorMessage.value = uiMessage('settings.RadioHardwareSettings.txPowerMustBeBetween9And30');
       return null;
     }
     if (sf < 5 || sf > 12) {
-      errorMessage.value = 'Spreading factor must be 5-12';
+      errorMessage.value = uiMessage('settings.RadioHardwareSettings.spreadingFactorMustBe512');
       return null;
     }
     if (cr < 5 || cr > 8) {
-      errorMessage.value = 'Coding rate must be 5-8';
+      errorMessage.value = uiMessage('settings.RadioHardwareSettings.codingRateMustBe58');
       return null;
     }
   }
@@ -1439,7 +1440,7 @@ async function persistImportBody(importBody: Record<string, unknown>): Promise<b
   try {
     const result = await ApiService.importConfig(importBody);
     if (!result.success) {
-      errorMessage.value = result.error || 'Failed to save settings';
+      errorMessage.value = result.error || uiMessage('settings.RadioHardwareSettings.failedToSaveSettings');
       return false;
     }
     draftRadios.value = null;
@@ -1452,7 +1453,7 @@ async function persistImportBody(importBody: Record<string, unknown>): Promise<b
     return true;
   } catch (error: unknown) {
     const e = error as { response?: { data?: { error?: string } }; message?: string };
-    errorMessage.value = e.response?.data?.error || e.message || 'Failed to save settings';
+    errorMessage.value = e.response?.data?.error || e.message || uiMessage('settings.RadioHardwareSettings.failedToSaveSettings');
     return false;
   } finally {
     multiRadioBusy.value = false;
@@ -1461,7 +1462,7 @@ async function persistImportBody(importBody: Record<string, unknown>): Promise<b
 
 function enableMultiRadio() {
   if (isEditing.value && !isDraftingMultiRadio.value) {
-    errorMessage.value = 'Finish or cancel hardware editing before enabling multi-radio.';
+    errorMessage.value = uiMessage('settings.RadioHardwareSettings.finishOrCancelHardwareEditingBeforeEnablingMulti');
     return;
   }
   errorMessage.value = '';
@@ -1491,11 +1492,11 @@ function addRadioEntry() {
   const raw = newRadioId.value.trim() || nextUniqueRadioId('radio');
   const id = raw.replace(/\s+/g, '_');
   if (!id) {
-    errorMessage.value = 'Radio id is required';
+    errorMessage.value = uiMessage('settings.RadioHardwareSettings.radioIdIsRequired');
     return;
   }
   if (base.some((r) => String(r.id) === id)) {
-    errorMessage.value = `Radio id ${id} already exists`;
+    errorMessage.value = uiMessage('settings.RadioHardwareSettings.radioIdValueAlreadyExists', { p0: id });
     return;
   }
   // Keep draft local; operator must configure hardware then Save.
@@ -1772,58 +1773,58 @@ watch(
 <template>
   <RestartModal
     v-model="showRestartModal"
-    title="Radio Hardware change requires a restart."
-    message="Restart now?"
+    :title="t('settings.RadioHardwareSettings.radioHardwareChangeRequiresARestart')"
+    :message="t('settings.RadioHardwareSettings.restartQuestion')"
   />
 
   <UnsavedChangesModal
     :show="showUnsavedModal"
     :is-saving="isSaving"
-    label="Radio Hardware settings"
+    :label="t('settings.RadioHardwareSettings.radioHardwareSettings')"
     @discard="handleDiscard"
     @save="handleSave"
     @cancel="handleCancel"
   />
 
-  <div class="space-y-12">
+  <div class="min-w-0 max-w-full space-y-12">
     <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div>
+      <div class="min-w-0">
         <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">
-          Radio Hardware
+          {{ t('settings.RadioHardwareSettings.radioHardware') }}
         </h3>
         <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
           <template v-if="showMultiRadioChrome">
-            Editing
+            {{ t('settings.RadioHardwareSettings.editing') }}
             <span class="font-mono font-semibold text-content-primary">{{ activeRadioLabel }}</span>
-            — configure its over-the-air settings and hardware, then switch radios or Save.
+            {{ t('settings.RadioHardwareSettings.configureItsOverTheAirSettingsAndHardware') }}
           </template>
           <template v-else>
-            Select which radio hardware backend this repeater should use
+            {{ t('settings.RadioHardwareSettings.selectWhichRadioHardwareBackendThisRepeaterShould') }}
           </template>
         </p>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
         <button
           v-if="!isEditing"
           @click="startEditing"
-          class="cfg-btn-primary"
+          class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
         >
-          Edit Settings
+          {{ t('settings.RadioHardwareSettings.editSettings') }}
         </button>
         <template v-else>
           <button
             @click="cancelEditing"
             :disabled="isSaving"
-            class="cfg-btn-secondary"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
           >
-            Cancel
+            {{ t('settings.RadioHardwareSettings.cancel') }}
           </button>
           <button
             @click="saveChanges"
             :disabled="isSaving"
-            class="cfg-btn-primary"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
           >
-            {{ isSaving || multiRadioBusy ? 'Saving...' : (isDraftingMultiRadio || isStagingDisableMultiRadio ? 'Save multi-radio config' : 'Save Changes') }}
+            {{ isSaving || multiRadioBusy ? t('settings.RadioHardwareSettings.saving') : (isDraftingMultiRadio || isStagingDisableMultiRadio ? t('settings.RadioHardwareSettings.saveMultiRadioConfig') : t('settings.RadioHardwareSettings.saveChanges')) }}
           </button>
         </template>
       </div>
@@ -1838,26 +1839,26 @@ watch(
 
 <!-- Multi-radio: draft locally first; save only after hardware is configured -->
     <div
-      class="cfg-section rounded-xl border border-stroke-subtle dark:border-stroke/opacity-light p-3 sm:p-4 space-y-3"
+      class="cfg-section min-w-0 max-w-full rounded-xl border border-stroke-subtle dark:border-stroke/opacity-light p-3 sm:p-4 space-y-3"
     >
       <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div>
-          <div class="text-sm font-semibold text-content-primary">Multi-radio / fabric</div>
+          <div class="text-sm font-semibold text-content-primary">{{ t('settings.RadioHardwareSettings.multiRadioFabric') }}</div>
           <div class="text-xs text-content-muted">
             <template v-if="isStagingDisableMultiRadio">
-              Multi-radio will be disabled on Save. Cancel to keep the current radios[] config.
+              {{ t('settings.RadioHardwareSettings.multiRadioWillBeDisabledOnSaveCancel') }}
             </template>
             <template v-else-if="isDraftingMultiRadio">
-              Draft only — not saved yet. Configure each radio’s hardware (distinct GPIO / USB / serial), set fabric mode, then Save.
+              {{ t('settings.RadioHardwareSettings.draftOnlyNotSavedYetConfigureEachRadio') }}
             </template>
             <template v-else-if="isMultiRadio">
-              Managing {{ radios.length }} radios[] entries. Hardware fields below apply to the selected radio.
+              {{ t('settings.RadioHardwareSettings.managing') }} {{ radios.length }} {{ t('settings.RadioHardwareSettings.radiosEntriesHardwareFieldsBelowApplyToThe') }}
               <span v-if="fanoutPendingRestart" class="block mt-1 text-accent-amber">
-                Saved fan-out settings are not live yet — restart to apply them.
+                {{ t('settings.RadioHardwareSettings.savedFanOutSettingsAreNotLiveYet') }}
               </span>
             </template>
             <template v-else>
-              Single-radio mode. Enable multi-radio to draft a second radio, configure its pins, then save once.
+              {{ t('settings.RadioHardwareSettings.singleRadioModeEnableMultiRadioToDraft') }}
             </template>
           </div>
         </div>
@@ -1865,29 +1866,29 @@ watch(
           <button
             v-if="!showMultiRadioChrome && !isStagingDisableMultiRadio"
             type="button"
-            class="cfg-btn-primary"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
             :disabled="multiRadioBusy || isSaving || (isEditing && !isDraftingMultiRadio)"
             @click="enableMultiRadio"
           >
-            Enable multi-radio
+            {{ t('settings.RadioHardwareSettings.enableMultiRadio') }}
           </button>
           <button
             v-else-if="showMultiRadioChrome"
             type="button"
-            class="cfg-btn-secondary"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
             :disabled="multiRadioBusy || isSaving"
             @click="disableMultiRadio"
           >
-            Disable multi-radio
+            {{ t('settings.RadioHardwareSettings.disableMultiRadio') }}
           </button>
           <button
             v-if="hasUnsavedMultiRadioDraft"
             type="button"
-            class="cfg-btn-secondary"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
             :disabled="multiRadioBusy || isSaving"
             @click="cancelEditing"
           >
-            Discard draft
+            {{ t('settings.RadioHardwareSettings.discardDraft') }}
           </button>
         </div>
       </div>
@@ -1896,10 +1897,7 @@ watch(
         v-if="isDraftingMultiRadio"
         class="rounded-lg border border-accent-amber/opacity-heavy bg-accent-amber/opacity-light p-3 text-xs text-accent-amber"
       >
-        New radios start with empty hardware pins. Use the radio cards to select each radio,
-        set <strong>Over-the-air</strong> + <strong>Hardware</strong> for that radio, then Save once.
-        Currently selected: <span class="font-mono font-semibold">{{ activeRadioLabel }}</span>.
-        Nothing is written until Save succeeds.
+        {{ t('settings.RadioHardwareSettings.newRadiosStartWithEmptyHardwarePinsUse') }} <strong>{{ t('settings.RadioHardwareSettings.overTheAir') }}</strong> + <strong>{{ t('settings.RadioHardwareSettings.hardware') }}</strong> {{ t('settings.RadioHardwareSettings.forThatRadioThenSaveOnceCurrentlySelected') }} <span class="font-mono font-semibold">{{ activeRadioLabel }}</span>{{ t('settings.RadioHardwareSettings.nothingIsWrittenUntilSaveSucceeds') }}
       </div>
 
       <template v-if="showMultiRadioChrome">
@@ -1908,24 +1906,24 @@ watch(
         >
           <div>
             <div class="text-[11px] uppercase tracking-wide font-semibold text-primary">
-              Currently editing
+              {{ t('settings.RadioHardwareSettings.currentlyEditing') }}
             </div>
             <div class="text-base font-semibold text-content-primary font-mono">
               {{ activeRadioLabel }}
             </div>
-            <div class="text-xs text-content-muted mt-0.5">
-              Both <strong>Over-the-air settings</strong> and <strong>Hardware</strong> below apply only to this radio.
-              Switch radios to configure the other one before Save.
-            </div>
+            <i18n-t tag="div" keypath="settings.RadioHardwareSettings.selectedRadioHelp" scope="global" class="text-xs text-content-muted mt-0.5">
+  <template #air><strong>{{ t('settings.RadioHardwareSettings.overTheAirSettings') }}</strong></template>
+  <template #hardware><strong>{{ t('settings.RadioHardwareSettings.hardware') }}</strong></template>
+</i18n-t>
           </div>
           <select
-            class="cfg-select w-full sm:w-64"
+            class="cfg-select min-h-11 w-full sm:w-64"
             :value="workingSelectedId"
             :disabled="multiRadioBusy"
             @change="selectWorkingRadio(($event.target as HTMLSelectElement).value)"
           >
             <option v-for="opt in workingRadioOptions" :key="opt.id" :value="opt.id">
-              {{ opt.id }}{{ opt.isDefault ? ' (default TX)' : '' }} — {{ opt.radio_type }}
+              {{ opt.id }}{{ opt.isDefault ? t('settings.RadioHardwareSettings.defaultTx') : '' }} — {{ opt.radio_type }}
             </option>
           </select>
         </div>
@@ -1935,7 +1933,7 @@ watch(
             v-for="card in workingRadioCards"
             :key="`card-${card.id}`"
             type="button"
-            class="text-left rounded-xl border px-3 py-2 transition-colors"
+            class="min-h-11 min-w-11 max-w-full text-left rounded-xl border px-3 py-2 transition-colors"
             :class="card.isSelected
               ? 'border-primary bg-primary/opacity-light shadow-sm'
               : 'border-stroke-subtle dark:border-stroke/opacity-light bg-background-mute/40 dark:bg-white/opacity-subtle hover:border-primary/opacity-medium'"
@@ -1950,28 +1948,28 @@ watch(
                   ? 'bg-accent-green/opacity-light text-accent-green'
                   : 'bg-accent-amber/opacity-light text-accent-amber'"
               >
-                {{ card.hwReady ? 'HW ready' : 'HW needed' }}
+                {{ card.hwReady ? t('settings.RadioHardwareSettings.hwReady') : t('settings.RadioHardwareSettings.hwNeeded') }}
               </span>
             </div>
             <div class="text-[11px] text-content-muted mt-1">
-              {{ card.radio_type }}{{ card.isDefault ? ' · default TX' : '' }}
+              {{ card.radio_type }}{{ card.isDefault ? t('settings.RadioHardwareSettings.defaultTx2') : '' }}
             </div>
             <div class="text-[11px] font-mono text-content-secondary mt-0.5">
               OTA {{ card.airSummary }}
             </div>
             <div v-if="card.isSelected" class="text-[10px] text-primary font-semibold mt-1">
-              ← editing this radio
+              {{ t('settings.RadioHardwareSettings.editingThisRadio') }}
             </div>
           </button>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-            Default TX radio
+            {{ t('settings.RadioHardwareSettings.defaultTxRadio') }}
             <select
               v-if="isEditing || isDraftingMultiRadio"
               v-model="fabricDefaultRadio"
-              class="cfg-select mt-1"
+              class="cfg-select min-h-11 mt-1"
             >
               <option v-for="opt in workingRadioOptions" :key="`def-${opt.id}`" :value="opt.id">
                 {{ opt.id }}
@@ -1980,15 +1978,15 @@ watch(
             <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ defaultRadioId }}</span>
           </label>
           <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-            Fabric TX mode
+            {{ t('settings.RadioHardwareSettings.fabricTxMode') }}
             <select
               v-if="isEditing || isDraftingMultiRadio"
               v-model="fabricTxMode"
-              class="cfg-select mt-1"
+              class="cfg-select min-h-11 mt-1"
             >
-              <option value="default">default — always TX default radio</option>
-              <option value="sticky">sticky — TX on last RX radio</option>
-              <option value="bridge">bridge — TX on the other radio</option>
+              <option value="default">{{ t('settings.RadioHardwareSettings.defaultAlwaysTxDefaultRadio') }}</option>
+              <option value="sticky">{{ t('settings.RadioHardwareSettings.stickyTxOnLastRxRadio') }}</option>
+              <option value="bridge">{{ t('settings.RadioHardwareSettings.bridgeTxOnTheOtherRadio') }}</option>
             </select>
             <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ txMode }}</span>
           </label>
@@ -1997,7 +1995,7 @@ watch(
         <!-- Fan-out: only meaningful on an exactly-two-radio bridge -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-            RF relay fan-out
+            {{ t('settings.RadioHardwareSettings.rfRelayFanOut') }}
             <template v-if="isEditing || isDraftingMultiRadio">
               <label
                 class="flex items-center gap-2 mt-1"
@@ -2008,34 +2006,32 @@ watch(
                   type="checkbox"
                   :disabled="!canRepeatOnIngress"
                 />
-                Repeat on ingress
+                {{ t('settings.RadioHardwareSettings.repeatOnIngress') }}
               </label>
               <p class="text-[11px] mt-1">
                 <span v-if="!canRepeatOnIngress" class="text-content-muted">
                   {{ repeatOnIngressBlockedReason }}
                 </span>
                 <span v-else class="text-content-muted">
-                  RX local → TX link + local, RX link → TX local + link. The bridge radio
-                  is always attempted first.
+                  {{ t('settings.RadioHardwareSettings.rxLocalTxLinkLocalRxLinkTx') }}
                 </span>
               </p>
             </template>
             <span v-else class="block text-content-primary font-mono text-sm mt-1">
-              {{ repeatOnIngress ? 'on' : 'off' }}
+              {{ repeatOnIngress ? t('settings.RadioHardwareSettings.on') : t('settings.RadioHardwareSettings.off') }}
             </span>
           </div>
           <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-            Originated traffic TX
+            {{ t('settings.RadioHardwareSettings.originatedTrafficTx') }}
             <template v-if="isEditing || isDraftingMultiRadio">
-              <select v-model="fabricOriginTx" class="cfg-select mt-1">
-                <option value="default">default — follow default radio / TX mode</option>
-                <option value="all" :disabled="!canOriginTxAll">all — send on every radio</option>
+              <select v-model="fabricOriginTx" class="cfg-select min-h-11 mt-1">
+                <option value="default">{{ t('settings.RadioHardwareSettings.defaultFollowDefaultRadioTxMode') }}</option>
+                <option value="all" :disabled="!canOriginTxAll">{{ t('settings.RadioHardwareSettings.allSendOnEveryRadio') }}</option>
               </select>
               <p class="text-[11px] text-content-muted mt-1">
                 <span v-if="!canOriginTxAll">{{ originTxAllBlockedReason }}</span>
                 <span v-else>
-                  Applies to packets this node originates — adverts, room servers, companion
-                  and protocol replies — which have no ingress radio to route by.
+                  {{ t('settings.RadioHardwareSettings.appliesToPacketsThisNodeOriginatesAdvertsRoom') }}
                 </span>
               </p>
             </template>
@@ -2045,37 +2041,37 @@ watch(
 
         <div class="flex flex-col sm:flex-row gap-2 sm:items-end">
           <label class="flex-1 text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-            Add radio id
+            {{ t('settings.RadioHardwareSettings.addRadioId') }}
             <input
               v-model="newRadioId"
               type="text"
-              class="cfg-input mt-1"
-              placeholder="e.g. link2"
+              class="cfg-input min-h-11 mt-1"
+              :placeholder="t('settings.RadioHardwareSettings.eGLink2')"
               :disabled="multiRadioBusy || isSaving"
             />
           </label>
           <div class="flex flex-wrap gap-2">
             <button
               type="button"
-              class="cfg-btn-secondary"
+              class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
               :disabled="multiRadioBusy || isSaving"
               @click="addRadioEntry"
             >
-              Add radio
+              {{ t('settings.RadioHardwareSettings.addRadio') }}
             </button>
             <button
               type="button"
-              class="cfg-btn-secondary"
+              class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
               :disabled="multiRadioBusy || isSaving || !workingSelectedId"
               @click="removeSelectedRadio"
             >
-              Remove selected
+              {{ t('settings.RadioHardwareSettings.removeSelected') }}
             </button>
           </div>
         </div>
 
         <p class="text-xs text-content-muted">
-          Configure every radio’s distinct hardware, choose fabric mode, then click Save Changes. Restart is only offered after a successful save.
+          {{ t('settings.RadioHardwareSettings.configureEveryRadioSDistinctHardwareChooseFabric') }}
         </p>
       </template>
     </div>
@@ -2083,38 +2079,36 @@ watch(
     <!-- Per-radio LoRa air settings (multi-radio setup / edit) -->
     <div
       v-if="showMultiRadioChrome"
-      class="cfg-section rounded-xl border border-stroke-subtle dark:border-stroke/opacity-light p-3 sm:p-4 space-y-3"
+      class="cfg-section min-w-0 max-w-full rounded-xl border border-stroke-subtle dark:border-stroke/opacity-light p-3 sm:p-4 space-y-3"
     >
       <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div>
           <div class="flex flex-wrap items-center gap-2">
-            <div class="text-sm font-semibold text-content-primary">1 · Over-the-air settings</div>
+            <div class="text-sm font-semibold text-content-primary">{{ t('settings.RadioHardwareSettings.label1OverTheAirSettings') }}</div>
             <span class="inline-flex items-center rounded-full bg-primary/opacity-light text-primary text-[11px] font-mono font-semibold px-2 py-0.5">
-              radio: {{ activeRadioLabel }}
+              {{ t('settings.RadioHardwareSettings.radio') }} {{ activeRadioLabel }}
             </span>
           </div>
-          <div class="text-xs text-content-muted mt-1">
-            Frequency / SF / bandwidth / power for
-            <span class="font-mono font-semibold">{{ activeRadioLabel }}</span>
-            only (not shared with other radios). Pick a preset or edit manually.
-          </div>
+          <i18n-t tag="div" keypath="settings.RadioHardwareSettings.airHelp" scope="global" class="text-xs text-content-muted mt-1">
+  <template #radio><span class="font-mono font-semibold">{{ activeRadioLabel }}</span></template>
+</i18n-t>
         </div>
       </div>
 
       <div
         class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-2"
       >
-        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Radio preset</span>
+        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.radioPreset') }}</span>
         <div v-if="!isEditing" class="text-content-primary font-mono text-sm">
-          {{ selectedAirPresetTitle || 'Custom / current values' }}
+          {{ selectedAirPresetTitle || t('settings.RadioHardwareSettings.customCurrentValues') }}
         </div>
         <div v-else class="w-full sm:w-96 space-y-1">
           <select
-            class="cfg-select w-full"
+            class="cfg-select min-h-11 w-full"
             :value="selectedAirPresetTitle"
             @change="applyAirPreset(($event.target as HTMLSelectElement).value)"
           >
-            <option value="">Custom — keep / edit values below</option>
+            <option value="">{{ t('settings.RadioHardwareSettings.customKeepEditValuesBelow') }}</option>
             <option
               v-for="preset in setupStore.radioPresets"
               :key="preset.title"
@@ -2124,14 +2118,14 @@ watch(
             </option>
           </select>
           <p class="text-[11px] text-content-muted">
-            Presets fill frequency, SF, bandwidth, coding rate, and TX power for this radio only.
+            {{ t('settings.RadioHardwareSettings.presetsFillFrequencySfBandwidthCodingRateAnd') }}
           </p>
         </div>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-          Frequency (MHz)
+          {{ t('settings.RadioHardwareSettings.frequencyMhz') }}
           <input
             v-if="isEditing"
             v-model.number="airFrequencyMHz"
@@ -2139,7 +2133,7 @@ watch(
             step="0.001"
             min="100"
             max="1000"
-            class="cfg-input mt-1"
+            class="cfg-input min-h-11 mt-1"
             @input="selectedAirPresetTitle = ''"
           />
           <span v-else class="block text-content-primary font-mono text-sm mt-1">
@@ -2147,11 +2141,11 @@ watch(
           </span>
         </label>
         <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-          Spreading factor
+          {{ t('settings.RadioHardwareSettings.spreadingFactor') }}
           <select
             v-if="isEditing"
             v-model.number="airSpreadingFactor"
-            class="cfg-select mt-1"
+            class="cfg-select min-h-11 mt-1"
             @change="selectedAirPresetTitle = ''"
           >
             <option v-for="sf in [5, 6, 7, 8, 9, 10, 11, 12]" :key="sf" :value="sf">{{ sf }}</option>
@@ -2159,11 +2153,11 @@ watch(
           <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ airSpreadingFactor }}</span>
         </label>
         <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-          Bandwidth
+          {{ t('settings.RadioHardwareSettings.bandwidth') }}
           <select
             v-if="isEditing"
             v-model.number="airBandwidthKHz"
-            class="cfg-select mt-1"
+            class="cfg-select min-h-11 mt-1"
             @change="selectedAirPresetTitle = ''"
           >
             <option v-for="bw in bandwidthOptions" :key="bw.value" :value="bw.value">{{ bw.label }}</option>
@@ -2171,24 +2165,24 @@ watch(
           <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ airBandwidthKHz }} kHz</span>
         </label>
         <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-          TX power (dBm)
+          {{ t('settings.RadioHardwareSettings.txPowerDbm') }}
           <input
             v-if="isEditing"
             v-model.number="airTxPower"
             type="number"
             min="-9"
             max="30"
-            class="cfg-input mt-1"
+            class="cfg-input min-h-11 mt-1"
             @input="selectedAirPresetTitle = ''"
           />
           <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ airTxPower }} dBm</span>
         </label>
         <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-          Coding rate
+          {{ t('settings.RadioHardwareSettings.codingRate') }}
           <select
             v-if="isEditing"
             v-model.number="airCodingRate"
-            class="cfg-select mt-1"
+            class="cfg-select min-h-11 mt-1"
             @change="selectedAirPresetTitle = ''"
           >
             <option :value="5">4/5</option>
@@ -2199,37 +2193,35 @@ watch(
           <span v-else class="block text-content-primary font-mono text-sm mt-1">4/{{ airCodingRate }}</span>
         </label>
         <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-          Preamble length
+          {{ t('settings.RadioHardwareSettings.preambleLength') }}
           <input
             v-if="isEditing"
             v-model.number="airPreambleLength"
             type="number"
             min="1"
-            class="cfg-input mt-1"
+            class="cfg-input min-h-11 mt-1"
           />
           <span v-else class="block text-content-primary font-mono text-sm mt-1">
-            {{ airPreambleLength }} symbols
+            {{ airPreambleLength }} {{ t('settings.RadioHardwareSettings.symbols') }}
           </span>
         </label>
       </div>
     </div>
 
-    <div class="cfg-section space-y-3 rounded-xl border border-stroke-subtle dark:border-stroke/opacity-light p-3 sm:p-4">
+    <div class="cfg-section min-w-0 max-w-full space-y-3 rounded-xl border border-stroke-subtle dark:border-stroke/opacity-light p-3 sm:p-4">
       <div v-if="showMultiRadioChrome" class="pb-2 border-b border-stroke-subtle dark:border-stroke/opacity-light mb-1">
         <div class="flex flex-wrap items-center gap-2">
-          <div class="text-sm font-semibold text-content-primary">2 · Hardware</div>
+          <div class="text-sm font-semibold text-content-primary">{{ t('settings.RadioHardwareSettings.label2Hardware') }}</div>
           <span class="inline-flex items-center rounded-full bg-primary/opacity-light text-primary text-[11px] font-mono font-semibold px-2 py-0.5">
-            radio: {{ activeRadioLabel }}
+            {{ t('settings.RadioHardwareSettings.radio') }} {{ activeRadioLabel }}
           </span>
         </div>
-        <div class="text-xs text-content-muted mt-1">
-          Board type, GPIO / SPI / USB / serial for
-          <span class="font-mono font-semibold">{{ activeRadioLabel }}</span>
-          only. Each radio must use distinct pins or adapters.
-        </div>
+        <i18n-t tag="div" keypath="settings.RadioHardwareSettings.hardwareHelp" scope="global" class="text-xs text-content-muted mt-1">
+  <template #radio><span class="font-mono font-semibold">{{ activeRadioLabel }}</span></template>
+</i18n-t>
       </div>
       <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1">
-        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Radio Type</span>
+        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.radioType') }}</span>
         <div
           v-if="!isEditing"
           class="text-content-primary font-mono text-sm"
@@ -2237,7 +2229,7 @@ watch(
           {{ currentRadioTypeLabel }}
         </div>
         <div v-else class="w-full sm:w-80">
-          <select v-model="selectedRadioType" class="cfg-select">
+          <select v-model="selectedRadioType" class="cfg-select min-h-11">
             <option
               v-for="option in radioTypeOptions"
               :key="option.value"
@@ -2252,25 +2244,25 @@ watch(
       <template v-if="showSerialFields">
         <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-2">
           <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-            Serial Port
+            {{ t('settings.RadioHardwareSettings.serialPort') }}
           </span>
           <div v-if="!isEditing" class="text-content-primary font-mono text-sm break-all">
             {{ selectedRadioType === 'kiss' ? kissPort : modemUsbPort }}
           </div>
           <template v-else>
             <div class="w-full sm:w-80 space-y-2">
-              <div class="flex gap-2">
+              <div class="flex flex-wrap gap-2">
                 <select
                   v-if="selectedRadioType === 'kiss'"
                   v-model="kissPort"
-                  class="cfg-select flex-1"
+                  class="cfg-select min-h-11 flex-1"
                   :disabled="useCustomSerialPath"
                 >
                   <option
                     v-if="kissPort && !serialDevices.some((d) => d.device === kissPort)"
                     :value="kissPort"
                   >
-                    {{ kissPort }} (current)
+                    {{ kissPort }} {{ t('settings.RadioHardwareSettings.current') }}
                   </option>
                   <option
                     v-for="dev in serialDevices"
@@ -2283,14 +2275,14 @@ watch(
                 <select
                   v-else
                   v-model="modemUsbPort"
-                  class="cfg-select flex-1"
+                  class="cfg-select min-h-11 flex-1"
                   :disabled="useCustomSerialPath"
                 >
                   <option
                     v-if="modemUsbPort && !serialDevices.some((d) => d.device === modemUsbPort)"
                     :value="modemUsbPort"
                   >
-                    {{ modemUsbPort }} (current)
+                    {{ modemUsbPort }} {{ t('settings.RadioHardwareSettings.current') }}
                   </option>
                   <option
                     v-for="dev in serialDevices"
@@ -2302,31 +2294,31 @@ watch(
                 </select>
                 <button
                   type="button"
-                  class="cfg-btn-secondary"
+                  class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
                   :disabled="serialDevicesLoading"
                   @click="loadSerialDevices"
                 >
-                  {{ serialDevicesLoading ? '...' : 'Refresh' }}
+                  {{ serialDevicesLoading ? '...' : t('settings.RadioHardwareSettings.refresh') }}
                 </button>
               </div>
 
               <label class="flex items-center gap-2 text-xs text-content-secondary dark:text-content-muted">
                 <input v-model="useCustomSerialPath" type="checkbox" />
-                Enter custom device path
+                {{ t('settings.RadioHardwareSettings.enterCustomDevicePath') }}
               </label>
 
               <input
                 v-if="useCustomSerialPath && selectedRadioType === 'kiss'"
                 v-model="kissPort"
                 type="text"
-                class="cfg-input"
+                class="cfg-input min-h-11"
                 placeholder="/dev/ttyUSB0"
               />
               <input
                 v-if="useCustomSerialPath && selectedRadioType !== 'kiss'"
                 v-model="modemUsbPort"
                 type="text"
-                class="cfg-input"
+                class="cfg-input min-h-11"
                 placeholder="/dev/ttyACM0"
               />
 
@@ -2342,7 +2334,7 @@ watch(
 
         <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-2">
           <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-            Baud Rate
+            {{ t('settings.RadioHardwareSettings.baudRate') }}
           </span>
           <div v-if="!isEditing" class="text-content-primary font-mono text-sm">
             {{ selectedRadioType === 'kiss' ? kissBaudRate : modemUsbBaudRate }}
@@ -2353,14 +2345,14 @@ watch(
               v-model.number="kissBaudRate"
               type="number"
               min="1"
-              class="cfg-input w-full sm:w-40"
+              class="cfg-input min-h-11 w-full sm:w-40"
             />
             <input
               v-else
               v-model.number="modemUsbBaudRate"
               type="number"
               min="1"
-              class="cfg-input w-full sm:w-40"
+              class="cfg-input min-h-11 w-full sm:w-40"
             />
           </template>
         </div>
@@ -2370,21 +2362,21 @@ watch(
 
       <template v-if="showTcpFields">
         <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-2">
-          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">TCP Host</span>
+          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.tcpHost') }}</span>
           <div v-if="!isEditing" class="text-content-primary font-mono text-sm break-all">
-            {{ modemTcpHost || 'Not set' }}
+            {{ modemTcpHost || t('settings.RadioHardwareSettings.notSet') }}
           </div>
           <input
             v-else
             v-model="modemTcpHost"
             type="text"
-            class="cfg-input w-full sm:w-72"
+            class="cfg-input min-h-11 w-full sm:w-72"
             placeholder="openhop-modem.local"
           />
         </div>
 
         <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-2">
-          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">TCP Port</span>
+          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.tcpPort') }}</span>
           <div v-if="!isEditing" class="text-content-primary font-mono text-sm">
             {{ modemTcpPort }}
           </div>
@@ -2394,140 +2386,140 @@ watch(
             type="number"
             min="1"
             max="65535"
-            class="cfg-input w-full sm:w-40"
+            class="cfg-input min-h-11 w-full sm:w-40"
           />
         </div>
 
         <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-2">
-          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">TCP Token</span>
+          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.tcpToken') }}</span>
           <div v-if="!isEditing" class="text-content-primary font-mono text-sm">
-            {{ modemTcpToken ? 'Configured' : 'Not set' }}
+            {{ modemTcpToken ? t('settings.RadioHardwareSettings.configured') : t('settings.RadioHardwareSettings.notSet') }}
           </div>
           <input
             v-else
             v-model="modemTcpToken"
             type="password"
-            class="cfg-input w-full sm:w-72"
-            placeholder="Optional"
+            class="cfg-input min-h-11 w-full sm:w-72"
+            :placeholder="t('settings.RadioHardwareSettings.optional')"
           />
         </div>
       </template>
 
       <template v-if="showSx1262Fields && isEditing">
         <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-2">
-          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Board Preset (Quick Apply)</span>
+          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.boardPresetQuickApply') }}</span>
           <div class="w-full sm:w-96 space-y-2">
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
               <select
                 v-model="selectedBoardPresetKey"
-                class="cfg-select flex-1"
+                class="cfg-select min-h-11 flex-1"
                 @change="applyBoardPreset(selectedBoardPresetKey)"
               >
-                <option value="">Leave current pin values unchanged</option>
+                <option value="">{{ t('settings.RadioHardwareSettings.leaveCurrentPinValuesUnchanged') }}</option>
                 <option v-for="preset in filteredBoardPresets" :key="preset.key" :value="preset.key">
                   {{ preset.name || preset.key }}
                 </option>
               </select>
               <button
                 type="button"
-                class="cfg-btn-secondary"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
                 :disabled="hardwareOptionsLoading"
                 @click="loadHardwareOptions"
               >
-                {{ hardwareOptionsLoading ? '...' : 'Refresh' }}
+                {{ hardwareOptionsLoading ? '...' : t('settings.RadioHardwareSettings.refresh') }}
               </button>
             </div>
             <p v-if="hardwareOptionsError" class="text-xs text-accent-red">
               {{ hardwareOptionsError }}
             </p>
             <p class="text-xs text-content-muted">
-              Selecting a preset loads pins/flags from radio-settings.json (e.g. PineDio: CS=0, Reset=-1, Busy=11, IRQ=10, DIO2 RF on, TCXO off, preamble 17).
+              {{ t('settings.RadioHardwareSettings.selectingAPresetLoadsPinsFlagsFromRadio') }}
             </p>
             <p
               v-if="selectedBoardPresetKey"
               class="text-[11px] font-mono text-content-secondary"
             >
-              Applied: CS={{ sxCsPin }} RST={{ sxResetPin }} BUSY={{ sxBusyPin }} IRQ={{ sxIrqPin }}
-              · DIO2={{ sxUseDio2Rf ? 'on' : 'off' }} TCXO={{ sxUseDio3Tcxo ? 'on' : 'off' }}
+              {{ t('settings.RadioHardwareSettings.appliedCs') }}{{ sxCsPin }} RST={{ sxResetPin }} BUSY={{ sxBusyPin }} IRQ={{ sxIrqPin }}
+              · DIO2={{ sxUseDio2Rf ? t('settings.RadioHardwareSettings.on') : t('settings.RadioHardwareSettings.off') }} TCXO={{ sxUseDio3Tcxo ? t('settings.RadioHardwareSettings.on') : t('settings.RadioHardwareSettings.off') }}
             </p>
           </div>
         </div>
 
         <div class="pt-2 text-xs text-content-muted">
           <template v-if="selectedRadioType === 'sx1262_ch341'">
-            CH341 GPIO pin map (not BCM). PineDio: CS=0, Reset=-1, Busy=11, IRQ=10. Use board preset when unsure.
+            {{ t('settings.RadioHardwareSettings.ch341GpioPinMapNotBcmPinedioCs') }}
           </template>
           <template v-else>
-            SX1262 board pin configuration (BCM GPIO unless noted by board preset).
+            {{ t('settings.RadioHardwareSettings.sx1262BoardPinConfigurationBcmGpioUnlessNoted') }}
           </template>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light">
-          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">SPI Bus ID
-            <input v-if="isEditing" v-model.number="sxBusId" type="number" class="cfg-input mt-1" />
+          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.spiBusId') }}
+            <input v-if="isEditing" v-model.number="sxBusId" type="number" class="cfg-input min-h-11 mt-1" />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ sxBusId }}</span>
           </label>
-          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">SPI CS ID
-            <input v-if="isEditing" v-model.number="sxCsId" type="number" class="cfg-input mt-1" />
+          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.spiCsId') }}
+            <input v-if="isEditing" v-model.number="sxCsId" type="number" class="cfg-input min-h-11 mt-1" />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ sxCsId }}</span>
           </label>
-          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">CS Pin
+          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.csPin') }}
             <input
               v-if="isEditing"
               v-model.number="sxCsPin"
               type="number"
-              class="cfg-input mt-1"
-              title="-1 = native/hardware SPI CS via bus/cs id"
+              class="cfg-input min-h-11 mt-1"
+              :title="t('settings.RadioHardwareSettings.label1NativeHardwareSpiCsViaBusCs')"
             />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ sxCsPin }}</span>
-            <span class="block text-[11px] text-content-muted mt-0.5">-1 = native SPI CS (use SPI CS ID above)</span>
+            <span class="block text-[11px] text-content-muted mt-0.5">{{ t('settings.RadioHardwareSettings.label1NativeSpiCsUseSpiCsId') }}</span>
           </label>
-          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Reset Pin
-            <input v-if="isEditing" v-model.number="sxResetPin" type="number" class="cfg-input mt-1" />
+          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.resetPin') }}
+            <input v-if="isEditing" v-model.number="sxResetPin" type="number" class="cfg-input min-h-11 mt-1" />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ sxResetPin }}</span>
             <span
               v-if="selectedRadioType === 'sx1262_ch341'"
               class="block text-[11px] text-content-muted mt-0.5"
-            >-1 allowed (PineDio has no reset line)</span>
+            >{{ t('settings.RadioHardwareSettings.label1AllowedPinedioHasNoResetLine') }}</span>
           </label>
-          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Busy Pin
-            <input v-if="isEditing" v-model.number="sxBusyPin" type="number" class="cfg-input mt-1" />
+          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.busyPin') }}
+            <input v-if="isEditing" v-model.number="sxBusyPin" type="number" class="cfg-input min-h-11 mt-1" />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ sxBusyPin }}</span>
           </label>
-          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">IRQ Pin
-            <input v-if="isEditing" v-model.number="sxIrqPin" type="number" class="cfg-input mt-1" />
+          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.irqPin') }}
+            <input v-if="isEditing" v-model.number="sxIrqPin" type="number" class="cfg-input min-h-11 mt-1" />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ sxIrqPin }}</span>
           </label>
-          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">TX Enable Pin
-            <input v-if="isEditing" v-model.number="sxTxEnPin" type="number" class="cfg-input mt-1" />
+          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.txEnablePin') }}
+            <input v-if="isEditing" v-model.number="sxTxEnPin" type="number" class="cfg-input min-h-11 mt-1" />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ sxTxEnPin }}</span>
           </label>
-          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">RX Enable Pin
-            <input v-if="isEditing" v-model.number="sxRxEnPin" type="number" class="cfg-input mt-1" />
+          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.rxEnablePin') }}
+            <input v-if="isEditing" v-model.number="sxRxEnPin" type="number" class="cfg-input min-h-11 mt-1" />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ sxRxEnPin }}</span>
           </label>
-          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Power Enable Pin
-            <input v-if="isEditing" v-model.number="sxEnPin" type="number" class="cfg-input mt-1" />
+          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.powerEnablePin') }}
+            <input v-if="isEditing" v-model.number="sxEnPin" type="number" class="cfg-input min-h-11 mt-1" />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ sxEnPin }}</span>
           </label>
-          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Power Enable Pins (array)
+          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.powerEnablePinsArray') }}
             <input
               v-if="isEditing"
               v-model="sxEnPinsInput"
               type="text"
-              class="cfg-input mt-1"
+              class="cfg-input min-h-11 mt-1"
               placeholder="26, 23"
             />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">
-              {{ sxEnPinsInput || 'Not set' }}
+              {{ sxEnPinsInput || t('settings.RadioHardwareSettings.notSet') }}
             </span>
           </label>
-          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">TX LED Pin
-            <input v-if="isEditing" v-model.number="sxTxLedPin" type="number" class="cfg-input mt-1" />
+          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.txLedPin') }}
+            <input v-if="isEditing" v-model.number="sxTxLedPin" type="number" class="cfg-input min-h-11 mt-1" />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ sxTxLedPin }}</span>
           </label>
-          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">RX LED Pin
-            <input v-if="isEditing" v-model.number="sxRxLedPin" type="number" class="cfg-input mt-1" />
+          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.rxLedPin') }}
+            <input v-if="isEditing" v-model.number="sxRxLedPin" type="number" class="cfg-input min-h-11 mt-1" />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ sxRxLedPin }}</span>
           </label>
         </div>
@@ -2535,98 +2527,97 @@ watch(
 
       <div v-else-if="showSx1262Fields" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
         <div class="rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light bg-background-mute dark:bg-white/opacity-subtle p-3">
-          <div class="text-content-muted text-xs mb-1">Current SPI bus</div>
+          <div class="text-content-muted text-xs mb-1">{{ t('settings.RadioHardwareSettings.currentSpiBus') }}</div>
           <div class="text-content-primary font-mono">{{ sxBusId }}</div>
         </div>
         <div class="rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light bg-background-mute dark:bg-white/opacity-subtle p-3">
-          <div class="text-content-muted text-xs mb-1">Current SPI CS</div>
+          <div class="text-content-muted text-xs mb-1">{{ t('settings.RadioHardwareSettings.currentSpiCs') }}</div>
           <div class="text-content-primary font-mono">{{ sxCsId }}</div>
         </div>
         <div class="rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light bg-background-mute dark:bg-white/opacity-subtle p-3">
-          <div class="text-content-muted text-xs mb-1">Current CS pin</div>
+          <div class="text-content-muted text-xs mb-1">{{ t('settings.RadioHardwareSettings.currentCsPin') }}</div>
           <div class="text-content-primary font-mono">{{ sxCsPin }}</div>
         </div>
         <div class="rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light bg-background-mute dark:bg-white/opacity-subtle p-3">
-          <div class="text-content-muted text-xs mb-1">Current reset pin</div>
+          <div class="text-content-muted text-xs mb-1">{{ t('settings.RadioHardwareSettings.currentResetPin') }}</div>
           <div class="text-content-primary font-mono">{{ sxResetPin }}</div>
         </div>
         <div class="rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light bg-background-mute dark:bg-white/opacity-subtle p-3">
-          <div class="text-content-muted text-xs mb-1">Current busy pin</div>
+          <div class="text-content-muted text-xs mb-1">{{ t('settings.RadioHardwareSettings.currentBusyPin') }}</div>
           <div class="text-content-primary font-mono">{{ sxBusyPin }}</div>
         </div>
         <div class="rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light bg-background-mute dark:bg-white/opacity-subtle p-3">
-          <div class="text-content-muted text-xs mb-1">Current IRQ pin</div>
+          <div class="text-content-muted text-xs mb-1">{{ t('settings.RadioHardwareSettings.currentIrqPin') }}</div>
           <div class="text-content-primary font-mono">{{ sxIrqPin }}</div>
         </div>
         <div class="rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light bg-background-mute dark:bg-white/opacity-subtle p-3">
-          <div class="text-content-muted text-xs mb-1">Current power enable pin</div>
+          <div class="text-content-muted text-xs mb-1">{{ t('settings.RadioHardwareSettings.currentPowerEnablePin') }}</div>
           <div class="text-content-primary font-mono">{{ sxEnPin }}</div>
         </div>
         <div class="rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light bg-background-mute dark:bg-white/opacity-subtle p-3">
-          <div class="text-content-muted text-xs mb-1">Current power enable pins</div>
+          <div class="text-content-muted text-xs mb-1">{{ t('settings.RadioHardwareSettings.currentPowerEnablePins') }}</div>
           <div class="text-content-primary font-mono">
-            {{ sxEnPinsInput || 'Not set' }}
+            {{ sxEnPinsInput || t('settings.RadioHardwareSettings.notSet') }}
           </div>
         </div>
       </div>
 
       <template v-if="showCh341Fields">
-        <div class="pt-2 text-xs text-content-muted">CH341 Adapter Configuration</div>
+        <div class="pt-2 text-xs text-content-muted">{{ t('settings.RadioHardwareSettings.ch341AdapterConfiguration') }}</div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light">
           <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">CH341 VID
-            <input v-if="isEditing" v-model.number="ch341Vid" type="number" class="cfg-input mt-1" />
+            <input v-if="isEditing" v-model.number="ch341Vid" type="number" class="cfg-input min-h-11 mt-1" />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ ch341Vid }}</span>
           </label>
           <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">CH341 PID
-            <input v-if="isEditing" v-model.number="ch341Pid" type="number" class="cfg-input mt-1" />
+            <input v-if="isEditing" v-model.number="ch341Pid" type="number" class="cfg-input min-h-11 mt-1" />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">{{ ch341Pid }}</span>
           </label>
-          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">USB Bus
+          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.usbBus') }}
             <input
               v-if="isEditing"
               v-model.number="ch341Bus"
               type="number"
-              class="cfg-input mt-1"
-              placeholder="optional"
+              class="cfg-input min-h-11 mt-1"
+              :placeholder="t('settings.RadioHardwareSettings.optional2')"
             />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">
-              {{ ch341Bus === null || ch341Bus === undefined ? 'Not set' : ch341Bus }}
+              {{ ch341Bus === null || ch341Bus === undefined ? t('settings.RadioHardwareSettings.notSet') : ch341Bus }}
             </span>
           </label>
-          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">USB Address
+          <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.usbAddress') }}
             <input
               v-if="isEditing"
               v-model.number="ch341Address"
               type="number"
-              class="cfg-input mt-1"
-              placeholder="optional"
+              class="cfg-input min-h-11 mt-1"
+              :placeholder="t('settings.RadioHardwareSettings.optional2')"
             />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">
-              {{ ch341Address === null || ch341Address === undefined ? 'Not set' : ch341Address }}
+              {{ ch341Address === null || ch341Address === undefined ? t('settings.RadioHardwareSettings.notSet') : ch341Address }}
             </span>
           </label>
           <label class="text-content-secondary dark:text-content-muted text-xs sm:text-sm sm:col-span-2">
-            USB Serial Number
+            {{ t('settings.RadioHardwareSettings.usbSerialNumber') }}
             <input
               v-if="isEditing"
               v-model="ch341Serial"
               type="text"
-              class="cfg-input mt-1"
-              placeholder="optional iSerial"
+              class="cfg-input min-h-11 mt-1"
+              :placeholder="t('settings.RadioHardwareSettings.optionalIserial')"
             />
             <span v-else class="block text-content-primary font-mono text-sm mt-1">
-              {{ ch341Serial || 'Not set' }}
+              {{ ch341Serial || t('settings.RadioHardwareSettings.notSet') }}
             </span>
           </label>
         </div>
         <p class="text-xs text-content-muted">
-          Optional with one CH341. With two+ CH341 adapters, set distinct bus/address (or serial) on each radio — pin numbers are per-adapter, so both may use CS=0 / Busy=11 once USB locations differ.
+          {{ t('settings.RadioHardwareSettings.optionalWithOneCh341WithTwoCh341Adapters') }}
         </p>
       </template>
 
       <div class="py-2 text-xs text-content-muted">
-        Hardware changes are saved and need a service restart to apply; RF front-end settings
-        apply to the modem straight away.
+        {{ t('settings.RadioHardwareSettings.hardwareChangesAreSavedAndNeedAService') }}
       </div>
     </div>
   </div>

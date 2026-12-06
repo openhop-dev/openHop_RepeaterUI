@@ -793,9 +793,9 @@ const formatDelay = (delayMs: number): string => {
 };
 
 const formatRadioId = (value?: string | null): string => {
-  if (typeof value !== 'string') return 'N/A';
+  if (typeof value !== 'string') return t('neighbors.notAvailable');
   const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : 'N/A';
+  return trimmed.length > 0 ? trimmed : t('neighbors.notAvailable');
 };
 
 // Parse JSON path string into array

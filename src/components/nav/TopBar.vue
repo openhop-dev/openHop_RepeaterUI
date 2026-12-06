@@ -29,7 +29,7 @@ interface Emits {
 const emit = defineEmits<Emits>();
 
 const router = useRouter();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const systemStore = useSystemStore();
 const neighborStore = useNeighborStore();
 const appRuntime = useAppRuntimeStore();
@@ -111,6 +111,8 @@ const showUpdateToastIfNeeded = (appHasUpdate: boolean, pluginCount: number) => 
 
 // Track specific contact types (keys from CONTACT_TYPE_MAP)
 const targetContactTypes = ['Chat Node', 'Repeater', 'Room Server'] as const;
+const trackedRoleKeys: Record<string, string> = { 'Chat Node': 'interface.chatNodes', Repeater: 'interface.repeaters', 'Room Server': 'interface.roomServers' };
+const trackedRoleLabel = (type: string, count: number) => trackedRoleKeys[type] ? t(trackedRoleKeys[type], count) : type;
 const _nameToKey: Record<string, string> = Object.fromEntries(
   Object.entries(CONTACT_TYPE_MAP).map(([k, v]) => [v, k]),
 );
@@ -267,7 +269,7 @@ const showNotificationBadge = computed(
   () => notificationCount.value > 0 || updateInfo.value.isChecking || pluginUpdateInfo.value.isChecking,
 );
 
-const radioWarning = computed(() => getRadioWarning(systemStore.stats));
+const radioWarning = computed(() => getRadioWarning(systemStore.stats, t));
 
 // Utility functions
 const getContactTypeColor = (contactType: string) => {
@@ -281,14 +283,14 @@ const getContactTypeColor = (contactType: string) => {
 
 const getLatestNodeName = (contactType: string) => {
   const nodes = trackedNodes.value[contactType] || [];
-  if (nodes.length === 0) return 'None';
+  if (nodes.length === 0) return t('interface.noNodes');
 
   // Find the most recently seen node
   const latestNode = nodes.reduce((latest, node) => {
     return node.last_seen > latest.last_seen ? node : latest;
   }, nodes[0]);
 
-  return latestNode.node_name || 'Unknown Node';
+  return latestNode.node_name || t('neighbors.unknownNode');
 };
 
 const handlePluginStateChanged = () => {
@@ -375,12 +377,11 @@ const toggleMobileSidebar = () => {
               class="hidden sm:block text-ui-caption text-content-muted/opacity-heavy min-h-4"
             >
               <span v-for="(item, index) in trackedBreakdown" :key="item.type" class="inline">
-                {{ item.count }} {{ item.type }}{{ item.count === 1 ? '' : 's'
-                }}<span v-if="index < trackedBreakdown.length - 1">, </span>
+                {{ item.count }} {{ trackedRoleLabel(item.type, item.count) }}<span v-if="index < trackedBreakdown.length - 1">, </span>
               </span>
             </div>
             <!-- <div v-if="lastUpdateTime" class="text-xs text-content-muted/opacity-heavy hidden sm:block" style="min-height: 16px;">
-              Updated {{ lastUpdateTime.toLocaleTimeString() }}
+              Updated {{ lastUpdateTime.toLocaleTimeString(locale) }}
             </div> -->
           </div>
           <div v-else>
@@ -391,7 +392,7 @@ const toggleMobileSidebar = () => {
               v-if="lastUpdateTime"
               class="text-ui-caption text-content-muted/opacity-heavy hidden sm:block min-h-4"
             >
-              {{ t('topbar.lastChecked', { time: lastUpdateTime.toLocaleTimeString() }) }}
+              {{ t('topbar.lastChecked', { time: lastUpdateTime.toLocaleTimeString(locale) }) }}
             </div>
           </div>
         </div>
@@ -503,7 +504,7 @@ const toggleMobileSidebar = () => {
           v-if="notif.isOpen.value"
           :ref="notif.panelRef"
           :style="notif.panelStyle.value"
-          class="fixed z-[250] w-80 bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] p-4 shadow-2xl backdrop-blur-sm overflow-y-auto max-h-[calc(100vh-4rem)]"
+          class="fixed z-[250] w-80 max-w-[calc(100vw-2rem)] bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] p-4 shadow-2xl backdrop-blur-sm overflow-y-auto max-h-[calc(100dvh-4rem)]"
         >
           <div class="flex items-center justify-between mb-3">
             <p class="text-content-primary font-semibold">
@@ -737,7 +738,7 @@ const toggleMobileSidebar = () => {
             >
               <div class="flex items-center justify-between">
                 <span class="text-content-primary font-medium"
-                  >{{ item.type }}{{ item.count === 1 ? '' : 's' }}</span
+                  >{{ trackedRoleLabel(item.type, item.count) }}</span
                 >
                 <span :class="getContactTypeColor(item.type)" class="font-bold">{{
                   item.count

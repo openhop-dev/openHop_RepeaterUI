@@ -4,24 +4,17 @@ The UI uses [Vue I18n](https://vue-i18n.intlify.dev/) with JSON language files i
 `src/locales/`. English (`en.json`) is the reference and fallback language;
 German (`de.json`) is the first additional language.
 
-Coverage includes login, the navigation tree and search, sidebar controls,
-the header/user menu, theme controls, copy confirmation, the shared unsaved-changes
-dialog, dashboard summary cards and charts, the plugin-manager dashboard warning,
-Logs (including stream controls, filters and entry details), and Help.
-The recent-packet table, Packet Archive and packet-detail dialog are also covered,
-including duplicate summaries, decoder explanations and LBT labels. Other pages
-and configuration panels remain for later batches. Neighbors now covers its list,
-filters, actions and details/scopes/delete/contact-QR dialogs. Discovery and
-ping-result dialogs, map guidance/legends/popups and the details
-mini-map popups are also covered. Open popups update in place when language
-changes. Node names, coordinates, request values and packet paths remain data,
-with popup HTML escaped before rendering. Backend diagnostics, log
-messages, logger identifiers, log levels and protocol packet type names retain their original text.
+English and German cover the built-in screens, configuration panels, dialogs,
+charts and shared controls, including setup, RF correlation and incident details.
+Labels and chart legends update when the language changes, while form drafts,
+filters and selected identifiers are preserved. Phone layouts use wrapping
+controls, touch targets and bounded dialogs with scrollable content.
 
-RF Health Correlation now covers summary cards, charts, time controls, LBT
-diagnostics, the packet-type heatmap and its details dialog, incident summaries
-and data quality. Chart labels update in place without fetching the data again.
-The separate incident-details modal remains for a later pass.
+Node names, coordinates, radio IDs, configuration values, packet paths, backend
+diagnostics and logs remain data. Custom plugin and sensor-schema text is also
+left as supplied. Built-in sensor fields use stable type/field identifiers to
+select translated presentation text; custom metadata is never guessed from its
+wording. Protocol names and product names retain their original spelling.
 
 Language can be changed before login or in the authenticated user menu. A saved
 browser preference takes priority over supported browser languages. If neither
@@ -31,8 +24,8 @@ switching still works for the current session.
 
 ## Updating a translation
 
-1. Find the message in `src/locales/en.json` and use the same key in the language
-   you are translating. Translate the complete sentence, not fragments that have
+1. Find the message in the English base file or domain file and use the same
+   key in the corresponding language file. Translate the complete sentence, not fragments that have
    to be joined in English word order.
 2. Keep named placeholders such as `{seconds}`, `{count}` and `{username}`.
    Translators can move them within the sentence. Do not add HTML to messages.
@@ -54,9 +47,12 @@ Their optional `labelKey` selects a translated label; their literal English
 
 ## Adding a language
 
-Create `src/locales/<language>.json`, starting from the English file. In
-`src/i18n/index.ts`, import the file, add it to `messages`, and register its code
-and native name in `supportedLocales`. Only registered languages appear in the
+Create `src/locales/<language>.json` and the matching domain files under
+`src/locales/<language>/`, starting from English. Domain files are `settings.json`,
+`screens.json`, `dialogs.json` and `interface.json`. In `src/i18n/index.ts`, import
+these files, compose their namespaces into `messages` using the existing English
+and German entries as a reference, and register the code and native name in
+`supportedLocales`. Only registered languages appear in the
 selector. Use a language name rather than a country flag.
 
 Translations are compiled by the Intlify Vite plugin and shipped with the UI.
@@ -66,10 +62,14 @@ selected language for assistive technology.
 
 ## Optional Weblate workflow
 
-Weblate supports the JSON files directly. A component can use:
+Weblate supports the JSON files directly. Configure a component for the base
+catalogue and one for each domain:
 
 - File mask: `src/locales/*.json`
 - Base language file: `src/locales/en.json`
+- Domain file masks: `src/locales/*/settings.json`, `src/locales/*/screens.json`,
+  `src/locales/*/dialogs.json`, `src/locales/*/interface.json`
+- Domain base files: the corresponding files under `src/locales/en/`
 - Format: JSON nested structure
 - Vue I18n formatting checks for placeholders/message syntax
 
@@ -87,6 +87,10 @@ npm run test:unit -- --run
 npm run type-check
 npm run build
 ```
+
+The catalogue tests check key/placeholder parity and compile every message in both
+languages. Focused component tests check reactive labels, preserved drafts and
+literal backend errors.
 
 The normal build writes the bundled frontend into the adjacent Repeater checkout.
 For an isolated review build, use `npm run build-only -- --outDir /tmp/openhop-ui-review`.

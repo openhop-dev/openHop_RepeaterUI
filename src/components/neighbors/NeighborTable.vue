@@ -138,7 +138,7 @@ const getDistanceFromBase = (advert: Advert) => {
     advert.latitude === null ||
     advert.longitude === null
   ) {
-    return 'N/A';
+    return t('neighbors.notAvailable');
   }
 
   const distance = calculateDistance(

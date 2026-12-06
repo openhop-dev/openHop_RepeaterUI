@@ -81,7 +81,7 @@ const hoveredSample = computed(() =>
 
 const hoveredTime = computed(() => {
   if (!hoveredSample.value) return '';
-  return new Date(hoveredSample.value.timestamp * 1000).toLocaleTimeString([], {
+  return new Date(hoveredSample.value.timestamp * 1000).toLocaleTimeString(locale.value, {
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,

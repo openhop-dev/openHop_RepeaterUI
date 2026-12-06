@@ -16,6 +16,7 @@ vi.mock('@/stores/system', () => ({
 vi.mock('@/composables/useManagedPolling', () => ({ useManagedPolling: vi.fn() }));
 
 import Sensors from '@/views/Sensors.vue';
+import { setLocale } from '@/i18n';
 
 const metric = (id: string, category: string, label: string, unit: string | null = null) => ({
   id,
@@ -48,6 +49,27 @@ afterEach(() => {
 });
 
 describe('Sensors view metric descriptors', () => {
+  it('relabels loaded sections without altering readings or backend descriptor labels', async () => {
+    const reading = modem('Radio @ home', { 'modem:/environment/value': 23.5 }, [
+      metric('/environment/value', 'measurement', 'Receiver custom label', '°C'),
+    ]);
+    const wrapper = render([reading]);
+    const loadedStats = state.stats;
+    expect(wrapper.text()).toContain('Measurements');
+    setLocale('de');
+    await nextTick();
+    expect(wrapper.text()).toContain('Messwerte');
+    expect(wrapper.text()).toContain('Sensoren');
+    expect(wrapper.text()).toContain('Receiver custom label');
+    expect(wrapper.text()).toContain('23.5 °C');
+    expect(wrapper.text()).toContain('Radio @ home');
+    expect(state.stats).toBe(loadedStats);
+    setLocale('en');
+    await nextTick();
+    expect(wrapper.text()).toContain('Measurements');
+    expect(state.stats).toBe(loadedStats);
+  });
+
   it.each([18, 0, -9])('preserves %s dBm instead of interpreting RF power as watts', (power) => {
     const wrapper = render([
       modem('Legacy modem', { tx_power_dbm: power, power_mw: 18, power_w: 2 }, []),

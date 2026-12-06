@@ -13,6 +13,8 @@ import { refreshPopupWithoutPanning, setPopupCloseLabel } from '@/utils/mapPopup
 
 const { t, locale } = useI18n();
 const { contactTypeLabel, formatTimestamp } = useNeighborLocale();
+const formatMapRssi = (value?: number | null) => value == null ? t('neighbors.notAvailable') : formatRSSI(value);
+const formatMapSnr = (value?: number | null) => value == null ? t('neighbors.notAvailable') : formatSNR(value);
 const htmlText = (key: string, params: Record<string, string | number> = {}) => escapeHtml(t(key, params));
 const routeKeys = new Map([[0, 'transportFlood'], [1, 'flood'], [2, 'direct'], [3, 'transportDirect']]);
 const routeLabel = (route: number | null) => {
@@ -417,7 +419,7 @@ const initializeOpenStreetMap = async () => {
           <strong style="color: ${nodeColor}">${escapeHtml(t('map.connection', { name: advert.node_name || t('neighbors.unknownNode') }))}</strong><br>
           <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.distance', { distance: distance.toFixed(2) })}</span><br>
           <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.route', { route: routeLabel(advert.route_type) })}</span><br>
-          <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.signal', { rssi: formatRSSI(advert.rssi), snr: formatSNR(advert.snr) })}</span>
+          <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.signal', { rssi: formatMapRssi(advert.rssi), snr: formatMapSnr(advert.snr) })}</span>
         </div>
       `);
 
@@ -552,7 +554,7 @@ const initializeOpenStreetMap = async () => {
                 <strong style="color: ${color}">${escapeHtml(advert.node_name || t('neighbors.unknownNode'))}</strong><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${escapeHtml(t('map.type', { type: contactTypeLabel(advert.contact_type) }))}</span><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.distance', { distance: distance.toFixed(2) })}</span><br>
-                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.signal', { rssi: formatRSSI(advert.rssi), snr: formatSNR(advert.snr) })}</span><br>
+                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.signal', { rssi: formatMapRssi(advert.rssi), snr: formatMapSnr(advert.snr) })}</span><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.route', { route: routeLabel(advert.route_type) })}</span><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.lastSeen', { time: formatTimestamp(advert.last_seen) })}</span>
                 ${advert.jittered_latitude ? `<br><span class="text-xs" style="color: ${MAP_COLORS.popupSubtle};">${htmlText('map.adjusted')}</span>` : ''}
@@ -588,7 +590,7 @@ const initializeOpenStreetMap = async () => {
                 <strong style="color: ${color}">${escapeHtml(advert.node_name || t('neighbors.unknownNode'))}</strong><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${escapeHtml(t('map.type', { type: contactTypeLabel(advert.contact_type) }))}</span><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.distance', { distance: calculateDistance(baseLat, baseLng, markerLat, markerLng).toFixed(2) })}</span><br>
-                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.signal', { rssi: formatRSSI(advert.rssi), snr: formatSNR(advert.snr) })}</span><br>
+                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.signal', { rssi: formatMapRssi(advert.rssi), snr: formatMapSnr(advert.snr) })}</span><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.route', { route: routeLabel(advert.route_type) })}</span><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.lastSeen', { time: formatTimestamp(advert.last_seen) })}</span>
                 ${advert.jittered_latitude ? `<br><span class="text-xs" style="color: ${MAP_COLORS.popupSubtle};">${htmlText('map.adjusted')}</span>` : ''}

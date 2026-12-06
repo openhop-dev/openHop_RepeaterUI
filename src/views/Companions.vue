@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { uiMessage, useUiMessageRef, UiMessageError, resolveUiMessage, type ScreenMessage } from '@/composables/useScreenMessages';
+import { useI18n } from 'vue-i18n';
+const { t } = useI18n();
 import { ref, onMounted, computed } from 'vue';
 import ApiService from '@/utils/api';
 import ConfirmDialog from '@/components/modals/ConfirmDialog.vue';
@@ -13,7 +16,7 @@ import { QrCode } from '@lucide/vue';
 defineOptions({ name: 'CompanionsView' });
 
 const loading = ref(false);
-const error = ref<string | null>(null);
+const error = useUiMessageRef(t, null);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const identities = ref<any>(null);
 const showCreateModal = ref(false);
@@ -32,12 +35,12 @@ const showImportModal = ref(false);
 const importModalCompanionName = ref('');
 const showMessageDialog = ref(false);
 const messageDialogContent = ref({
-  message: '',
+  message: '' as ScreenMessage,
   variant: 'success' as 'success' | 'error' | 'info',
 });
 const showQrModal = ref(false);
-const qrModalTitle = ref('');
-const qrModalSubtitle = ref('');
+const qrModalTitle = useUiMessageRef(t, '');
+const qrModalSubtitle = useUiMessageRef(t, '');
 const qrModalValue = ref('');
 
 const newIdentity = ref({
@@ -65,10 +68,10 @@ async function fetchIdentities() {
     if (response.success) {
       identities.value = response.data;
     } else {
-      error.value = response.error || 'Failed to load identities';
+      error.value = response.error || uiMessage('screens.Companions.failed_to_load_identities');
     }
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to load identities';
+    error.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Companions.failed_to_load_identities');
   } finally {
     loading.value = false;
   }
@@ -89,12 +92,12 @@ async function createIdentity() {
       showCreateModal.value = false;
       resetForm();
       await fetchIdentities();
-      showMessage(response.message || 'Companion created successfully!', 'success');
+      showMessage(response.message || uiMessage('screens.Companions.companion_created_successfully'), 'success');
     } else {
-      showMessage(`Failed to create companion: ${response.error}`, 'error');
+      showMessage(uiMessage('screens.Companions.failed_to_create_companion_value1', { value1: response.error }), 'error');
     }
   } catch (err) {
-    showMessage(`Error creating companion: ${err}`, 'error');
+    showMessage(uiMessage('screens.Companions.error_creating_companion_value1', { value1: err }), 'error');
   }
 }
 
@@ -127,10 +130,10 @@ async function updateIdentity() {
       await fetchIdentities();
       showRestartModal.value = true;
     } else {
-      showMessage(`Failed to update companion: ${response.error}`, 'error');
+      showMessage(uiMessage('screens.Companions.failed_to_update_companion_value1', { value1: response.error }), 'error');
     }
   } catch (err) {
-    showMessage(`Error updating companion: ${err}`, 'error');
+    showMessage(uiMessage('screens.Companions.error_updating_companion_value1', { value1: err }), 'error');
   }
 }
 
@@ -148,18 +151,18 @@ async function confirmDeleteIdentity() {
 
     if (response.success) {
       await fetchIdentities();
-      showMessage(response.message || 'Companion deleted successfully!', 'success');
+      showMessage(response.message || uiMessage('screens.Companions.companion_deleted_successfully'), 'success');
     } else {
-      showMessage(`Failed to delete companion: ${response.error}`, 'error');
+      showMessage(uiMessage('screens.Companions.failed_to_delete_companion_value1', { value1: response.error }), 'error');
     }
   } catch (err) {
-    showMessage(`Error deleting companion: ${err}`, 'error');
+    showMessage(uiMessage('screens.Companions.error_deleting_companion_value1', { value1: err }), 'error');
   } finally {
     deleteTarget.value = '';
   }
 }
 
-function showMessage(message: string, variant: 'success' | 'error' | 'info') {
+function showMessage(message: ScreenMessage, variant: 'success' | 'error' | 'info') {
   messageDialogContent.value = { message, variant };
   showMessageDialog.value = true;
 }
@@ -248,20 +251,20 @@ function closeImportModal() {
 }
 
 function onImportDone(imported: number) {
-  showMessage(`Imported ${imported} contact${imported === 1 ? '' : 's'}.`, 'success');
+  showMessage(uiMessage('screens.Companions.imported_value1_contact_value2', { count: imported }), 'success');
   closeImportModal();
 }
 
 function openCompanionQr(identity: any) {
   const publicKey = identity?.public_key;
   if (!isValidMeshCorePublicKey(publicKey)) {
-    showMessage('Companion public key is missing or invalid for QR export.', 'error');
+    showMessage(uiMessage('screens.Companions.companion_public_key_is_missing_or_invalid_for'), 'error');
     return;
   }
 
-  const contactName = identity?.settings?.node_name || identity?.name || 'Companion';
-  qrModalTitle.value = `Companion QR: ${contactName}`;
-  qrModalSubtitle.value = 'Scan in MeshCore app to add as a companion contact (type=1).';
+  const contactName = identity?.settings?.node_name || identity?.name || t('screens.Companions.companion');
+  qrModalTitle.value = uiMessage('screens.Companions.companion_qr_value1', { value1: contactName });
+  qrModalSubtitle.value = uiMessage('screens.Companions.scan_in_meshcore_app_to_add_as_a');
   qrModalValue.value = buildMeshCoreAddContactUrl({
     name: contactName,
     publicKey,
@@ -276,7 +279,7 @@ function closeQrModal() {
 </script>
 
 <template>
-  <div class="p-3 sm:p-6 space-y-4 sm:space-y-6">
+  <div class="screen-mobile-page p-3 sm:p-6 space-y-4 sm:space-y-6">
     <!-- Header -->
     <div
       class="relative overflow-hidden rounded-[20px] p-4 sm:p-6 mb-4 sm:mb-6 glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light"
@@ -288,8 +291,8 @@ function closeQrModal() {
         class="absolute inset-0 bg-gradient-to-tl from-accent-green/10 via-transparent to-primary/10 animate-pulse"
       ></div>
 
-      <div class="relative flex items-center justify-between">
-        <div class="flex items-center gap-4">
+      <div class="relative flex flex-wrap items-center justify-between">
+        <div class="flex flex-wrap items-center gap-4">
           <div class="relative">
             <div class="absolute inset-0 bg-primary/opacity-medium blur-xl rounded-full"></div>
             <div class="relative bg-primary/opacity-medium p-4 rounded-[15px] border border-primary/opacity-medium">
@@ -309,12 +312,8 @@ function closeQrModal() {
             </div>
           </div>
           <div>
-            <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary mb-1">
-              Companions
-            </h1>
-            <p class="text-content-secondary dark:text-content-muted text-ui-label sm:text-ui-body">
-              Manage companion identities (TCP frame server)
-            </p>
+            <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary mb-1"> {{ t('screens.Companions.companions') }} </h1>
+            <p class="text-content-secondary dark:text-content-muted text-ui-label sm:text-ui-body"> {{ t('screens.Companions.manage_companion_identities_tcp_frame_server') }} </p>
           </div>
         </div>
         <button
@@ -329,9 +328,7 @@ function closeQrModal() {
                 stroke-width="2"
                 d="M12 4v16m8-8H4"
               ></path>
-            </svg>
-            Add Companion
-          </span>
+            </svg> {{ t('screens.Companions.add_companion') }} </span>
         </button>
       </div>
     </div>
@@ -340,11 +337,9 @@ function closeQrModal() {
     <div v-if="identities && companionConfiguredCount > 0" class="grid grid-cols-1 md:grid-cols-3 gap-4">
       <!-- Total Configured -->
       <div class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-5">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between">
           <div>
-            <div class="text-content-secondary dark:text-content-muted text-xs font-medium mb-2 uppercase tracking-wide">
-              Total Configured
-            </div>
+            <div class="text-content-secondary dark:text-content-muted text-xs font-medium mb-2 uppercase tracking-wide"> {{ t('screens.Companions.total_configured') }} </div>
             <div class="text-3xl font-bold text-content-primary mb-1">
               {{ companionConfiguredCount }}
             </div>
@@ -360,11 +355,9 @@ function closeQrModal() {
 
       <!-- Currently Registered -->
       <div class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-5">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between">
           <div>
-            <div class="text-content-secondary dark:text-content-muted text-xs font-medium mb-2 uppercase tracking-wide">
-              Currently Registered
-            </div>
+            <div class="text-content-secondary dark:text-content-muted text-xs font-medium mb-2 uppercase tracking-wide"> {{ t('screens.Companions.currently_registered') }} </div>
             <div class="text-3xl font-bold text-primary mb-1">
               {{ companionRegisteredCount }}
             </div>
@@ -379,13 +372,11 @@ function closeQrModal() {
 
       <!-- Status -->
       <div class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-5">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between">
           <div>
-            <div class="text-content-secondary dark:text-content-muted text-xs font-medium mb-2 uppercase tracking-wide">
-              Status
-            </div>
+            <div class="text-content-secondary dark:text-content-muted text-xs font-medium mb-2 uppercase tracking-wide"> {{ t('screens.Companions.status') }} </div>
             <div class="text-3xl font-bold" :class="companionsSynced ? 'text-accent-green' : 'text-accent-yellow'">
-              {{ companionsSynced ? 'Synced' : 'Out of Sync' }}
+              {{ companionsSynced ? t('screens.Companions.synced') : t('screens.Companions.out_of_sync') }}
             </div>
           </div>
           <div :class="['p-3 rounded-[12px]', companionsSynced ? 'bg-accent-green/opacity-medium' : 'bg-accent-yellow/20']">
@@ -404,25 +395,21 @@ function closeQrModal() {
     <div
       class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-6"
     >
-      <div v-if="loading" class="flex items-center justify-center py-12">
+      <div v-if="loading" class="flex flex-wrap items-center justify-center py-12">
         <div class="text-center">
           <Spinner class="mx-auto mb-4" />
-          <div class="text-content-secondary dark:text-content-primary/opacity-heavy">
-            Loading companions...
-          </div>
+          <div class="text-content-secondary dark:text-content-primary/opacity-heavy"> {{ t('screens.Companions.loading_companions') }} </div>
         </div>
       </div>
 
-      <div v-else-if="error" class="flex items-center justify-center py-12">
+      <div v-else-if="error" class="flex flex-wrap items-center justify-center py-12">
         <div class="text-center">
-          <div class="text-accent-red mb-2">Failed to load companions</div>
+          <div class="text-accent-red mb-2">{{ t('screens.Companions.failed_to_load_companions') }}</div>
           <div class="text-content-secondary dark:text-content-muted text-sm mb-4">{{ error }}</div>
           <button
             @click="fetchIdentities"
             class="btn-primary"
-          >
-            Retry
-          </button>
+          > {{ t('screens.Companions.retry') }} </button>
         </div>
       </div>
 
@@ -433,9 +420,9 @@ function closeQrModal() {
           :key="identity.name"
           class="glass-card backdrop-blur-xl rounded-[15px] p-5 border border-stroke-subtle dark:border-white/opacity-light"
         >
-          <div class="flex items-start justify-between">
+          <div class="flex flex-wrap items-start justify-between">
             <div class="flex-1">
-              <div class="flex items-center gap-3 mb-4">
+              <div class="flex flex-wrap items-center gap-3 mb-4">
                 <div class="relative">
                   <div
                     v-if="identity.registered"
@@ -459,7 +446,7 @@ function closeQrModal() {
                       : 'bg-accent-red/opacity-medium text-accent-red border border-accent-red/opacity-medium',
                   ]"
                 >
-                  {{ identity.registered ? '● Active' : '○ Inactive' }}
+                  {{ identity.registered ? t('screens.Companions.active') : t('screens.Companions.inactive') }}
                 </span>
                 <span
                   v-if="identity.hash"
@@ -470,25 +457,25 @@ function closeQrModal() {
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm mb-3">
                 <div>
-                  <span class="text-content-muted">Node Name:</span>
+                  <span class="text-content-muted">{{ t('screens.Companions.node_name') }}</span>
                   <span class="text-content-primary/opacity-heavy ml-2">{{
                     identity.settings?.node_name || identity.name
                   }}</span>
                 </div>
                 <div>
-                  <span class="text-content-muted">TCP Port:</span>
+                  <span class="text-content-muted">{{ t('screens.Companions.tcp_port') }}</span>
                   <span class="text-content-primary/opacity-heavy ml-2">{{
                     identity.settings?.tcp_port ?? 5000
                   }}</span>
                 </div>
                 <div>
-                  <span class="text-content-muted">Bind Address:</span>
+                  <span class="text-content-muted">{{ t('screens.Companions.bind_address') }}</span>
                   <span class="text-content-primary/opacity-heavy ml-2">{{
                     identity.settings?.bind_address || '0.0.0.0'
                   }}</span>
                 </div>
-                <div class="flex items-center gap-2">
-                  <span class="text-content-muted">Identity Key:</span>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-content-muted">{{ t('screens.Companions.identity_key') }}</span>
                   <span
                     v-if="visibleKeys.has(identity.name)"
                     class="text-content-primary/opacity-heavy font-mono ml-2 text-xs"
@@ -502,13 +489,13 @@ function closeQrModal() {
                     @click="toggleKeyVisibility(identity.name)"
                     class="text-primary/opacity-heavy hover:text-primary text-xs underline"
                   >
-                    {{ visibleKeys.has(identity.name) ? 'Hide' : 'Show' }}
+                    {{ visibleKeys.has(identity.name) ? t('screens.Companions.hide') : t('screens.Companions.show') }}
                   </button>
                 </div>
               </div>
 
               <div class="text-xs text-content-muted">
-                <span class="text-content-muted">Public Key:</span>
+                <span class="text-content-muted">{{ t('screens.Companions.public_key') }}</span>
                 <span
                   v-if="identity.public_key"
                   class="ml-2 font-mono text-content-primary/opacity-heavy break-all"
@@ -519,10 +506,10 @@ function closeQrModal() {
                   class="ml-2 inline-flex items-center gap-1.5 rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium px-2 py-1 text-[11px] text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   :disabled="!isValidMeshCorePublicKey(identity.public_key)"
                   @click="openCompanionQr(identity)"
-                  title="Show MeshCore add-contact QR"
+                  :title="t('screens.Companions.show_meshcore_add_contact_qr')"
                 >
                   <QrCode class="h-3.5 w-3.5" />
-                  <span>QR</span>
+                  <span>{{ t('screens.Companions.qr') }}</span>
                 </button>
               </div>
             </div>
@@ -531,21 +518,15 @@ function closeQrModal() {
               <button
                 @click="openImportModal(identity.name)"
                 class="btn-primary-xs"
-              >
-                Import contacts
-              </button>
+              > {{ t('screens.Companions.import_contacts') }} </button>
               <button
                 @click="openEditModal(identity)"
                 class="btn-primary-xs"
-              >
-                Edit
-              </button>
+              > {{ t('screens.Companions.edit') }} </button>
               <button
                 @click="promptDeleteIdentity(identity.name)"
                 class="btn-danger-xs"
-              >
-                Delete
-              </button>
+              > {{ t('screens.Companions.delete') }} </button>
             </div>
           </div>
         </div>
@@ -566,16 +547,12 @@ function closeQrModal() {
             d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"
           />
         </svg>
-        <p class="text-lg mb-2">No companions configured</p>
-        <p class="text-sm mb-4">
-          Add a companion to run a TCP frame server for firmware or other clients
-        </p>
+        <p class="text-lg mb-2">{{ t('screens.Companions.no_companions_configured') }}</p>
+        <p class="text-sm mb-4"> {{ t('screens.Companions.add_a_companion_to_run_a_tcp_frame') }} </p>
         <button
           @click="openCreateModal"
           class="btn-primary"
-        >
-          + Add Companion
-        </button>
+        > {{ t('screens.Companions.add_companion_2') }} </button>
       </div>
     </div>
 
@@ -589,58 +566,50 @@ function closeQrModal() {
       <div
         class="bg-white dark:bg-surface-elevated backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
       >
-        <h2 class="text-xl font-bold text-content-primary mb-4">
-          Add Companion
-        </h2>
+        <h2 class="text-xl font-bold text-content-primary mb-4"> {{ t('screens.Companions.add_companion') }} </h2>
 
         <div class="space-y-4">
           <div>
             <label class="block text-content-secondary dark:text-content-primary/opacity-heavy text-sm mb-2"
-              >Name *</label
+              >{{ t('screens.Companions.name') }}</label
             >
             <input
               v-model="newIdentity.name"
               type="text"
-              placeholder="e.g., TestCompanion"
+              :placeholder="t('screens.Companions.e_g_testcompanion')"
               class="modal-input"
             />
           </div>
 
           <div>
-            <label class="block text-content-secondary dark:text-content-primary/opacity-heavy text-sm mb-2">
-              Identity Key (Optional)
-              <button
+            <label class="block text-content-secondary dark:text-content-primary/opacity-heavy text-sm mb-2"> {{ t('screens.Companions.identity_key_optional') }} <button
                 @click="showKeyInCreate = !showKeyInCreate"
                 type="button"
                 class="ml-2 text-primary/opacity-heavy hover:text-primary text-xs underline"
               >
-                {{ showKeyInCreate ? 'Hide' : 'Show/Edit' }}
+                {{ showKeyInCreate ? t('screens.Companions.hide') : t('screens.Companions.show_edit') }}
               </button>
             </label>
             <div v-if="showKeyInCreate">
               <input
                 v-model="newIdentity.identity_key"
                 type="text"
-                placeholder="Leave empty to auto-generate (32 bytes hex)"
+                :placeholder="t('screens.Companions.leave_empty_to_auto_generate_32_bytes_hex')"
                 class="modal-input font-mono text-sm"
               />
-              <p class="text-content-secondary dark:text-content-muted text-xs mt-1">
-                32 or 64 bytes hex. Leave empty to auto-generate.
-              </p>
+              <p class="text-content-secondary dark:text-content-muted text-xs mt-1"> {{ t('screens.Companions.32_or_64_bytes_hex_leave_empty_to') }} </p>
             </div>
-            <div v-else class="text-content-secondary dark:text-content-muted text-sm">
-              Will be auto-generated if not provided
-            </div>
+            <div v-else class="text-content-secondary dark:text-content-muted text-sm"> {{ t('screens.Companions.will_be_auto_generated_if_not_provided') }} </div>
           </div>
 
           <div>
             <label class="block text-content-secondary dark:text-content-primary/opacity-heavy text-sm mb-2"
-              >Node Name</label
+              >{{ t('screens.Companions.node_name_2') }}</label
             >
             <input
               v-model="newIdentity.settings.node_name"
               type="text"
-              placeholder="Display name (defaults to Name)"
+              :placeholder="t('screens.Companions.display_name_defaults_to_name')"
               class="modal-input"
             />
           </div>
@@ -648,7 +617,7 @@ function closeQrModal() {
           <div class="grid grid-cols-2 gap-4">
             <div>
               <label class="block text-content-secondary dark:text-content-primary/opacity-heavy text-sm mb-2"
-                >TCP Port</label
+                >{{ t('screens.Companions.tcp_port_2') }}</label
               >
               <input
                 v-model.number="newIdentity.settings.tcp_port"
@@ -660,7 +629,7 @@ function closeQrModal() {
             </div>
             <div>
               <label class="block text-content-secondary dark:text-content-primary/opacity-heavy text-sm mb-2"
-                >Bind Address</label
+                >{{ t('screens.Companions.bind_address_2') }}</label
               >
               <input
                 v-model="newIdentity.settings.bind_address"
@@ -672,19 +641,15 @@ function closeQrModal() {
           </div>
         </div>
 
-        <div class="flex justify-end gap-3 mt-6">
+        <div class="flex flex-wrap justify-end gap-3 mt-6">
           <button
             @click="closeModals"
             class="px-4 py-2 bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light text-content-primary rounded-lg transition-colors"
-          >
-            Cancel
-          </button>
+          > {{ t('screens.Companions.cancel') }} </button>
           <button
             @click="createIdentity"
             class="btn-primary"
-          >
-            Create
-          </button>
+          > {{ t('screens.Companions.create') }} </button>
         </div>
       </div>
     </div>
@@ -700,14 +665,12 @@ function closeQrModal() {
       <div
         class="bg-white dark:bg-surface-elevated backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
       >
-        <h2 class="text-xl font-bold text-content-primary mb-4">
-          Edit Companion
-        </h2>
+        <h2 class="text-xl font-bold text-content-primary mb-4"> {{ t('screens.Companions.edit_companion') }} </h2>
 
         <div class="space-y-4">
           <div>
             <label class="block text-content-secondary dark:text-content-primary/opacity-heavy text-sm mb-2"
-              >Name *</label
+              >{{ t('screens.Companions.name') }}</label
             >
             <input
               v-model="editingIdentity.name"
@@ -717,21 +680,19 @@ function closeQrModal() {
           </div>
 
           <div>
-            <label class="block text-content-secondary dark:text-content-primary/opacity-heavy text-sm mb-2">
-              Identity Key (Optional)
-              <button
+            <label class="block text-content-secondary dark:text-content-primary/opacity-heavy text-sm mb-2"> {{ t('screens.Companions.identity_key_optional') }} <button
                 @click="showKeyInEdit = !showKeyInEdit"
                 type="button"
                 class="ml-2 text-primary/opacity-heavy hover:text-primary text-xs underline"
               >
-                {{ showKeyInEdit ? 'Hide' : 'Show/Edit' }}
+                {{ showKeyInEdit ? t('screens.Companions.hide') : t('screens.Companions.show_edit') }}
               </button>
             </label>
             <div v-if="showKeyInEdit">
               <input
                 v-model="editingIdentity.identity_key"
                 type="text"
-                placeholder="Leave empty to keep current key"
+                :placeholder="t('screens.Companions.leave_empty_to_keep_current_key')"
                 class="modal-input font-mono text-sm"
               />
             </div>
@@ -739,7 +700,7 @@ function closeQrModal() {
 
           <div>
             <label class="block text-content-secondary dark:text-content-primary/opacity-heavy text-sm mb-2"
-              >Node Name</label
+              >{{ t('screens.Companions.node_name_2') }}</label
             >
             <input
               v-model="editingIdentity.settings.node_name"
@@ -751,7 +712,7 @@ function closeQrModal() {
           <div class="grid grid-cols-2 gap-4">
             <div>
               <label class="block text-content-secondary dark:text-content-primary/opacity-heavy text-sm mb-2"
-                >TCP Port</label
+                >{{ t('screens.Companions.tcp_port_2') }}</label
               >
               <input
                 v-model.number="editingIdentity.settings.tcp_port"
@@ -763,7 +724,7 @@ function closeQrModal() {
             </div>
             <div>
               <label class="block text-content-secondary dark:text-content-primary/opacity-heavy text-sm mb-2"
-                >Bind Address</label
+                >{{ t('screens.Companions.bind_address_2') }}</label
               >
               <input
                 v-model="editingIdentity.settings.bind_address"
@@ -774,56 +735,52 @@ function closeQrModal() {
           </div>
         </div>
 
-        <div class="flex justify-end gap-3 mt-6">
+        <div class="flex flex-wrap justify-end gap-3 mt-6">
           <button
             @click="closeModals"
             class="px-4 py-2 bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light text-content-primary rounded-lg transition-colors"
-          >
-            Cancel
-          </button>
+          > {{ t('screens.Companions.cancel') }} </button>
           <button
             @click="updateIdentity"
             class="btn-primary"
-          >
-            Update
-          </button>
+          > {{ t('screens.Companions.update') }} </button>
         </div>
       </div>
     </div>
     </Teleport>
   </div>
 
-  <ImportRepeaterContactsModal
+  <ImportRepeaterContactsModal class="screen-mobile-page"
     :is-open="showImportModal"
     :companion-name="importModalCompanionName"
     @close="closeImportModal"
     @imported="onImportDone"
   />
 
-  <ConfirmDialog
+  <ConfirmDialog class="screen-mobile-page"
     :show="showConfirmDelete"
-    title="Delete Companion"
-    :message="`Are you sure you want to delete '${deleteTarget}'? Restart required to fully remove.`"
-    confirm-text="Delete"
-    cancel-text="Cancel"
+    :title="t('screens.Companions.delete_companion')"
+    :message="t('screens.Companions.are_you_sure_you_want_to_delete_value1', { value1: deleteTarget })"
+    :confirm-text="t('screens.Companions.delete')"
+    :cancel-text="t('screens.Companions.cancel')"
     variant="danger"
     @close="showConfirmDelete = false"
     @confirm="confirmDeleteIdentity"
   />
 
-  <MessageDialog
+  <MessageDialog class="screen-mobile-page"
     :show="showMessageDialog"
-    :message="messageDialogContent.message"
+    :message="resolveUiMessage(t, messageDialogContent.message)"
     :variant="messageDialogContent.variant"
     @close="showMessageDialog = false"
   />
 
-  <RestartModal
+  <RestartModal class="screen-mobile-page"
     v-model="showRestartModal"
-    message="Companion settings have been saved. A service restart is required for the changes to take effect."
+    :message="t('screens.Companions.companion_settings_have_been_saved_a_service_restart')"
   />
 
-  <MeshCoreQrModal
+  <MeshCoreQrModal class="screen-mobile-page"
     :is-open="showQrModal"
     :title="qrModalTitle"
     :subtitle="qrModalSubtitle"
@@ -832,3 +789,16 @@ function closeQrModal() {
   />
 
 </template>
+
+<style scoped>
+.screen-mobile-page { min-width: 0; max-width: 100%; }
+.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 639px) {
+  .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
+  .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }
+  .screen-mobile-page :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  .screen-mobile-page .overflow-x-auto { max-height: 68dvh; overflow: auto; overscroll-behavior: contain; }
+  .screen-mobile-page label:has(input[type='checkbox']) { min-height: 44px; }
+  .screen-mobile-dialog { max-width: 100%; }
+}
+</style>

@@ -1005,10 +1005,10 @@ onUnmounted(() => {
                 class="w-full bg-surface dark:bg-surface/opacity-heavy border border-stroke-subtle dark:border-stroke/opacity-medium rounded-lg px-3 py-2 text-content-primary text-sm focus:border-primary/opacity-heavy focus:outline-none"
               >
                 <option value="all">{{ t('neighbors.allTypes') }}</option>
-                <option value="direct">Direct</option>
-                <option value="transport_direct">Transport Direct</option>
-                <option value="flood">Flood</option>
-                <option value="transport_flood">Transport Flood</option>
+                <option value="direct">{{ t('map.direct') }}</option>
+                <option value="transport_direct">{{ t('map.transportDirect') }}</option>
+                <option value="flood">{{ t('map.flood') }}</option>
+                <option value="transport_flood">{{ t('map.transportFlood') }}</option>
               </select>
             </div>
 

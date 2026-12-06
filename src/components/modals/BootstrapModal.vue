@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useDataService } from '@/stores/dataService';
 import { useWebSocketStore } from '@/stores/websocket';
 import Spinner from '@/components/ui/Spinner.vue';
+
+const { t } = useI18n();
 
 const dataService = useDataService();
 const wsStore = useWebSocketStore();
@@ -23,29 +26,34 @@ const phase = ref<Phase>(initialPhase());
 let closeTimer: number | null = null;
 
 const show = computed(() => phase.value !== 'closed');
-const hasErrors = computed(() => Object.values(dataService.loadProgress).some((s) => s === 'error'));
-const completedSteps = computed(() =>
-  Object.values(dataService.loadProgress).filter((s) => s === 'done' || s === 'error').length,
+const hasErrors = computed(() =>
+  Object.values(dataService.loadProgress).some((s) => s === 'error'),
+);
+const completedSteps = computed(
+  () => Object.values(dataService.loadProgress).filter((s) => s === 'done' || s === 'error').length,
 );
 const totalSteps = computed(() => Object.keys(dataService.loadProgress).length);
 const statusTitle = computed(() => {
-  if (phase.value === 'connected') return hasErrors.value ? 'Started with issues' : 'Ready';
-  if (phase.value === 'connecting') return 'Loading data...';
-  return 'Starting up...';
+  if (phase.value === 'connected')
+    return hasErrors.value
+      ? t('dialogs.bootstrap.startedWithIssues')
+      : t('dialogs.bootstrap.ready');
+  if (phase.value === 'connecting') return t('dialogs.bootstrap.loadingData');
+  return t('dialogs.bootstrap.startingUp');
 });
 const statusDetail = computed(() => {
   if (phase.value === 'connected') {
     return hasErrors.value
-      ? 'Some startup requests failed. You can keep using the dashboard.'
-      : 'Realtime connection established.';
+      ? t('dialogs.bootstrap.someStartupRequestsFailedYouCanKeep')
+      : t('dialogs.bootstrap.realtimeConnectionEstablished');
   }
 
   if (phase.value === 'connecting') {
-    return 'Opening realtime connection...';
+    return t('dialogs.bootstrap.openingRealtimeConnection');
   }
 
   const progress = `${completedSteps.value}/${totalSteps.value}`;
-  return `Loading data ${progress}`;
+  return t('dialogs.bootstrap.loadingProgress', { progress });
 });
 
 // Move to 'connecting' when DataService bootstrap finishes.
@@ -98,6 +106,8 @@ onUnmounted(() => {
         class="pointer-events-none fixed z-[500] right-2 bottom-[calc(var(--app-safe-area-bottom)+5.5rem)] sm:right-4 sm:bottom-[calc(var(--app-safe-area-bottom)+1rem)]"
       >
         <div
+          role="status"
+          aria-live="polite"
           class="pointer-events-auto w-[min(20rem,calc(100vw-1rem))] sm:w-[min(22rem,calc(100vw-1.5rem))] rounded-xl border shadow-lg backdrop-blur-sm px-3 py-2.5 sm:px-3.5 sm:py-3 transition-colors"
           :class="[
             phase === 'connected' && hasErrors
@@ -121,16 +131,20 @@ onUnmounted(() => {
                 stroke="currentColor"
                 viewBox="0 0 24 24"
               >
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2.5"
+                  d="M5 13l4 4L19 7"
+                />
               </svg>
-              <svg
-                v-else
-                class="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v4m0 4h.01M4.93 19h14.14c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.2 16c-.77 1.33.19 3 1.73 3z" />
+              <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M12 9v4m0 4h.01M4.93 19h14.14c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.2 16c-.77 1.33.19 3 1.73 3z"
+                />
               </svg>
             </div>
 
@@ -149,7 +163,7 @@ onUnmounted(() => {
                 v-if="phase !== 'connected' && hasErrors"
                 class="mt-1 text-[11px] leading-4 text-warning"
               >
-                Some requests failed. Startup will continue.
+                {{ t('dialogs.bootstrap.someRequestsFailedStartupWillContinue') }}
               </p>
             </div>
           </div>

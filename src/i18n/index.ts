@@ -2,6 +2,14 @@ import { watch } from 'vue';
 import { createI18n } from 'vue-i18n';
 import en from '@/locales/en.json';
 import de from '@/locales/de.json';
+import settingsEn from '@/locales/en/settings.json';
+import settingsDe from '@/locales/de/settings.json';
+import screensEn from '@/locales/en/screens.json';
+import screensDe from '@/locales/de/screens.json';
+import dialogsEn from '@/locales/en/dialogs.json';
+import dialogsDe from '@/locales/de/dialogs.json';
+import interfaceEn from '@/locales/en/interface.json';
+import interfaceDe from '@/locales/de/interface.json';
 
 export const supportedLocales = [
   { code: 'en', name: 'English' },
@@ -40,7 +48,10 @@ export const i18n = createI18n({
   legacy: false,
   locale: getInitialLocale(),
   fallbackLocale: 'en',
-  messages: { en, de },
+  messages: {
+    en: { ...en, settings: settingsEn, screens: screensEn, dialogs: dialogsEn, interface: interfaceEn },
+    de: { ...de, settings: settingsDe, screens: screensDe, dialogs: dialogsDe, interface: interfaceDe },
+  },
   missingWarn: import.meta.env.DEV,
   fallbackWarn: import.meta.env.DEV,
 });

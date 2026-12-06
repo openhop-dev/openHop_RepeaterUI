@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia';
 import { useWebSocketStore } from '@/stores/websocket';
+import { useI18n } from 'vue-i18n';
+const { t } = useI18n();
 
 defineOptions({ name: 'ConnectionSnackbar' });
 
@@ -25,10 +27,11 @@ const variantClass = {
   >
     <div
       v-if="snackbar.visible"
-      class="fixed bottom-5 right-5 z-[150] max-w-sm rounded-xl border px-4 py-3 shadow-2xl backdrop-blur-xl"
+      role="status"
+      class="fixed bottom-[calc(var(--app-safe-area-bottom)+1rem)] left-4 right-4 sm:left-auto z-[150] max-w-sm rounded-xl border px-4 py-3 shadow-2xl backdrop-blur-xl [overflow-wrap:anywhere]"
       :class="variantClass[snackbar.variant]"
     >
-      <p class="text-sm font-medium">{{ snackbar.message }}</p>
+      <p class="text-sm font-medium">{{ snackbar.messageKey ? t(snackbar.messageKey) : snackbar.message }}</p>
     </div>
   </transition>
 </template>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+const { t } = useI18n();
 import RabbitIcon from '@/components/icons/rabbit.vue';
 
 interface Props {
@@ -11,7 +13,7 @@ withDefaults(defineProps<Props>(), {
 </script>
 
 <template>
-  <span class="hop-connector" :class="`hop-connector-${status}`" title="Rabbit hop">
+  <span class="hop-connector" :class="`hop-connector-${status}`" :title="t('interface.rabbitHop')">
     <RabbitIcon class="hop-rabbit" />
   </span>
 </template>
