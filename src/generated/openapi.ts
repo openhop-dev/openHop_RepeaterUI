@@ -10,6 +10,56 @@
  * ---------------------------------------------------------------
  */
 
+export interface MCPActivityEntry {
+  /**
+   * @format int64
+   * @min 1
+   */
+  id: number;
+  /** Unix seconds at durable request recording, retaining fractional precision. */
+  created_at: number;
+  /** Unix seconds of the last durable result update, retaining fractional precision. */
+  updated_at: number;
+  /**
+   * Verified dedicated agent grant identifier, never its bearer secret.
+   * @maxLength 128
+   */
+  actor_id: string;
+  /** @maxLength 128 */
+  actor_name: string;
+  tool:
+    | 'set_repeater_mode'
+    | 'update_repeater_settings'
+    | 'update_radio_settings'
+    | 'set_duty_cycle'
+    | 'send_advert'
+    | 'restart_repeater'
+    | 'apply_radio_changes';
+  /** @maxItems 32 */
+  targets: string[];
+  summary: string[];
+  status: 'applied' | 'saved' | 'accepted' | 'scheduled' | 'rejected' | 'failed' | 'unknown';
+  saved: boolean | null;
+  applied: boolean | null;
+  scheduled: boolean | null;
+  restart_required: boolean;
+  error_code: string | null;
+}
+
+export interface MCPActivityResponse {
+  success: boolean;
+  data: {
+    /** @maxItems 50 */
+    entries: MCPActivityEntry[];
+    has_more: boolean;
+    /**
+     * @format int64
+     * @min 1
+     */
+    next_before_id: number | null;
+  };
+}
+
 export interface MCPAgentToken {
   id: string;
   /** @maxLength 128 */
@@ -1476,6 +1526,42 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         body: data,
         secure: true,
         type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description Owner header Web session only; API keys and agent credentials are not accepted. Returns newest-first bounded persistent control-request history, not monitoring calls or raw arguments. Existing history remains readable while MCP is disabled; an absent store is empty and is not created by this read. Use next_before_id for an older page. Entries can be pruned by retention. Unknown outcomes must be inspected, never retried automatically; saved, scheduled and accepted do not prove live application, completed restart or remote RF delivery. Responses use Cache-Control no-store.
+     *
+     * @tags MCP
+     * @name ActivityList
+     * @summary Read recent agent control activity
+     * @request GET:/mcp/activity
+     * @secure
+     */
+    activityList: (
+      query?: {
+        /**
+         * @min 1
+         * @max 50
+         * @default 20
+         */
+        limit?: number;
+        /**
+         * Exclusive positive activity ID from the preceding page, not an offset.
+         * @format int64
+         * @min 1
+         * @max 9223372036854776000
+         */
+        before_id?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<MCPActivityResponse, void>({
+        path: `/mcp/activity`,
+        method: 'GET',
+        query: query,
+        secure: true,
         format: 'json',
         ...params,
       }),

@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router';
 import ApiService from '@/utils/api';
 import Spinner from '@/components/ui/Spinner.vue';
+import MCPActivityHistory from '@/components/configuration/MCPActivityHistory.vue';
 import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 
@@ -963,5 +964,6 @@ onMounted(() => {
         />
       </details>
     </section>
+    <MCPActivityHistory />
   </div>
 </template>

@@ -1,0 +1,89 @@
+{
+  "success": true,
+  "data": {
+    "entries": [
+      {
+        "id": 5,
+        "created_at": 1796535170.6206937,
+        "updated_at": 1796535170.6394794,
+        "actor_id": "agent_KSCjyD-DWQGFBci1ygQklXApn11GA0bT",
+        "actor_name": "read_only",
+        "tool": "set_repeater_mode",
+        "targets": ["repeater"],
+        "summary": ["mode:forward"],
+        "status": "rejected",
+        "saved": false,
+        "applied": false,
+        "scheduled": false,
+        "restart_required": false,
+        "error_code": "forbidden"
+      },
+      {
+        "id": 4,
+        "created_at": 1796535170.528,
+        "updated_at": 1796535170.5555933,
+        "actor_id": "agent_xiR3HIeZ2icqNkxgopuWc5yrEs4T2pgK",
+        "actor_name": "read_write",
+        "tool": "restart_repeater",
+        "targets": ["service"],
+        "summary": ["action:restart"],
+        "status": "scheduled",
+        "saved": null,
+        "applied": null,
+        "scheduled": true,
+        "restart_required": false,
+        "error_code": null
+      },
+      {
+        "id": 3,
+        "created_at": 1796535170.4512627,
+        "updated_at": 1796535170.484396,
+        "actor_id": "agent_xiR3HIeZ2icqNkxgopuWc5yrEs4T2pgK",
+        "actor_name": "read_write",
+        "tool": "send_advert",
+        "targets": ["repeater"],
+        "summary": ["mode:direct"],
+        "status": "unknown",
+        "saved": null,
+        "applied": null,
+        "scheduled": null,
+        "restart_required": false,
+        "error_code": "outcome_unknown"
+      },
+      {
+        "id": 2,
+        "created_at": 1796535170.3520916,
+        "updated_at": 1796535170.4045413,
+        "actor_id": "agent_xiR3HIeZ2icqNkxgopuWc5yrEs4T2pgK",
+        "actor_name": "read_write",
+        "tool": "update_radio_settings",
+        "targets": ["radio0"],
+        "summary": ["field:tx_power"],
+        "status": "saved",
+        "saved": true,
+        "applied": false,
+        "scheduled": false,
+        "restart_required": true,
+        "error_code": null
+      },
+      {
+        "id": 1,
+        "created_at": 1796535170.1773837,
+        "updated_at": 1796535170.2386787,
+        "actor_id": "agent_xiR3HIeZ2icqNkxgopuWc5yrEs4T2pgK",
+        "actor_name": "read_write",
+        "tool": "set_repeater_mode",
+        "targets": ["repeater"],
+        "summary": ["mode:monitor"],
+        "status": "applied",
+        "saved": true,
+        "applied": true,
+        "scheduled": false,
+        "restart_required": false,
+        "error_code": null
+      }
+    ],
+    "has_more": false,
+    "next_before_id": null
+  }
+}
