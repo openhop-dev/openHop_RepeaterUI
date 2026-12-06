@@ -8,9 +8,10 @@ Coverage includes login, the navigation tree and search, sidebar controls,
 the header/user menu, theme controls, copy confirmation, the shared unsaved-changes
 dialog, dashboard summary cards and charts, the plugin-manager dashboard warning,
 Logs (including stream controls, filters and entry details), and Help.
-The dashboard packet table/detail dialogs, other pages and configuration panels
-remain for later batches. Backend diagnostics, log messages, logger identifiers,
-log levels and protocol packet type names retain their original text.
+The recent-packet table, Packet Archive and packet-detail dialog are also covered,
+including duplicate summaries, decoder explanations and LBT labels. Other pages
+and configuration panels remain for later batches. Backend diagnostics, log
+messages, logger identifiers, log levels and protocol packet type names retain their original text.
 
 Language can be changed before login or in the authenticated user menu. A saved
 browser preference takes priority over supported browser languages. If neither
