@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import ApiService from '@/utils/api';
 import Spinner from '@/components/ui/Spinner.vue';
 import type { MCPActivityEntry, MCPActivityResponse } from '@/generated/openapi';
@@ -10,6 +10,7 @@ const loading = ref(false);
 const error = ref('');
 const loaded = ref(false);
 const nextBeforeId = ref<number | null>(null);
+const recording = ref<MCPActivityResponse['data']['recording'] | null>(null);
 let requested = false;
 let disposed = false;
 let controller: AbortController | null = null;
@@ -17,17 +18,69 @@ const PAGE_SIZE = 20;
 const isoDate = (seconds: number) => new Date(seconds * 1000).toISOString();
 const formatDate = (seconds: number) => new Date(seconds * 1000).toLocaleString();
 
-const actionLabels: Record<MCPActivityEntry['tool'], string> = {
-  set_repeater_mode: 'Change repeater mode',
-  update_repeater_settings: 'Change repeater settings',
-  update_radio_settings: 'Change radio settings',
-  set_duty_cycle: 'Change duty cycle',
-  send_advert: 'Send advert',
-  restart_repeater: 'Restart repeater',
-  apply_radio_changes: 'Apply radio changes',
+const operations = {
+  get_repeater_status: { label: 'Read repeater status', kind: 'read' },
+  get_repeater_settings: { label: 'Read repeater settings', kind: 'read' },
+  get_radio_configuration: { label: 'Read radio configuration', kind: 'read' },
+  preview_radio_changes: { label: 'Preview radio changes', kind: 'read' },
+  get_radio_diagnostics: { label: 'Read radio diagnostics', kind: 'read' },
+  get_radio_capabilities: { label: 'Read radio capabilities', kind: 'read' },
+  get_sensor_readings: { label: 'Read sensor readings', kind: 'read' },
+  get_neighbor_links: { label: 'Read neighbor links', kind: 'read' },
+  query_packets: { label: 'Query packet history', kind: 'read' },
+  get_traffic_summary: { label: 'Read traffic summary', kind: 'read' },
+  set_repeater_mode: { label: 'Change repeater mode', kind: 'control' },
+  update_repeater_settings: { label: 'Change repeater settings', kind: 'control' },
+  update_radio_settings: { label: 'Change radio settings', kind: 'control' },
+  set_duty_cycle: { label: 'Change duty cycle', kind: 'control' },
+  send_advert: { label: 'Send advert', kind: 'control' },
+  restart_repeater: { label: 'Restart repeater', kind: 'control' },
+  apply_radio_changes: { label: 'Apply radio changes', kind: 'control' },
+  'mcp.discover': { label: 'Discover server', kind: 'protocol' },
+  'mcp.initialize': { label: 'Initialize connection', kind: 'protocol' },
+  'mcp.ping': { label: 'Ping server', kind: 'protocol' },
+  'mcp.tools_list': { label: 'List tools', kind: 'protocol' },
+  'mcp.resources_list': { label: 'List resources', kind: 'protocol' },
+  'mcp.resource_templates_list': { label: 'List resource templates', kind: 'protocol' },
+  'mcp.resources_read': { label: 'Read resource', kind: 'protocol' },
+  'mcp.resources_subscribe': { label: 'Subscribe to resource', kind: 'protocol' },
+  'mcp.resources_unsubscribe': { label: 'Unsubscribe from resource', kind: 'protocol' },
+  'mcp.prompts_list': { label: 'List prompts', kind: 'protocol' },
+  'mcp.prompts_get': { label: 'Read prompt', kind: 'protocol' },
+  'mcp.complete': { label: 'Complete prompt or resource', kind: 'protocol' },
+  'mcp.logging_level': { label: 'Set logging level', kind: 'protocol' },
+  'mcp.initialized': { label: 'Initialization notification', kind: 'protocol' },
+  'mcp.cancelled': { label: 'Cancellation notification', kind: 'protocol' },
+  'mcp.progress': { label: 'Progress notification', kind: 'protocol' },
+  'mcp.roots_changed': { label: 'Roots changed notification', kind: 'protocol' },
+  'mcp.unknown_tool': { label: 'Unknown tool request', kind: 'protocol' },
+  'mcp.unknown_method': { label: 'Unknown method request', kind: 'protocol' },
+  'mcp.invalid_request': { label: 'Invalid request', kind: 'protocol' },
+  'mcp.response': { label: 'Client response', kind: 'protocol' },
+  'http.get': { label: 'HTTP GET', kind: 'transport' },
+  'http.post': { label: 'HTTP POST', kind: 'transport' },
+  'http.head': { label: 'HTTP HEAD', kind: 'transport' },
+  'http.options': { label: 'HTTP OPTIONS', kind: 'transport' },
+  'http.delete': { label: 'HTTP DELETE', kind: 'transport' },
+  'http.put': { label: 'HTTP PUT', kind: 'transport' },
+  'http.patch': { label: 'HTTP PATCH', kind: 'transport' },
+  'http.trace': { label: 'HTTP TRACE', kind: 'transport' },
+  'http.connect': { label: 'HTTP CONNECT', kind: 'transport' },
+  'http.other': { label: 'Other HTTP request', kind: 'transport' },
+} satisfies Record<MCPActivityEntry['tool'], { label: string; kind: MCPActivityEntry['kind'] }>;
+const kindLabels: Record<MCPActivityEntry['kind'], string> = {
+  read: 'Read',
+  control: 'Control',
+  protocol: 'Protocol',
+  transport: 'Transport',
 };
 const outcomes: Record<MCPActivityEntry['status'], { label: string; help: string; badge: string }> =
   {
+    completed: {
+      label: 'Completed',
+      help: 'Request completed; this does not imply a configuration change.',
+      badge: 'pill-green',
+    },
     applied: {
       label: 'Applied',
       help: 'Applied to the running repeater.',
@@ -64,7 +117,34 @@ const outcomes: Record<MCPActivityEntry['status'], { label: string; help: string
       badge: 'pill-amber',
     },
   };
+const transportAccepted = {
+  label: 'Accepted',
+  help: 'Transport acknowledgment only; handler completion is not confirmed.',
+  badge: 'pill-neutral',
+};
+const outcomeFor = (entry: MCPActivityEntry) =>
+  entry.status === 'accepted' && entry.kind !== 'control'
+    ? transportAccepted
+    : outcomes[entry.status];
 const flagLabel = (value: boolean | null) => (value === null ? 'Unknown' : value ? 'Yes' : 'No');
+const recordingWarning = computed(() => {
+  const evidence = recording.value;
+  if (!evidence) return '';
+  const warnings: string[] = [];
+  if (evidence.available === false)
+    warnings.push(
+      'The last recording confirmation failed for this listener. History may be incomplete.',
+    );
+  if (evidence.available === null)
+    warnings.push(
+      'Recording has not yet been confirmed for this listener. History may be incomplete.',
+    );
+  if (evidence.unconfirmed_requests > 0)
+    warnings.push(
+      `${evidence.unconfirmed_requests} requests may be missing or unfinished since this listener started, even if recording is available now.`,
+    );
+  return warnings.join(' ');
+});
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -109,8 +189,13 @@ function isEntry(value: unknown): value is MCPActivityEntry {
     isTimestamp(value.updated_at) &&
     isText(value.actor_id) &&
     isText(value.actor_name) &&
+    typeof value.actor_verified === 'boolean' &&
+    (value.actor_verified
+      ? value.actor_id !== 'unverified-client'
+      : value.actor_id === 'unverified-client' && value.actor_name === 'Unverified client') &&
     typeof value.tool === 'string' &&
-    Object.prototype.hasOwnProperty.call(actionLabels, value.tool) &&
+    Object.prototype.hasOwnProperty.call(operations, value.tool) &&
+    operations[value.tool as MCPActivityEntry['tool']].kind === value.kind &&
     isTextList(value.targets) &&
     isTextList(value.summary) &&
     typeof value.status === 'string' &&
@@ -123,12 +208,25 @@ function isEntry(value: unknown): value is MCPActivityEntry {
   );
 }
 
+function isRecording(value: unknown): value is MCPActivityResponse['data']['recording'] {
+  return (
+    isRecord(value) &&
+    isNullableFlag(value.available) &&
+    typeof value.unconfirmed_requests === 'number' &&
+    Number.isInteger(value.unconfirmed_requests) &&
+    value.unconfirmed_requests >= 0 &&
+    value.unconfirmed_requests <= 2147483647 &&
+    value.basis === 'current-listener'
+  );
+}
+
 function isPage(value: unknown, beforeId: number | null): value is MCPActivityResponse['data'] {
   if (
     !isRecord(value) ||
     !Array.isArray(value.entries) ||
     value.entries.length > PAGE_SIZE ||
     !value.entries.every(isEntry) ||
+    !isRecording(value.recording) ||
     typeof value.has_more !== 'boolean'
   )
     return false;
@@ -175,6 +273,7 @@ async function load(beforeId: number | null = null) {
     }
     entries.value = response.data.entries;
     nextBeforeId.value = response.data.next_before_id;
+    recording.value = { ...response.data.recording };
     loaded.value = true;
   } catch {
     if (!disposed) error.value = 'Activity history is unavailable. Use Refresh to try again.';
@@ -209,7 +308,8 @@ onBeforeUnmount(() => {
     <div v-if="expanded" class="mt-3 space-y-3" :aria-busy="loading">
       <div class="flex flex-wrap items-start justify-between gap-2">
         <p class="text-sm text-content-secondary">
-          Recent agent control requests, newest first. Monitoring reads are not recorded.
+          Incoming MCP requests, including monitoring reads, controls, protocol and transport
+          activity, newest first. Request bodies, filters, results and credentials are not shown.
         </p>
         <button
           data-testid="mcp-activity-refresh"
@@ -236,10 +336,18 @@ onBeforeUnmount(() => {
         <span v-if="loaded">Showing the last verified page; it may be out of date.</span>
       </p>
       <p
-        v-if="loaded && !loading && !error && !entries.length"
+        v-if="recordingWarning"
+        data-testid="mcp-recording-warning"
+        class="notice-warning text-sm"
+        role="status"
+      >
+        {{ recordingWarning }}
+      </p>
+      <p
+        v-if="loaded && !loading && !error && !entries.length && !recordingWarning"
         class="text-sm text-content-secondary"
       >
-        No agent control requests recorded.
+        No MCP requests recorded.
       </p>
       <ul v-if="entries.length" class="space-y-3">
         <li
@@ -249,17 +357,29 @@ onBeforeUnmount(() => {
           class="cfg-card p-3 min-w-0 space-y-1 text-sm text-content-secondary break-words"
         >
           <div class="flex flex-wrap items-start justify-between gap-2">
-            <p class="font-semibold text-content-primary">{{ actionLabels[entry.tool] }}</p>
-            <span :class="outcomes[entry.status].badge">{{ outcomes[entry.status].label }}</span>
+            <p class="font-semibold text-content-primary">{{ operations[entry.tool].label }}</p>
+            <span :class="outcomeFor(entry).badge">{{ outcomeFor(entry).label }}</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span data-testid="mcp-activity-kind" class="pill-neutral">{{
+              kindLabels[entry.kind]
+            }}</span>
+            <span
+              data-testid="mcp-actor-verification"
+              :class="entry.actor_verified ? 'pill-neutral' : 'pill-amber'"
+              >{{ entry.actor_verified ? 'Verified agent' : 'Unverified client' }}</span
+            >
           </div>
           <p>{{ entry.actor_name }}</p>
-          <p class="text-xs break-all">Agent ID: {{ entry.actor_id }}</p>
-          <p>Targets: {{ entry.targets.join(', ') }}</p>
-          <p>{{ entry.summary.join(' · ') }}</p>
-          <p>{{ outcomes[entry.status].help }}</p>
+          <p class="text-xs break-all">
+            {{ entry.actor_verified ? 'Agent ID' : 'Client ID' }}: {{ entry.actor_id }}
+          </p>
+          <p v-if="entry.targets.length">Targets: {{ entry.targets.join(', ') }}</p>
+          <p v-if="entry.summary.length">{{ entry.summary.join(' · ') }}</p>
+          <p>{{ outcomeFor(entry).help }}</p>
           <p v-if="entry.restart_required" class="text-badge-amber-text">Restart required.</p>
           <p v-if="entry.error_code === 'forbidden'">This agent did not have permission.</p>
-          <p class="text-xs">
+          <p v-if="entry.kind === 'control'" class="text-xs">
             Saved: {{ flagLabel(entry.saved) }} · Applied: {{ flagLabel(entry.applied) }} ·
             Scheduled: {{ flagLabel(entry.scheduled) }}
           </p>

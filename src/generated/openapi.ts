@@ -21,24 +21,76 @@ export interface MCPActivityEntry {
   /** Unix seconds of the last durable result update, retaining fractional precision. */
   updated_at: number;
   /**
-   * Verified dedicated agent grant identifier, never its bearer secret.
+   * Verified dedicated grant identifier when actor_verified is true; otherwise the fixed unverified-client sentinel. Never a bearer secret.
    * @maxLength 128
    */
   actor_id: string;
   /** @maxLength 128 */
   actor_name: string;
+  actor_verified: boolean;
+  kind: 'read' | 'control' | 'protocol' | 'transport';
+  /** Fixed known operation label; unknown client-supplied names are never retained. */
   tool:
-    | 'set_repeater_mode'
-    | 'update_repeater_settings'
-    | 'update_radio_settings'
-    | 'set_duty_cycle'
-    | 'send_advert'
+    | 'apply_radio_changes'
+    | 'get_neighbor_links'
+    | 'get_radio_capabilities'
+    | 'get_radio_configuration'
+    | 'get_radio_diagnostics'
+    | 'get_repeater_settings'
+    | 'get_repeater_status'
+    | 'get_sensor_readings'
+    | 'get_traffic_summary'
+    | 'http.connect'
+    | 'http.delete'
+    | 'http.get'
+    | 'http.head'
+    | 'http.options'
+    | 'http.other'
+    | 'http.patch'
+    | 'http.post'
+    | 'http.put'
+    | 'http.trace'
+    | 'mcp.cancelled'
+    | 'mcp.complete'
+    | 'mcp.discover'
+    | 'mcp.initialize'
+    | 'mcp.initialized'
+    | 'mcp.invalid_request'
+    | 'mcp.logging_level'
+    | 'mcp.ping'
+    | 'mcp.progress'
+    | 'mcp.prompts_get'
+    | 'mcp.prompts_list'
+    | 'mcp.resource_templates_list'
+    | 'mcp.resources_list'
+    | 'mcp.resources_read'
+    | 'mcp.resources_subscribe'
+    | 'mcp.resources_unsubscribe'
+    | 'mcp.response'
+    | 'mcp.roots_changed'
+    | 'mcp.tools_list'
+    | 'mcp.unknown_method'
+    | 'mcp.unknown_tool'
+    | 'preview_radio_changes'
+    | 'query_packets'
     | 'restart_repeater'
-    | 'apply_radio_changes';
+    | 'send_advert'
+    | 'set_duty_cycle'
+    | 'set_repeater_mode'
+    | 'update_radio_settings'
+    | 'update_repeater_settings';
   /** @maxItems 32 */
   targets: string[];
   summary: string[];
-  status: 'applied' | 'saved' | 'accepted' | 'scheduled' | 'rejected' | 'failed' | 'unknown';
+  status:
+    | 'completed'
+    | 'applied'
+    | 'saved'
+    | 'accepted'
+    | 'scheduled'
+    | 'rejected'
+    | 'failed'
+    | 'unknown';
   saved: boolean | null;
   applied: boolean | null;
   scheduled: boolean | null;
@@ -49,6 +101,16 @@ export interface MCPActivityEntry {
 export interface MCPActivityResponse {
   success: boolean;
   data: {
+    /** In-memory recording evidence for this listener lifetime, not a guarantee of lossless history. Null availability means no observation; the count includes failed admission or unconfirmed final writes and resets with the listener. */
+    recording: {
+      available: boolean | null;
+      /**
+       * @min 0
+       * @max 2147483647
+       */
+      unconfirmed_requests: number;
+      basis: 'current-listener';
+    };
     /** @maxItems 50 */
     entries: MCPActivityEntry[];
     has_more: boolean;
