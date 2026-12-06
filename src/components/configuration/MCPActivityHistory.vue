@@ -131,6 +131,14 @@ const recordingWarning = computed(() => {
   const evidence = recording.value;
   if (!evidence) return '';
   const warnings: string[] = [];
+  if (
+    evidence.buffered &&
+    evidence.pending_requests &&
+    evidence.oldest_pending_age_seconds! > evidence.flush_interval_seconds!
+  )
+    warnings.push(
+      'Some activity is waiting longer than usual to be saved. Unsaved entries can be lost.',
+    );
   if (evidence.available === false)
     warnings.push(
       'The last recording confirmation failed for this listener. History may be incomplete.',
@@ -200,6 +208,9 @@ function isEntry(value: unknown): value is MCPActivityEntry {
     isTextList(value.summary) &&
     typeof value.status === 'string' &&
     Object.prototype.hasOwnProperty.call(outcomes, value.status) &&
+    (value.recording_state === 'pending' ||
+      value.recording_state === 'durable' ||
+      value.recording_state === 'uncertain') &&
     isNullableFlag(value.saved) &&
     isNullableFlag(value.applied) &&
     isNullableFlag(value.scheduled) &&
@@ -209,14 +220,40 @@ function isEntry(value: unknown): value is MCPActivityEntry {
 }
 
 function isRecording(value: unknown): value is MCPActivityResponse['data']['recording'] {
-  return (
+  const valid =
     isRecord(value) &&
     isNullableFlag(value.available) &&
     typeof value.unconfirmed_requests === 'number' &&
     Number.isInteger(value.unconfirmed_requests) &&
     value.unconfirmed_requests >= 0 &&
     value.unconfirmed_requests <= 2147483647 &&
-    value.basis === 'current-listener'
+    value.basis === 'current-listener';
+  if (!valid || !isRecord(value)) return false;
+  const keys = [
+    'buffered',
+    'pending_requests',
+    'flush_interval_seconds',
+    'oldest_pending_age_seconds',
+    'failure_code',
+    'generation',
+  ];
+  if (keys.every((key) => !(key in value))) return true;
+  return (
+    value.buffered === true &&
+    typeof value.pending_requests === 'number' &&
+    Number.isInteger(value.pending_requests) &&
+    value.pending_requests >= 0 &&
+    value.pending_requests <= 256 &&
+    typeof value.flush_interval_seconds === 'number' &&
+    Number.isFinite(value.flush_interval_seconds) &&
+    value.flush_interval_seconds > 0 &&
+    typeof value.oldest_pending_age_seconds === 'number' &&
+    Number.isFinite(value.oldest_pending_age_seconds) &&
+    value.oldest_pending_age_seconds >= 0 &&
+    (value.failure_code === null ||
+      value.failure_code === 'temporarily_unavailable' ||
+      value.failure_code === 'state_invalid') &&
+    isText(value.generation)
   );
 }
 
@@ -269,6 +306,18 @@ async function load(beforeId: number | null = null) {
     }
     if (response.success !== true || !isPage(response.data, beforeId)) {
       error.value = 'Activity history could not be verified. Use Refresh to try again.';
+      return;
+    }
+    if (
+      beforeId !== null &&
+      recording.value?.generation &&
+      response.data.recording.generation !== recording.value.generation
+    ) {
+      entries.value = [];
+      nextBeforeId.value = null;
+      loaded.value = false;
+      recording.value = { ...response.data.recording };
+      error.value = 'The MCP listener restarted. Use Refresh to load its current history.';
       return;
     }
     entries.value = response.data.entries;
@@ -324,6 +373,15 @@ onBeforeUnmount(() => {
       <p class="text-xs text-content-secondary">
         {{ PAGE_SIZE }} per page. Load older replaces the current page; Refresh returns to newest.
       </p>
+      <p
+        v-if="recording?.buffered"
+        data-testid="mcp-buffer-policy"
+        class="text-xs text-content-secondary"
+      >
+        To reduce SD-card writes, recent activity is saved about every
+        {{ recording.flush_interval_seconds }} seconds. Unsaved rows can be lost on power loss.
+        Control attempts are saved before changes start.
+      </p>
       <div
         v-if="loading"
         class="flex items-center gap-2 text-sm text-content-secondary"
@@ -344,7 +402,14 @@ onBeforeUnmount(() => {
         {{ recordingWarning }}
       </p>
       <p
-        v-if="loaded && !loading && !error && !entries.length && !recordingWarning"
+        v-if="
+          loaded &&
+          !loading &&
+          !error &&
+          !entries.length &&
+          !recordingWarning &&
+          !recording?.pending_requests
+        "
         class="text-sm text-content-secondary"
       >
         No MCP requests recorded.
@@ -361,6 +426,14 @@ onBeforeUnmount(() => {
             <span :class="outcomeFor(entry).badge">{{ outcomeFor(entry).label }}</span>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <span
+              v-if="entry.recording_state && entry.recording_state !== 'durable'"
+              data-testid="mcp-activity-durability"
+              class="pill-amber"
+              title="Durability of this activity entry, separate from the action outcome."
+              >History:
+              {{ entry.recording_state === 'pending' ? 'Pending save' : 'Save unconfirmed' }}</span
+            >
             <span data-testid="mcp-activity-kind" class="pill-neutral">{{
               kindLabels[entry.kind]
             }}</span>

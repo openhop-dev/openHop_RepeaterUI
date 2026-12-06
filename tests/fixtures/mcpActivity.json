@@ -4,8 +4,8 @@
     "entries": [
       {
         "id": 11,
-        "created_at": 1796574799.8761322,
-        "updated_at": 1796574799.9020865,
+        "created_at": 1796598954.4038303,
+        "updated_at": 1796598954.4336827,
         "actor_id": "unverified-client",
         "actor_name": "Unverified client",
         "tool": "get_repeater_settings",
@@ -18,13 +18,14 @@
         "restart_required": false,
         "error_code": "invalid_token",
         "kind": "read",
-        "actor_verified": false
+        "actor_verified": false,
+        "recording_state": "durable"
       },
       {
         "id": 10,
-        "created_at": 1796574799.802521,
-        "updated_at": 1796574799.8410869,
-        "actor_id": "agent_OGk9G_bMI_cmjKrSeBK-b7EX68qv5jhA",
+        "created_at": 1796598954.3245418,
+        "updated_at": 1796598954.3658528,
+        "actor_id": "agent_coCXtjhnA5Gt2kOWYHviJlE-G1W1go9O",
         "actor_name": "read_only",
         "tool": "mcp.tools_list",
         "targets": [],
@@ -36,13 +37,14 @@
         "restart_required": false,
         "error_code": null,
         "kind": "protocol",
-        "actor_verified": true
+        "actor_verified": true,
+        "recording_state": "durable"
       },
       {
         "id": 9,
-        "created_at": 1796574799.7412624,
-        "updated_at": 1796574799.7806966,
-        "actor_id": "agent_OGk9G_bMI_cmjKrSeBK-b7EX68qv5jhA",
+        "created_at": 1796598954.257442,
+        "updated_at": 1796598954.3059552,
+        "actor_id": "agent_coCXtjhnA5Gt2kOWYHviJlE-G1W1go9O",
         "actor_name": "read_only",
         "tool": "get_repeater_settings",
         "targets": ["repeater"],
@@ -54,13 +56,14 @@
         "restart_required": false,
         "error_code": null,
         "kind": "read",
-        "actor_verified": true
+        "actor_verified": true,
+        "recording_state": "durable"
       },
       {
         "id": 8,
-        "created_at": 1796574799.6933541,
-        "updated_at": 1796574799.7218978,
-        "actor_id": "agent_OGk9G_bMI_cmjKrSeBK-b7EX68qv5jhA",
+        "created_at": 1796598954.2008133,
+        "updated_at": 1796598954.2406306,
+        "actor_id": "agent_coCXtjhnA5Gt2kOWYHviJlE-G1W1go9O",
         "actor_name": "read_only",
         "tool": "set_repeater_mode",
         "targets": ["repeater"],
@@ -72,13 +75,14 @@
         "restart_required": false,
         "error_code": "forbidden",
         "kind": "control",
-        "actor_verified": true
+        "actor_verified": true,
+        "recording_state": "durable"
       },
       {
         "id": 7,
-        "created_at": 1796574799.6326208,
-        "updated_at": 1796574799.6775231,
-        "actor_id": "agent_OGk9G_bMI_cmjKrSeBK-b7EX68qv5jhA",
+        "created_at": 1796598954.1188154,
+        "updated_at": 1796598954.1830528,
+        "actor_id": "agent_coCXtjhnA5Gt2kOWYHviJlE-G1W1go9O",
         "actor_name": "read_only",
         "tool": "mcp.discover",
         "targets": [],
@@ -90,13 +94,14 @@
         "restart_required": false,
         "error_code": null,
         "kind": "protocol",
-        "actor_verified": true
+        "actor_verified": true,
+        "recording_state": "durable"
       },
       {
         "id": 6,
-        "created_at": 1796574799.5470247,
-        "updated_at": 1796574799.5912478,
-        "actor_id": "agent_3dy8-h9DwMEFTFM0BRmIwryJalQVgwQJ",
+        "created_at": 1796598954.0244784,
+        "updated_at": 1796598954.0731342,
+        "actor_id": "agent_49xhUNMB2A9F8tsi3oQMmDQlz0WDwEL2",
         "actor_name": "read_write",
         "tool": "restart_repeater",
         "targets": ["service"],
@@ -108,13 +113,14 @@
         "restart_required": false,
         "error_code": null,
         "kind": "control",
-        "actor_verified": true
+        "actor_verified": true,
+        "recording_state": "durable"
       },
       {
         "id": 5,
-        "created_at": 1796574799.4804225,
-        "updated_at": 1796574799.5168881,
-        "actor_id": "agent_3dy8-h9DwMEFTFM0BRmIwryJalQVgwQJ",
+        "created_at": 1796598953.941956,
+        "updated_at": 1796598953.985363,
+        "actor_id": "agent_49xhUNMB2A9F8tsi3oQMmDQlz0WDwEL2",
         "actor_name": "read_write",
         "tool": "send_advert",
         "targets": ["repeater"],
@@ -126,13 +132,14 @@
         "restart_required": false,
         "error_code": "outcome_unknown",
         "kind": "control",
-        "actor_verified": true
+        "actor_verified": true,
+        "recording_state": "durable"
       },
       {
         "id": 4,
-        "created_at": 1796574799.373539,
-        "updated_at": 1796574799.4400783,
-        "actor_id": "agent_3dy8-h9DwMEFTFM0BRmIwryJalQVgwQJ",
+        "created_at": 1796598953.8463993,
+        "updated_at": 1796598953.9119282,
+        "actor_id": "agent_49xhUNMB2A9F8tsi3oQMmDQlz0WDwEL2",
         "actor_name": "read_write",
         "tool": "update_radio_settings",
         "targets": ["radio0"],
@@ -144,13 +151,14 @@
         "restart_required": true,
         "error_code": null,
         "kind": "control",
-        "actor_verified": true
+        "actor_verified": true,
+        "recording_state": "durable"
       },
       {
         "id": 3,
-        "created_at": 1796574799.29134,
-        "updated_at": 1796574799.3363261,
-        "actor_id": "agent_3dy8-h9DwMEFTFM0BRmIwryJalQVgwQJ",
+        "created_at": 1796598953.714164,
+        "updated_at": 1796598953.7548335,
+        "actor_id": "agent_49xhUNMB2A9F8tsi3oQMmDQlz0WDwEL2",
         "actor_name": "read_write",
         "tool": "mcp.tools_list",
         "targets": [],
@@ -162,13 +170,14 @@
         "restart_required": false,
         "error_code": null,
         "kind": "protocol",
-        "actor_verified": true
+        "actor_verified": true,
+        "recording_state": "durable"
       },
       {
         "id": 2,
-        "created_at": 1796574799.225636,
-        "updated_at": 1796574799.2721498,
-        "actor_id": "agent_3dy8-h9DwMEFTFM0BRmIwryJalQVgwQJ",
+        "created_at": 1796598953.6351304,
+        "updated_at": 1796598953.6920712,
+        "actor_id": "agent_49xhUNMB2A9F8tsi3oQMmDQlz0WDwEL2",
         "actor_name": "read_write",
         "tool": "set_repeater_mode",
         "targets": ["repeater"],
@@ -180,13 +189,14 @@
         "restart_required": false,
         "error_code": null,
         "kind": "control",
-        "actor_verified": true
+        "actor_verified": true,
+        "recording_state": "durable"
       },
       {
         "id": 1,
-        "created_at": 1796574799.1640885,
-        "updated_at": 1796574799.2047367,
-        "actor_id": "agent_3dy8-h9DwMEFTFM0BRmIwryJalQVgwQJ",
+        "created_at": 1796598953.546048,
+        "updated_at": 1796598953.6010392,
+        "actor_id": "agent_49xhUNMB2A9F8tsi3oQMmDQlz0WDwEL2",
         "actor_name": "read_write",
         "tool": "mcp.discover",
         "targets": [],
@@ -198,7 +208,8 @@
         "restart_required": false,
         "error_code": null,
         "kind": "protocol",
-        "actor_verified": true
+        "actor_verified": true,
+        "recording_state": "durable"
       }
     ],
     "has_more": false,

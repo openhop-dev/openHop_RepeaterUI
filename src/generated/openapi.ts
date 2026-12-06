@@ -16,9 +16,9 @@ export interface MCPActivityEntry {
    * @min 1
    */
   id: number;
-  /** Unix seconds at durable request recording, retaining fractional precision. */
+  /** Unix seconds at request admission, retaining fractional precision; recording_state reports durability. */
   created_at: number;
-  /** Unix seconds of the last durable result update, retaining fractional precision. */
+  /** Unix seconds of the captured metadata/outcome update, retaining fractional precision. */
   updated_at: number;
   /**
    * Verified dedicated grant identifier when actor_verified is true; otherwise the fixed unverified-client sentinel. Never a bearer secret.
@@ -96,6 +96,8 @@ export interface MCPActivityEntry {
   scheduled: boolean | null;
   restart_required: boolean;
   error_code: string | null;
+  /** Durability of every field in this displayed row; pending activity is visible in bounded RAM and may be lost on power loss. */
+  recording_state: 'pending' | 'durable' | 'uncertain';
 }
 
 export interface MCPActivityResponse {
@@ -110,6 +112,26 @@ export interface MCPActivityResponse {
        */
       unconfirmed_requests: number;
       basis: 'current-listener';
+      /** Present only while an owned buffering listener exists; owner GET never starts a writer. */
+      buffered?: true;
+      /**
+       * @min 0
+       * @max 256
+       */
+      pending_requests?: number;
+      /**
+       * Healthy oldest-dirty flush target, not a hard power-loss bound.
+       * @min 0
+       */
+      flush_interval_seconds?: number;
+      /** @min 0 */
+      oldest_pending_age_seconds?: number;
+      failure_code?: 'temporarily_unavailable' | 'state_invalid' | null;
+      /**
+       * Nonsecret listener-buffer generation; discard pending pages/cursors when it changes.
+       * @maxLength 128
+       */
+      generation?: string;
     };
     /** @maxItems 50 */
     entries: MCPActivityEntry[];
