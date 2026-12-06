@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { onMounted, computed } from 'vue';
 import ChartSparkline from './ChartSparkline.vue';
 import { usePacketStore } from '@/stores/packets';
@@ -6,6 +7,7 @@ import { useSystemStore } from '@/stores/system';
 import { useDataService } from '@/stores/dataService';
 
 defineOptions({ name: 'StatsCards' });
+const { t } = useI18n();
 
 // Chart palette — fixed vibrant colours using OpenHop blue/purple theme
 const CHART_COLORS = {
@@ -26,9 +28,9 @@ const formatUptime = (seconds: number) => {
   const days = Math.floor(seconds / 86400);
   const hours = Math.floor((seconds % 86400) / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  return `${minutes}m`;
+  if (days > 0) return t('stats.daysHours', { days, hours });
+  if (hours > 0) return t('stats.hoursMinutes', { hours, minutes });
+  return t('stats.minutes', { minutes });
 };
 
 const stats = computed(() => {
@@ -69,7 +71,7 @@ onMounted(() => {
   >
     <!-- Up Time -->
     <ChartSparkline
-      title="Up Time"
+      :title="t('stats.uptime')"
       :value="stats.uptimeFormatted"
       :color="CHART_COLORS.uptime"
       :data="[]"
@@ -79,7 +81,7 @@ onMounted(() => {
 
     <!-- RX Packets -->
     <ChartSparkline
-      title="RX Packets"
+      :title="t('stats.received')"
       :value="stats.packetsReceived"
       :color="CHART_COLORS.rx"
       :data="sparklineData.totalPackets"
@@ -88,7 +90,7 @@ onMounted(() => {
 
     <!-- Forward -->
     <ChartSparkline
-      title="Forward"
+      :title="t('stats.forwarded')"
       :value="stats.packetsForwarded"
       :color="CHART_COLORS.forward"
       :data="sparklineData.transmittedPackets"
@@ -97,7 +99,7 @@ onMounted(() => {
 
     <!-- Dropped -->
     <ChartSparkline
-      title="Dropped"
+      :title="t('stats.dropped')"
       :value="stats.droppedPackets"
       :color="CHART_COLORS.dropped"
       :data="sparklineData.droppedPackets"
@@ -106,7 +108,7 @@ onMounted(() => {
 
     <!-- Policy Events -->
     <ChartSparkline
-      title="Policy Events"
+      :title="t('stats.policy')"
       :value="stats.policyEvents"
       :color="CHART_COLORS.policy"
       :data="sparklineData.policyEvents"
@@ -115,7 +117,7 @@ onMounted(() => {
 
     <!-- CRC Errors -->
     <ChartSparkline
-      title="CRC Errors"
+      :title="t('stats.crcErrors')"
       :value="stats.crcErrorCount"
       :color="CHART_COLORS.crcErrors"
       :data="sparklineData.crcErrors"
@@ -124,7 +126,7 @@ onMounted(() => {
 
     <!-- Hash Cache -->
     <ChartSparkline
-      title="Hash Cache"
+      :title="t('stats.hashCache')"
       :value="stats.hashCacheSize"
       :color="CHART_COLORS.hashCache"
       :showChart="false"
@@ -144,5 +146,15 @@ onMounted(() => {
   /* Smooth transitions for value changes */
   transition: opacity 0.3s ease-out;
   min-width: 0;
+}
+/* Metric names must remain readable in narrow cards and longer translations. */
+.stat-card :deep(.card-header) {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.stat-card :deep(.card-title) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 </style>
