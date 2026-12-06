@@ -12,6 +12,9 @@ Developer reference for the frontend is in [`docs/`](docs/README.md). It covers 
 
 Pull requests are welcome — please target the **dev** branch.
 
+For language files and the current translation coverage, see
+[`TRANSLATING.md`](TRANSLATING.md).
+
 ## Features
 
 - **Dashboard** — real-time stats, packet charts, and airtime utilisation at a glance
@@ -40,7 +43,7 @@ The MapLibre worker is bundled through Vite's `?worker&url` import. Deployment m
 
 ## Prerequisites
 
-- **Node.js** 20 or later
+- **Node.js** 22.13 or later
 - A running [openHop Repeater](https://github.com/openhop-dev/openhop_repeater) backend
 
 ## Quick Start

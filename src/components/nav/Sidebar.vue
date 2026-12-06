@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, provide, watch, onMounted, onUnmounted, nextTick } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { NAV_ACTION_HANDLERS_KEY } from '@/config/navActionHandlers';
 import { useSystemStore } from '@/stores/system';
@@ -27,6 +28,7 @@ const props = defineProps<{ mobileOpen?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const route = useRoute();
+const { t } = useI18n();
 const router = useRouter();
 const systemStore = useSystemStore();
 const dataService = useDataService();
@@ -91,7 +93,7 @@ const handleAdvertModalSend = async (mode: 'flood' | 'direct') => {
     advertSuccess.value = true;
     setTimeout(() => closeAdvertModal(), 2000);
   } catch (error) {
-    advertError.value = error instanceof Error ? error.message : 'Unknown error occurred';
+    advertError.value = error instanceof Error ? error.message : t('common.unknownError');
     console.error('Failed to send advert:', error);
   } finally {
     sendingAdvert.value = false;
@@ -157,7 +159,7 @@ function filterNavItemsBySearch(items: NavItemConfig[], query: string): NavItemC
 
   return items.reduce<NavItemConfig[]>((acc, item) => {
     const matchesSelf =
-      item.label.toLowerCase().includes(q) ||
+      (item.labelKey ? t(item.labelKey) : item.label).toLowerCase().includes(q) ||
       item.id.toLowerCase().includes(q) ||
       (item.route?.toLowerCase().includes(q) ?? false);
 
@@ -212,11 +214,11 @@ const adaptiveTierClass = computed(() => {
   }
 });
 
-const modeOptions = [
-  { id: 'forward',  label: 'Repeater', title: 'Repeats packets and Room Server and Companion identities can TX.' },
-  { id: 'monitor',  label: 'Monitor',  title: 'Does not repeat packets, can Advert, Room Server and Companion identities can TX.' },
-  { id: 'no_tx',    label: 'No TX',    title: 'No packets transmitted.' },
-];
+const modeOptions = computed(() => [
+  { id: 'forward', label: t('sidebar.forward'), title: t('sidebar.forwardDescription') },
+  { id: 'monitor', label: t('sidebar.monitor'), title: t('sidebar.monitorDescription') },
+  { id: 'no_tx', label: t('sidebar.noTx'), title: t('sidebar.noTxDescription') },
+]);
 
 const dutyCycleBarStyle = computed(() => {
   const percentage = systemStore.dutyCyclePercentage;
@@ -248,7 +250,7 @@ const coreVersion = computed(() => parseVersion(systemStore.coreVersion));
 
 const currentTime = computed(() => {
   const times = [systemStore.lastUpdated, packetStore.lastUpdated].filter(Boolean) as Date[];
-  if (times.length === 0) return 'Never';
+  if (times.length === 0) return t('common.never');
   return times.reduce((a, b) => (a > b ? a : b)).toLocaleTimeString();
 });
 
@@ -312,7 +314,7 @@ function closeRepeaterQr() {
             <img :src="logoSrc" alt="openHop" class="logo-image" :class="isMobile ? 'h-[130px]' : 'h-[154px]'" />
           </div>
           <h2 class="text-content-primary text-center text-lg sm:text-xl font-heading font-bold mb-3">
-            Repeater
+            {{ t('common.repeater') }}
           </h2>
           <p class="text-content-secondary dark:text-content-muted text-sm">
             {{ systemStore.nodeName }}
@@ -336,7 +338,7 @@ function closeRepeaterQr() {
               type="button"
               class="inline-flex items-center justify-center rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium p-1 text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               :disabled="!repeaterQrAvailable"
-              title="Show repeater contact QR"
+              :title="t('sidebar.showQr')"
               @click="openRepeaterQr"
             >
               <QrCode class="h-3.5 w-3.5" />
@@ -347,19 +349,19 @@ function closeRepeaterQr() {
           <div class="mt-3 rounded-[10px] border border-stroke-subtle dark:border-white/opacity-light bg-white dark:bg-white/opacity-subtle overflow-hidden">
             <div class="p-2">
               <div class="flex items-center justify-between">
-                <span class="text-content-muted text-[10px] uppercase tracking-wide">Adaptive</span>
+                <span class="text-content-muted text-[10px] uppercase tracking-wide">{{ t('sidebar.adaptive') }}</span>
                 <div :class="['inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-semibold', adaptiveTierClass]">
                   {{ currentTier.toUpperCase() }}
                 </div>
               </div>
               <div class="flex items-center gap-3 mt-1.5 text-[10px] text-content-muted">
-                <span class="text-primary">OK: {{ advertsAllowed }}</span>
-                <span class="text-accent-red">Drop: {{ advertsDropped }}</span>
-                <span v-if="activePenalties > 0" class="text-accent-amber">Pen: {{ activePenalties }}</span>
+                <span class="text-primary">{{ t('sidebar.allowed', { count: advertsAllowed }) }}</span>
+                <span class="text-accent-red">{{ t('sidebar.dropped', { count: advertsDropped }) }}</span>
+                <span v-if="activePenalties > 0" class="text-accent-amber">{{ t('sidebar.penalties', { count: activePenalties }) }}</span>
               </div>
               <div v-if="systemStore.dutyCycleEnabled" class="mt-2 pt-2 border-t border-stroke-subtle dark:border-white/opacity-light">
                 <div class="flex items-center justify-between text-[10px] text-content-muted mb-1">
-                  <span>Duty Cycle</span>
+                  <span>{{ t('sidebar.dutyCycle') }}</span>
                   <span class="text-content-primary">
                     {{ systemStore.dutyCycleUtilization.toFixed(1) }}% / {{ systemStore.dutyCycleMax.toFixed(1) }}%
                   </span>
@@ -413,14 +415,14 @@ function closeRepeaterQr() {
               ref="navSearchInput"
               v-model="navSearch"
               type="text"
-              placeholder="Search menu..."
+              :placeholder="t('sidebar.search')"
               class="w-full h-8 rounded-[10px] border border-stroke-subtle dark:border-stroke/opacity-medium bg-surface dark:bg-white/opacity-subtle px-3 pr-8 text-xs text-content-primary placeholder:text-content-muted focus:outline-none focus:ring-1 focus:ring-primary/opacity-heavy"
             />
             <button
               v-if="navSearch"
               type="button"
               class="absolute right-1 top-1/2 -translate-y-1/2 w-6 h-6 inline-flex items-center justify-center text-content-muted hover:text-content-primary transition-colors"
-              title="Clear search"
+              :title="t('sidebar.clearSearch')"
               @click="clearNavSearch"
             >
               <X class="w-3.5 h-3.5" />
@@ -428,7 +430,7 @@ function closeRepeaterQr() {
           </div>
           <button
             @click="togglePin"
-            :title="isPinned ? 'Unpin menu layout' : 'Pin menu layout'"
+            :title="isPinned ? t('sidebar.unpin') : t('sidebar.pin')"
             :class="pinButtonClass"
           >
             <Pin :class="pinIconClass" />
@@ -439,7 +441,7 @@ function closeRepeaterQr() {
           v-if="navSearch.trim().length > 0 && visibleNavItems.length === 0"
           class="text-xs text-content-muted px-1"
         >
-          No menu items match "{{ navSearch }}"
+          {{ t('sidebar.noMatches', { query: navSearch }) }}
         </p>
 
         <NavItem
@@ -460,7 +462,7 @@ function closeRepeaterQr() {
         <svg class="w-4 h-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" xmlns="http://www.w3.org/2000/svg">
           <path d="M13 3H15C16.1046 3 17 3.89543 17 5V15C17 16.1046 16.1046 17 15 17H13M8 7L4 10.5M4 10.5L8 14M4 10.5H13" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
-        Logout
+        {{ t('common.logout') }}
       </button>
 
       <!-- Version badges -->
@@ -470,7 +472,7 @@ function closeRepeaterQr() {
             <svg class="w-4 h-4 text-accent-cyan flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
               <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
             </svg>
-            <span class="text-accent-cyan text-xs font-semibold">Development Build</span>
+            <span class="text-accent-cyan text-xs font-semibold">{{ t('sidebar.developmentBuild') }}</span>
           </div>
         </div>
 
@@ -494,9 +496,9 @@ function closeRepeaterQr() {
                 <span class="text-content-primary font-mono">v{{ repeaterVersion.base }}</span>
               </div>
               <div v-if="repeaterVersion.isDev" class="pl-2 space-y-0.5 text-[10px] text-content-secondary dark:text-content-muted">
-                <div>Dev Build: {{ repeaterVersion.devNumber }}</div>
+                <div>{{ t('sidebar.devBuild', { number: repeaterVersion.devNumber }) }}</div>
                 <div v-if="repeaterVersion.commit" class="flex items-center gap-1">
-                  <span>Commit:</span>
+                  <span>{{ t('sidebar.commit') }}</span>
                   <code class="bg-white/opacity-light dark:bg-black/opacity-medium px-1 py-0.5 rounded">{{ repeaterVersion.commit }}</code>
                 </div>
               </div>
@@ -508,9 +510,9 @@ function closeRepeaterQr() {
                 <span class="text-content-primary font-mono">v{{ coreVersion.base }}</span>
               </div>
               <div v-if="coreVersion.isDev" class="pl-2 space-y-0.5 text-[10px] text-content-secondary dark:text-content-muted">
-                <div>Dev Build: {{ coreVersion.devNumber }}</div>
+                <div>{{ t('sidebar.devBuild', { number: coreVersion.devNumber }) }}</div>
                 <div v-if="coreVersion.commit" class="flex items-center gap-1">
-                  <span>Commit:</span>
+                  <span>{{ t('sidebar.commit') }}</span>
                   <code class="bg-white/opacity-light dark:bg-black/opacity-medium px-1 py-0.5 rounded">{{ coreVersion.commit }}</code>
                 </div>
               </div>
@@ -525,11 +527,11 @@ function closeRepeaterQr() {
         <svg class="w-3 h-3" viewBox="0 0 13 13" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path d="M6.5 13C5.59722 13 4.75174 12.8286 3.96355 12.4858C3.17537 12.143 2.48926 11.6795 1.90522 11.0955C1.32119 10.5115 0.85776 9.82535 0.514945 9.03717C0.172131 8.24898 0.000482491 7.40326 1.0101e-06 6.5C-0.000480471 5.59674 0.171168 4.75126 0.514945 3.96356C0.858723 3.17585 1.32191 2.48974 1.9045 1.90522C2.48709 1.3207 3.1732 0.857278 3.96283 0.514944C4.75246 0.172611 5.59818 0.000962963 6.5 0C7.48703 0 8.42303 0.210648 9.30799 0.631944C10.193 1.05324 10.9421 1.64907 11.5555 2.41944V1.44444C11.5555 1.23981 11.6249 1.06841 11.7635 0.930222C11.9022 0.792037 12.0736 0.722704 12.2778 0.722222C12.4819 0.721741 12.6536 0.791074 12.7927 0.930222C12.9319 1.06937 13.001 1.24078 13 1.44444V4.33333C13 4.53796 12.9307 4.70961 12.792 4.84828C12.6533 4.98694 12.4819 5.05604 12.2778 5.05556H9.38888C9.18425 5.05556 9.01285 4.98622 8.87466 4.84756C8.73647 4.70889 8.66714 4.53748 8.66666 4.33333C8.66618 4.12919 8.73551 3.95778 8.87466 3.81911C9.01381 3.68044 9.18521 3.61111 9.38888 3.61111H10.6528C10.1593 2.93704 9.55138 2.40741 8.82916 2.02222C8.10694 1.63704 7.33055 1.44444 6.5 1.44444C5.09166 1.44444 3.89711 1.93507 2.91633 2.91633C1.93555 3.89759 1.44493 5.09215 1.44444 6.5C1.44396 7.90785 1.93459 9.10265 2.91633 10.0844C3.89807 11.0661 5.09263 11.5565 6.5 11.5556C7.64351 11.5556 8.66666 11.2125 9.56944 10.5264C10.4722 9.84028 11.068 8.95555 11.3569 7.87222C11.4171 7.67963 11.5255 7.53519 11.6819 7.43889C11.8384 7.34259 12.013 7.30648 12.2055 7.33055C12.4102 7.35463 12.5727 7.44178 12.693 7.592C12.8134 7.74222 12.8495 7.90785 12.8014 8.08889C12.4523 9.5213 11.694 10.698 10.5264 11.6191C9.35879 12.5402 8.01666 13.0005 6.5 13ZM7.22222 6.21111L9.02777 8.01667C9.16018 8.14907 9.22638 8.31759 9.22638 8.52222C9.22638 8.72685 9.16018 8.89537 9.02777 9.02778C8.89536 9.16018 8.72685 9.22639 8.52222 9.22639C8.31759 9.22639 8.14907 9.16018 8.01666 9.02778L5.99444 7.00556C5.92222 6.93333 5.86805 6.8522 5.83194 6.76217C5.79583 6.67213 5.77777 6.57872 5.77777 6.48194V3.61111C5.77777 3.40648 5.84711 3.23507 5.98577 3.09689C6.12444 2.9587 6.29585 2.88937 6.5 2.88889C6.70414 2.88841 6.87579 2.95774 7.01494 3.09689C7.15409 3.23604 7.22318 3.40744 7.22222 3.61111V6.21111Z" fill="currentColor" />
         </svg>
-        Last Updated: {{ currentTime }}
+        {{ t('topbar.lastUpdated', { time: currentTime }) }}
       </div>
 
       <div class="flex flex-col items-center justify-center mb-4">
-        <p class="text-content-muted text-[10px] mb-1 tracking-wide uppercase opacity-70">Powered by</p>
+        <p class="text-content-muted text-[10px] mb-1 tracking-wide uppercase opacity-70">{{ t('common.poweredBy') }}</p>
         <a href="https://meshcore.io" target="_blank" rel="noopener noreferrer" title="MeshCore">
           <img src="@/assets/meshcore.svg" alt="MeshCore" class="h-4 opacity-70 dark:invert-0 invert" />
         </a>
@@ -539,7 +541,7 @@ function closeRepeaterQr() {
         <a href="https://discord.gg/3s8MMaSTzq" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-content-primary dark:bg-white/opacity-subtle border border-stroke-subtle dark:border-stroke/opacity-medium hover:bg-indigo-50 dark:hover:bg-indigo-500/20 hover:border-indigo-500/50 dark:hover:border-indigo-500/50 transition-all duration-300 hover:scale-110 group backdrop-blur-sm" title="Discord">
           <DiscordIcon class="w-5 h-5 text-white group-hover:text-indigo-500 transition-colors" />
         </a>
-        <a href="https://openhop.dev" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-content-primary dark:bg-white/opacity-subtle border border-stroke-subtle dark:border-stroke/opacity-medium hover:bg-primary/opacity-medium dark:hover:bg-primary/opacity-medium hover:border-primary/opacity-heavy dark:hover:border-primary/opacity-heavy transition-all duration-300 hover:scale-110 group backdrop-blur-sm" title="openHop Website">
+        <a href="https://openhop.dev" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-content-primary dark:bg-white/opacity-subtle border border-stroke-subtle dark:border-stroke/opacity-medium hover:bg-primary/opacity-medium dark:hover:bg-primary/opacity-medium hover:border-primary/opacity-heavy dark:hover:border-primary/opacity-heavy transition-all duration-300 hover:scale-110 group backdrop-blur-sm" :title="t('sidebar.website')">
           <svg class="w-5 h-5 text-white group-hover:text-primary transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 21a9.004 9.004 0 008.716-6M12 21a9.004 9.004 0 01-8.716-6M12 21c1.656 0 3-4.03 3-9s-1.344-9-3-9m0 18c-1.656 0-3-4.03-3-9s1.344-9 3-9m0 0a9.004 9.004 0 018.716 6M12 3a9.004 9.004 0 00-8.716 6M3.284 9h17.432M3.284 15h17.432" />
           </svg>
@@ -566,8 +568,8 @@ function closeRepeaterQr() {
 
   <MeshCoreQrModal
     :is-open="showRepeaterQrModal"
-    title="Repeater QR"
-    subtitle="Scan in MeshCore app to add this repeater contact (type=2)."
+    :title="t('sidebar.qrTitle')"
+    :subtitle="t('sidebar.qrSubtitle')"
     :value="repeaterQrValue"
     @close="closeRepeaterQr"
   />

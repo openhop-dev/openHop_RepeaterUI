@@ -10,6 +10,8 @@ import {
 export type NavItemConfig = {
   id: string
   label: string
+  /** Optional translation key; custom items can keep a literal label. */
+  labelKey?: string
   icon?: Component
   /** Navigate to this route when clicked (leaf nodes only). */
   route?: string
@@ -43,87 +45,87 @@ export const knownCapabilities = ['gps', 'sensors'] as const
 export type Capability = typeof knownCapabilities[number]
 
 export const navigationItems: NavItemConfig[] = [
-  { id: 'dashboard',   label: 'Dashboard',   icon: LayoutDashboard, route: '/' },
-  { id: 'send-advert', label: 'Send Advert', icon: Megaphone,        action: 'sendAdvert' },
+  { id: 'dashboard',   label: 'Dashboard', labelKey: 'navigation.dashboard',   icon: LayoutDashboard, route: '/' },
+  { id: 'send-advert', label: 'Send Advert', labelKey: 'navigation.send-advert', icon: Megaphone,        action: 'sendAdvert' },
   {
-    id: 'monitoring', label: 'Monitoring', icon: Activity,
+    id: 'monitoring', label: 'Monitoring', labelKey: 'navigation.monitoring', icon: Activity,
     children: [
-      { id: 'neighbors', label: 'Neighbors', icon: Users2,  route: '/neighbors' },
-      { id: 'sessions',  label: 'Sessions',  icon: Cable,   route: '/sessions' },
-      { id: 'gps',       label: 'GPS',       icon: MapPin,  route: '/gps',     enabledWhen: 'gps' },
-      { id: 'sensors',   label: 'Sensors',   icon: Gauge,   route: '/sensors', enabledWhen: 'sensors' },
+      { id: 'neighbors', label: 'Neighbors', labelKey: 'navigation.neighbors', icon: Users2,  route: '/neighbors' },
+      { id: 'sessions',  label: 'Sessions', labelKey: 'navigation.sessions',  icon: Cable,   route: '/sessions' },
+      { id: 'gps',       label: 'GPS', labelKey: 'navigation.gps',       icon: MapPin,  route: '/gps',     enabledWhen: 'gps' },
+      { id: 'sensors',   label: 'Sensors', labelKey: 'navigation.sensors',   icon: Gauge,   route: '/sensors', enabledWhen: 'sensors' },
     ],
   },
   {
-    id: 'analytics', label: 'Analytics', icon: BarChart2,
+    id: 'analytics', label: 'Analytics', labelKey: 'navigation.analytics', icon: BarChart2,
     children: [
-      { id: 'statistics', label: 'Statistics', icon: BarChart2,  route: '/statistics' },
-      { id: 'rf-health-correlation', label: 'RF Health Correlation', icon: BarChart2, route: '/rf-health-correlation' },
-      { id: 'neighbor-links', label: 'Neighbour Links', icon: Cable, route: '/neighbor-links' },
-      { id: 'packet-archive', label: 'Packet Archive', icon: ScrollText, route: '/packet-archive' },
-      { id: 'logs',       label: 'Logs',       icon: ScrollText, route: '/logs' },
+      { id: 'statistics', label: 'Statistics', labelKey: 'navigation.statistics', icon: BarChart2,  route: '/statistics' },
+      { id: 'rf-health-correlation', label: 'RF Health Correlation', labelKey: 'navigation.rf-health-correlation', icon: BarChart2, route: '/rf-health-correlation' },
+      { id: 'neighbor-links', label: 'Neighbour Links', labelKey: 'navigation.neighbor-links', icon: Cable, route: '/neighbor-links' },
+      { id: 'packet-archive', label: 'Packet Archive', labelKey: 'navigation.packet-archive', icon: ScrollText, route: '/packet-archive' },
+      { id: 'logs',       label: 'Logs', labelKey: 'navigation.logs',       icon: ScrollText, route: '/logs' },
     ],
   },
   {
-    id: 'system', label: 'System', icon: Server,
+    id: 'system', label: 'System', labelKey: 'navigation.system', icon: Server,
     children: [
       {
-        id: 'configuration', label: 'Configuration', icon: Settings,
+        id: 'configuration', label: 'Configuration', labelKey: 'navigation.configuration', icon: Settings,
         activeOn: ['/configuration', '/cad-calibration'],
         children: [
           {
-            id: 'config-radio', label: 'Radio', icon: Antenna,
+            id: 'config-radio', label: 'Radio', labelKey: 'navigation.config-radio', icon: Antenna,
             activeOn: ['/configuration'],
             children: [
-              { id: 'config-radio-settings', label: 'Radio Settings',    icon: Radio,    route: '/configuration', params: { tab: 'radio' },          activeOn: ['/configuration'] },
-              { id: 'config-radio-hardware', label: 'Radio Hardware',    icon: Antenna,  route: '/configuration', params: { tab: 'radio-hardware' }, activeOn: ['/configuration'] },
-              { id: 'config-repeater',       label: 'Repeater',          icon: Repeat2,  route: '/configuration', params: { tab: 'repeater' },       activeOn: ['/configuration'] },
-              { id: 'config-duty',           label: 'Duty Cycle',        icon: Percent,  route: '/configuration', params: { tab: 'duty' },           activeOn: ['/configuration'] },
-              { id: 'config-delays',         label: 'TX Delays',         icon: Timer,    route: '/configuration', params: { tab: 'delays' },         activeOn: ['/configuration'] },
+              { id: 'config-radio-settings', label: 'Radio Settings', labelKey: 'navigation.config-radio-settings',    icon: Radio,    route: '/configuration', params: { tab: 'radio' },          activeOn: ['/configuration'] },
+              { id: 'config-radio-hardware', label: 'Radio Hardware', labelKey: 'navigation.config-radio-hardware',    icon: Antenna,  route: '/configuration', params: { tab: 'radio-hardware' }, activeOn: ['/configuration'] },
+              { id: 'config-repeater',       label: 'Repeater', labelKey: 'navigation.config-repeater',          icon: Repeat2,  route: '/configuration', params: { tab: 'repeater' },       activeOn: ['/configuration'] },
+              { id: 'config-duty',           label: 'Duty Cycle', labelKey: 'navigation.config-duty',        icon: Percent,  route: '/configuration', params: { tab: 'duty' },           activeOn: ['/configuration'] },
+              { id: 'config-delays',         label: 'TX Delays', labelKey: 'navigation.config-delays',         icon: Timer,    route: '/configuration', params: { tab: 'delays' },         activeOn: ['/configuration'] },
             ],
           },
           {
-            id: 'config-access', label: 'Access', icon: ShieldCheck,
+            id: 'config-access', label: 'Access', labelKey: 'navigation.config-access', icon: ShieldCheck,
             activeOn: ['/configuration'],
             children: [
-              { id: 'config-advert',        label: 'Advert Limits',        icon: Megaphone, route: '/configuration', params: { tab: 'advert' },        activeOn: ['/configuration'] },
-              { id: 'config-transport',     label: 'Regions/Keys',         icon: Globe,     route: '/configuration', params: { tab: 'transport' },     activeOn: ['/configuration'] },
-              { id: 'config-api-tokens',    label: 'API Tokens',           icon: KeyRound,  route: '/configuration', params: { tab: 'api-tokens' },    activeOn: ['/configuration'] },
-              { id: 'config-web',           label: 'Web Options',          icon: Globe,     route: '/configuration', params: { tab: 'web' },           activeOn: ['/configuration'] },
-              { id: 'config-observer',      label: 'Observer',             icon: Eye,       route: '/configuration', params: { tab: 'observer' },      activeOn: ['/configuration'] },
-              { id: 'config-policy-engine', label: 'Policies',             icon: Scale,     route: '/configuration', params: { tab: 'policy-engine' }, activeOn: ['/configuration'] },
+              { id: 'config-advert',        label: 'Advert Limits', labelKey: 'navigation.config-advert',        icon: Megaphone, route: '/configuration', params: { tab: 'advert' },        activeOn: ['/configuration'] },
+              { id: 'config-transport',     label: 'Regions/Keys', labelKey: 'navigation.config-transport',         icon: Globe,     route: '/configuration', params: { tab: 'transport' },     activeOn: ['/configuration'] },
+              { id: 'config-api-tokens',    label: 'API Tokens', labelKey: 'navigation.config-api-tokens',           icon: KeyRound,  route: '/configuration', params: { tab: 'api-tokens' },    activeOn: ['/configuration'] },
+              { id: 'config-web',           label: 'Web Options', labelKey: 'navigation.config-web',          icon: Globe,     route: '/configuration', params: { tab: 'web' },           activeOn: ['/configuration'] },
+              { id: 'config-observer',      label: 'Observer', labelKey: 'navigation.config-observer',             icon: Eye,       route: '/configuration', params: { tab: 'observer' },      activeOn: ['/configuration'] },
+              { id: 'config-policy-engine', label: 'Policies', labelKey: 'navigation.config-policy-engine',             icon: Scale,     route: '/configuration', params: { tab: 'policy-engine' }, activeOn: ['/configuration'] },
             ],
           },
           {
-            id: 'config-maintenance', label: 'Maintenance', icon: Wrench,
+            id: 'config-maintenance', label: 'Maintenance', labelKey: 'navigation.config-maintenance', icon: Wrench,
             activeOn: ['/configuration'],
             children: [
-              { id: 'config-backup',   label: 'Backup',   icon: DatabaseBackup, route: '/configuration', params: { tab: 'backup' },   activeOn: ['/configuration'] },
-              { id: 'config-database', label: 'Database', icon: Database,       route: '/configuration', params: { tab: 'database' }, activeOn: ['/configuration'] },
-              { id: 'config-memory',   label: 'Memory',   icon: MemoryStick,    route: '/configuration', params: { tab: 'memory' },   activeOn: ['/configuration'] },
-              { id: 'config-sensors',  label: 'Sensor Manager', icon: Gauge, route: '/configuration', params: { tab: 'sensormanager' }, activeOn: ['/configuration'] },
+              { id: 'config-backup',   label: 'Backup', labelKey: 'navigation.config-backup',   icon: DatabaseBackup, route: '/configuration', params: { tab: 'backup' },   activeOn: ['/configuration'] },
+              { id: 'config-database', label: 'Database', labelKey: 'navigation.config-database', icon: Database,       route: '/configuration', params: { tab: 'database' }, activeOn: ['/configuration'] },
+              { id: 'config-memory',   label: 'Memory', labelKey: 'navigation.config-memory',   icon: MemoryStick,    route: '/configuration', params: { tab: 'memory' },   activeOn: ['/configuration'] },
+              { id: 'config-sensors',  label: 'Sensor Manager', labelKey: 'navigation.config-sensors', icon: Gauge, route: '/configuration', params: { tab: 'sensormanager' }, activeOn: ['/configuration'] },
             ],
           },
           {
-            id: 'config-interface', label: 'Interface', icon: Palette,
+            id: 'config-interface', label: 'Interface', labelKey: 'navigation.config-interface', icon: Palette,
             activeOn: ['/configuration'],
             children: [
-              { id: 'config-appearance', label: 'Appearance', icon: Palette, route: '/configuration', params: { tab: 'appearance' }, activeOn: ['/configuration'] },
+              { id: 'config-appearance', label: 'Appearance', labelKey: 'navigation.config-appearance', icon: Palette, route: '/configuration', params: { tab: 'appearance' }, activeOn: ['/configuration'] },
             ],
           },
         ],
       },
-      { id: 'system-stats', label: 'System Stats', icon: Cpu,      route: '/system-stats' },
-      { id: 'plugins',      label: 'Plugins',      icon: Puzzle,   route: '/plugins' },
-      { id: 'terminal',     label: 'Terminal',     icon: Terminal,  route: '/terminal' },
+      { id: 'system-stats', label: 'System Stats', labelKey: 'navigation.system-stats', icon: Cpu,      route: '/system-stats' },
+      { id: 'plugins',      label: 'Plugins', labelKey: 'navigation.plugins',      icon: Puzzle,   route: '/plugins' },
+      { id: 'terminal',     label: 'Terminal', labelKey: 'navigation.terminal',     icon: Terminal,  route: '/terminal' },
     ],
   },
   {
-    id: 'room', label: 'Rooms, Companions', icon: Users2,
+    id: 'room', label: 'Rooms, Companions', labelKey: 'navigation.room', icon: Users2,
     children: [
-      { id: 'room-servers', label: 'Room Servers', icon: Building2, route: '/room-servers' },
-      { id: 'companions',   label: 'Companions',   icon: Bot,       route: '/companions' },
+      { id: 'room-servers', label: 'Room Servers', labelKey: 'navigation.room-servers', icon: Building2, route: '/room-servers' },
+      { id: 'companions',   label: 'Companions', labelKey: 'navigation.companions',   icon: Bot,       route: '/companions' },
     ],
   },
-  { id: 'help', label: 'Help', icon: HelpCircle, route: '/help' },
+  { id: 'help', label: 'Help', labelKey: 'navigation.help', icon: HelpCircle, route: '/help' },
 ]
