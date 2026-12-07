@@ -280,6 +280,7 @@ export interface MCPHealth {
     | 'listener_failed'
     | 'listener_stopped'
     | 'startup_cancelled'
+    | 'resource_close_failed'
     | 'stopping'
     | 'stopped';
   /** Validated agent connection URL of the currently running listener, automatically resolved or explicitly overridden; null otherwise. */
@@ -1840,7 +1841,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       }),
 
     /**
-     * @description Extend session by refreshing JWT token
+     * @description Extend an existing Web session. Only a valid Web JWT in the Authorization header is accepted; an API key cannot be exchanged for a JWT. A JWT issued before the admin password last changed is no longer valid.
      *
      * @tags Authentication
      * @name RefreshCreate
@@ -1861,7 +1862,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
           expires_in?: number;
           username?: string;
         },
-        any
+        void
       >({
         path: `/auth/refresh`,
         method: 'POST',
@@ -5931,7 +5932,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
   };
   configExport = {
     /**
-     * No description
+     * @description Secrets are redacted unless include_secrets=true. A backup that includes secrets requires an owner session, a Web JWT in the Authorization header; API keys and query-string JWTs receive 403 with error_code=owner_session_required and may still take the redacted export.
      *
      * @tags System
      * @name ConfigExportList
@@ -5959,7 +5960,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
           };
           error?: string;
         },
-        any
+        ErrorResponse
       >({
         path: `/config_export`,
         method: 'GET',
@@ -5970,7 +5971,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
   };
   configImport = {
     /**
-     * @description Merge supported sections into the authoritative config file. Any request containing mcp requires an authenticated web user, including during setup. BearerAuth and ApiKeyAuth here are web API credentials, not MCP credentials. Legacy first-run imports without mcp retain their setup exception. Enabled MCP is strictly validated before persistence; errors return safe field/rule messages and error_code, never submitted values. Disabled MCP bypasses validation of its inactive fields. MCP settings are restart-only: a successful import reports restart_required=true, not a live listener change. The token-authenticated MCP protocol runs on a separate ASGI listener, not this web API.
+     * @description Merge supported sections into the authoritative config file. Adding or changing mcp, or replacing the admin password or JWT secret, requires an owner session: a Web JWT in the Authorization header. API keys and query-string JWTs receive 403 with error_code=owner_session_required for those changes and may import everything else, including an unchanged mcp section. BearerAuth and ApiKeyAuth here are web API credentials, not MCP credentials. First-run imports retain their setup exception; an mcp section that only repeats the disabled defaults is ignored there and the local section kept, while an enabled or customized one is refused. repeater.security.credential_epoch is device-local and never imported. Enabled MCP is strictly validated before persistence; errors return safe field/rule messages and error_code, never submitted values. Disabled MCP bypasses validation of its inactive fields. MCP settings are restart-only: a successful import reports restart_required=true, not a live listener change. The token-authenticated MCP protocol runs on a separate ASGI listener, not this web API.
      *
      * @tags System
      * @name ConfigImportCreate

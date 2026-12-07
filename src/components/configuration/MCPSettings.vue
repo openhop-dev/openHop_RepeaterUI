@@ -9,6 +9,7 @@ import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 
 import CopyLabel from '@/components/ui/CopyLabel.vue';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
+import { isAuthenticated } from '@/utils/auth';
 import type {
   MCPAgentToken,
   MCPConnectionSaveResponse,
@@ -76,6 +77,9 @@ function isTokenTimestamp(value: unknown): value is number {
     Number.isFinite(new Date(value * 1000).getTime())
   );
 }
+// The API limits names by Unicode code points; String.length counts UTF-16 code units.
+const maxTokenNameLength = 128;
+const codePointLength = (value: string) => Array.from(value).length;
 function isTokenInfo(value: unknown): value is TokenInfo {
   if (!value || typeof value !== 'object') return false;
   const info = value as Record<string, unknown>;
@@ -84,7 +88,7 @@ function isTokenInfo(value: unknown): value is TokenInfo {
     !!info.id.trim() &&
     typeof info.name === 'string' &&
     !!info.name.trim() &&
-    info.name.length <= 128 &&
+    codePointLength(info.name) <= maxTokenNameLength &&
     isTokenAccess(info.access) &&
     info.scope === (info.access === 'read_only' ? 'openhop:read' : 'openhop:read openhop:write') &&
     isTokenTimestamp(info.created_at) &&
@@ -95,6 +99,11 @@ function isTokenInfo(value: unknown): value is TokenInfo {
 }
 const uncertainIssuanceMessage =
   'The token may have been created, but its result could not be verified. Refresh the token list and revoke that entry before creating another. This request was not retried.';
+const sessionEndedMessage =
+  'Your WebUI session ended, so the one-time token is not shown. Log in again, then refresh the token list and revoke the new token unless you already stored it.';
+// The backend's definite rejections; anything else leaves the outcome unknown.
+const definiteStatus = (rejections: number[]) => (status: number) =>
+  (status >= 200 && status < 300) || rejections.includes(status);
 const config = ref<Settings | null>(null);
 const runtime = ref<Runtime | null>(null);
 const loading = ref(false);
@@ -182,7 +191,12 @@ async function revokeToken() {
   tokenError.value = '';
   tokenMessage.value = '';
   try {
-    const response = await ApiService.post<{ revoked: boolean }>('/mcp/revoke_token', { id });
+    // Keep the rejection envelope so a refused request is not reported as unconfirmed.
+    const response = await ApiService.post<{ revoked: boolean }>(
+      '/mcp/revoke_token',
+      { id },
+      { validateStatus: definiteStatus([400, 403]) },
+    );
     if (disposed) return;
     if (!response.success || !response.data || typeof response.data.revoked !== 'boolean') {
       tokenError.value = response.error || 'Could not revoke the token.';
@@ -216,6 +230,28 @@ const dialogKind = computed(() =>
   rawToken.value ? 'token' : revokeTarget.value ? 'revoke' : null,
 );
 let dialogReturnFocus: HTMLElement | null = null;
+// Counts owner-session endings so a response that straddles one is never revealed.
+let sessionEndings = 0;
+let sessionTimer: ReturnType<typeof setInterval> | undefined;
+
+// A raw token belongs to the owner session that issued it. Hide it once that session is
+// seen to end (logout in another tab, or expiry), even if a new session starts later.
+function ownerSessionEnded(observedEnding = false): boolean {
+  if (!observedEnding && isAuthenticated()) return false;
+  sessionEndings += 1;
+  if (rawToken.value) {
+    dismissToken();
+    tokenError.value = sessionEndedMessage;
+  }
+  return true;
+}
+
+function handleOwnerSessionStorage(event: StorageEvent) {
+  // Storage events retain the transition even when another tab has already logged
+  // in again. Looking only at current storage would revive the ended session.
+  const ended = (event.key === null || event.key === 'pymc_jwt_token') && event.newValue === null;
+  ownerSessionEnded(ended);
+}
 
 // One standard keyboard boundary shared by both teleported MCP dialogs.
 function activeDialog() {
@@ -343,12 +379,15 @@ const statusBlocker = computed(() => {
 const tokenFormDisabled = computed(
   () => !ready.value || creating.value || revoking.value || tokensLoading.value || !!rawToken.value,
 );
+const tokenNameTooLong = computed(
+  () => codePointLength(tokenName.value.trim()) > maxTokenNameLength,
+);
 const createDisabled = computed(
   () =>
     tokenFormDisabled.value ||
     !isTokenAccess(tokenAccess.value) ||
     !tokenName.value.trim() ||
-    tokenName.value.trim().length > 128 ||
+    tokenNameTooLong.value ||
     !Number.isInteger(expiresDays.value) ||
     expiresDays.value < 1 ||
     expiresDays.value > 365,
@@ -394,7 +433,7 @@ async function copyPrompt() {
 }
 
 async function copyToken() {
-  if (!rawToken.value) return;
+  if (!rawToken.value || ownerSessionEnded()) return;
   await tokenCopy.copy(rawToken.value);
   copyError.value = tokenCopy.copied.value
     ? ''
@@ -402,6 +441,8 @@ async function copyToken() {
 }
 
 function dismissToken() {
+  clearInterval(sessionTimer);
+  sessionTimer = undefined;
   rawToken.value = '';
   createdTokenInfo.value = null;
   copyError.value = '';
@@ -416,12 +457,15 @@ async function createToken() {
     expires_days: expiresDays.value,
     access: tokenAccess.value,
   };
+  const endingsAtRequest = sessionEndings;
   creating.value = true;
   tokenError.value = '';
   try {
+    // Keep the rejection envelope so a refused request is not reported as possibly issued.
     const response = await ApiService.post<{ token: string; token_info: TokenInfo }>(
       '/mcp/create_token',
       request,
+      { validateStatus: definiteStatus([400, 403, 409]) },
     );
     if (disposed) return;
     if (response.success === false) {
@@ -443,8 +487,14 @@ async function createToken() {
       tokenError.value = uncertainIssuanceMessage;
       return;
     }
+    if (ownerSessionEnded() || sessionEndings !== endingsAtRequest) {
+      tokenError.value = sessionEndedMessage;
+      return;
+    }
     createdTokenInfo.value = result.token_info;
     rawToken.value = result.token;
+    // Expiry raises no storage event, so re-check while the token is on screen.
+    sessionTimer = setInterval(ownerSessionEnded, 1000);
     tokenName.value = '';
     await nextTick();
     rawTokenInput.value?.focus();
@@ -460,6 +510,7 @@ onBeforeUnmount(() => {
   disposed = true;
   document.removeEventListener('keydown', handleDialogKeydown, true);
   document.removeEventListener('focusin', containDialogFocus, true);
+  window.removeEventListener('storage', handleOwnerSessionStorage);
   dialogReturnFocus = null;
   dismissToken();
 });
@@ -491,6 +542,19 @@ async function loadData(): Promise<boolean> {
   } finally {
     loading.value = false;
   }
+}
+
+// The backend stores hostnames lowercased and IP literals in canonical form, so a readback
+// is compared the same way rather than by exact spelling.
+function canonicalHost(host: string): string {
+  if (host.includes(':')) {
+    try {
+      return new URL(`http://[${host}]`).hostname;
+    } catch {
+      // Not an IPv6 literal; compare it as a hostname.
+    }
+  }
+  return host.toLowerCase();
 }
 
 function markUncertainSave() {
@@ -528,7 +592,7 @@ async function saveChanges(): Promise<boolean> {
       response.data?.saved !== true ||
       !isSettingsData(response.data) ||
       response.data.settings.enabled !== true ||
-      response.data.settings?.host !== request.host ||
+      canonicalHost(response.data.settings.host) !== canonicalHost(request.host) ||
       response.data.settings?.public_url !== request.public_url
     ) {
       markUncertainSave();
@@ -539,7 +603,7 @@ async function saveChanges(): Promise<boolean> {
     if (
       !confirmed ||
       config.value?.enabled !== true ||
-      config.value.host !== request.host ||
+      canonicalHost(config.value.host) !== canonicalHost(request.host) ||
       config.value.public_url !== request.public_url
     ) {
       markUncertainSave();
@@ -580,6 +644,8 @@ defineExpose({ requestLeave, isEditing });
 onMounted(() => {
   document.addEventListener('keydown', handleDialogKeydown, true);
   document.addEventListener('focusin', containDialogFocus, true);
+  // Another tab logging out clears the shared session token and raises this event here.
+  window.addEventListener('storage', handleOwnerSessionStorage);
   void loadData();
   void loadTokens();
 });
@@ -899,10 +965,16 @@ onMounted(() => {
             v-model="tokenName"
             data-testid="mcp-token-name"
             :disabled="!ready || creating"
-            maxlength="128"
+            maxlength="256"
             class="cfg-input"
             placeholder="e.g. Desk agent"
-        /></label>
+          /><span
+            v-if="tokenNameTooLong"
+            data-testid="mcp-token-name-limit"
+            class="text-xs text-content-secondary"
+            >Use at most 128 characters.</span
+          ></label
+        >
         <label class="block text-sm text-content-primary"
           >Expires in (days)<input
             v-model.number="expiresDays"
