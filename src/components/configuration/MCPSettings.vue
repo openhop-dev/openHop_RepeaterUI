@@ -236,14 +236,21 @@ let sessionTimer: ReturnType<typeof setInterval> | undefined;
 
 // A raw token belongs to the owner session that issued it. Hide it once that session is
 // seen to end (logout in another tab, or expiry), even if a new session starts later.
-function ownerSessionEnded(): boolean {
-  if (isAuthenticated()) return false;
+function ownerSessionEnded(observedEnding = false): boolean {
+  if (!observedEnding && isAuthenticated()) return false;
   sessionEndings += 1;
   if (rawToken.value) {
     dismissToken();
     tokenError.value = sessionEndedMessage;
   }
   return true;
+}
+
+function handleOwnerSessionStorage(event: StorageEvent) {
+  // Storage events retain the transition even when another tab has already logged
+  // in again. Looking only at current storage would revive the ended session.
+  const ended = (event.key === null || event.key === 'pymc_jwt_token') && event.newValue === null;
+  ownerSessionEnded(ended);
 }
 
 // One standard keyboard boundary shared by both teleported MCP dialogs.
@@ -503,7 +510,7 @@ onBeforeUnmount(() => {
   disposed = true;
   document.removeEventListener('keydown', handleDialogKeydown, true);
   document.removeEventListener('focusin', containDialogFocus, true);
-  window.removeEventListener('storage', ownerSessionEnded);
+  window.removeEventListener('storage', handleOwnerSessionStorage);
   dialogReturnFocus = null;
   dismissToken();
 });
@@ -638,7 +645,7 @@ onMounted(() => {
   document.addEventListener('keydown', handleDialogKeydown, true);
   document.addEventListener('focusin', containDialogFocus, true);
   // Another tab logging out clears the shared session token and raises this event here.
-  window.addEventListener('storage', ownerSessionEnded);
+  window.addEventListener('storage', handleOwnerSessionStorage);
   void loadData();
   void loadTokens();
 });

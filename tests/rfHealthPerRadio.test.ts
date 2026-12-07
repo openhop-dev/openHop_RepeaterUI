@@ -5,7 +5,7 @@
  * noise floor with another's CRC errors or contention relates two unrelated
  * channels, so a bridge picks a radio here rather than combining them.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 
@@ -59,6 +59,14 @@ import { streamingGet } from '@/utils/streamingFetch';
 import { useSystemStore } from '@/stores/system';
 import { useAppRuntimeStore } from '@/stores/appRuntime';
 import RfHealthCorrelation from '@/views/RfHealthCorrelation.vue';
+import { setLocale } from '@/i18n';
+
+const mounted: Array<ReturnType<typeof mount>> = [];
+afterEach(() => mounted.splice(0).forEach((wrapper) => {
+  const element = wrapper.element;
+  wrapper.unmount();
+  element.remove();
+}));
 
 const mockedGet = vi.mocked(streamingGet);
 const mockedLbt = vi.mocked(ApiService.getLbtDiagnostics);
@@ -142,11 +150,13 @@ function seedPinia(stats: Record<string, unknown>) {
 
 async function mountView(stats: Record<string, unknown>) {
   const wrapper = mount(RfHealthCorrelation, {
+    attachTo: document.body,
     global: {
       plugins: [seedPinia(stats)],
-      stubs: { ChartCard: { template: '<div><slot /></div>' }, IncidentDetailsModal: true },
+      stubs: { IncidentDetailsModal: true },
     },
   });
+  mounted.push(wrapper);
   await flushPromises();
   return wrapper;
 }
@@ -270,6 +280,72 @@ describe('RF Health on a bridge', () => {
 });
 
 describe('RF Health on a single-radio node', () => {
+  it('sizes the heatmap when data arrives and opens a keyboard-accessible mobile detail', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(280);
+    try {
+      const buckets = Array.from({ length: 24 }, (_, i) => ({
+        ...LBT_PAYLOAD.buckets[0], timestamp: NOW - (24 - i) * 300,
+      }));
+      mockedLbt.mockResolvedValue({ success: true, data: {
+        ...LBT_PAYLOAD, radios: undefined, buckets,
+        packet_types: [{ packet_type: 2, packet_type_label: 'RAW_MSG', transmissions: 20, retry_packets: 4 }],
+        packet_type_buckets: buckets.map((bucket) => ({
+          ...bucket, packet_type: 2, retry_packets: 4, total_attempts: 24, attempts_3_plus: 0,
+        })),
+      } } as never);
+      const wrapper = await mountView(SINGLE_STATS);
+      expect(wrapper.text()).toContain('12 columns shown');
+      const cell = wrapper.findAll('button').find((button) => button.attributes('aria-label')?.startsWith('RAW_MSG\n'));
+      expect(cell).toBeDefined();
+      cell!.element.focus();
+      await cell!.trigger('click');
+      await flushPromises();
+      const dialog = document.querySelector('[role="dialog"]')!;
+      expect(dialog.textContent).toContain('RAW_MSG');
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      setLocale('de');
+      await flushPromises();
+      expect(dialog.textContent).toContain('Wiederholungsrate: 20,0%');
+      expect(mockedLbt).toHaveBeenCalledTimes(1);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await flushPromises();
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(document.activeElement).toBe(cell!.element);
+    } finally {
+      width.mockRestore();
+    }
+  });
+
+  it('translates the loaded charts without refetching or changing the selected window or samples', async () => {
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({})) as never;
+    const wrapper = await mountView(SINGLE_STATS);
+    const charts = (Chart as unknown as {
+      instances: Array<{ data: { datasets: Array<{ label: string; data: unknown }> } }>;
+    }).instances;
+    const timeline = charts.find((chart) => chart.data.datasets.some((dataset) => dataset.label === 'CRC errors'))!;
+    const crcBefore = structuredClone(timeline.data.datasets.find((dataset) => dataset.label === 'CRC errors')!.data);
+    const requests = mockedGet.mock.calls.length;
+
+    setLocale('de');
+    await flushPromises();
+
+    expect(wrapper.get('h2').text()).toBe('HF-Zustandskorrelation');
+    expect(wrapper.text()).toContain('Korrelationsverlauf');
+    expect(wrapper.get('select').element.value).toBe('24');
+    expect(timeline.data.datasets.find((dataset) => dataset.label === 'CRC-Fehler')?.data).toEqual(crcBefore);
+    expect(mockedGet).toHaveBeenCalledTimes(requests);
+    expect(mockedLbt).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps backend errors literal when switching language', async () => {
+    mockedGet.mockRejectedValue(new Error('rf.noData'));
+    const wrapper = await mountView(SINGLE_STATS);
+    setLocale('de');
+    await flushPromises();
+    expect(wrapper.text()).toContain('rf.noData');
+    expect(wrapper.text()).toContain('Laden fehlgeschlagen');
+  });
+
   it('shows no selector and filters nothing', async () => {
     // Its samples carry no radio id; a filter would return an empty page.
     const wrapper = await mountView(SINGLE_STATS);

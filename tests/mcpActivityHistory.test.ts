@@ -8,6 +8,7 @@ import ApiService from '@/utils/api';
 import type { ApiResponse } from '@/utils/api';
 import type { MCPActivityEntry, MCPActivityResponse } from '@/generated/openapi';
 import producerJson from './fixtures/mcpActivity.json';
+import bufferedProducerJson from './fixtures/mcpBufferedActivity.json';
 
 vi.mock('@/utils/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
 
@@ -97,6 +98,78 @@ afterEach(() => {
 });
 
 describe('owner MCP activity history', () => {
+  const bufferedHealth = (generation = 'synthetic-generation') => ({
+    ...producerResponse.data.recording,
+    available: true,
+    buffered: true,
+    pending_requests: 1,
+    flush_interval_seconds: 30,
+    oldest_pending_age_seconds: 0.5,
+    failure_code: null,
+    generation,
+  });
+
+  it('rejects malformed buffer health instead of showing an unverified page', async () => {
+    vi.mocked(ApiService.get).mockResolvedValue({
+      ...producerResponse,
+      data: {
+        ...producerResponse.data,
+        recording: { ...bufferedHealth(), pending_requests: -1 },
+      },
+    });
+    const wrapper = historyPanel();
+    await setOpen(wrapper);
+    expect(rows(wrapper)).toHaveLength(0);
+    expect(wrapper.get('[data-testid="mcp-activity-error"]').text()).toContain(
+      'could not be verified',
+    );
+  });
+
+  it('does not confirm no traffic while the producer reports pending requests', async () => {
+    vi.mocked(ApiService.get).mockResolvedValue({
+      success: true,
+      data: {
+        ...producerResponse.data,
+        entries: [],
+        recording: bufferedHealth(),
+      },
+    });
+    const wrapper = historyPanel();
+    await setOpen(wrapper);
+    expect(wrapper.text()).not.toContain('No MCP requests recorded.');
+  });
+
+  it('discards an older-page cursor when the buffer generation changed', async () => {
+    vi.mocked(ApiService.get)
+      .mockResolvedValueOnce({
+        ...page(50),
+        data: { ...page(50).data, recording: bufferedHealth('first') },
+      })
+      .mockResolvedValueOnce({
+        ...page(30),
+        data: { ...page(30).data, recording: bufferedHealth('second') },
+      });
+    const wrapper = historyPanel();
+    await setOpen(wrapper);
+    await wrapper.get('[data-testid="mcp-activity-older"]').trigger('click');
+    await flushPromises();
+    expect(rows(wrapper)).toHaveLength(0);
+    expect(wrapper.get('[data-testid="mcp-activity-error"]').text()).toContain('restarted');
+    expect(wrapper.find('[data-testid="mcp-activity-older"]').exists()).toBe(false);
+  });
+
+  it('shows an individually buffered read and explains its unsaved power-loss window', async () => {
+    vi.mocked(ApiService.get).mockResolvedValue(structuredClone(bufferedProducerJson));
+    const wrapper = historyPanel();
+    await setOpen(wrapper);
+    expect(rows(wrapper)).toHaveLength(1);
+    expect(rows(wrapper)[0].text()).toContain('Completed');
+    expect(rows(wrapper)[0].text()).toContain('Pending save');
+    expect(wrapper.text()).toContain('30 seconds');
+    expect(wrapper.text()).toContain('power loss');
+    expect(wrapper.find('[data-testid="mcp-recording-warning"]').exists()).toBe(false);
+  });
+
   it('renders the producer all-traffic tracer with verified and unverified identities', async () => {
     const wrapper = historyPanel();
     await setOpen(wrapper);

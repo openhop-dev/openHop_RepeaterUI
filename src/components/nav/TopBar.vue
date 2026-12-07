@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, computed } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed, defineAsyncComponent } from 'vue';
+import { useI18n } from 'vue-i18n';
+import LanguageSelector from '@/components/ui/LanguageSelector.vue';
 import { useAnchoredDropdown } from '@/composables/useAnchoredDropdown';
 import ApiService from '@/utils/api';
 import type { CataloguePlugin } from '@/utils/api';
@@ -17,6 +19,8 @@ import { useAppRuntimeStore } from '@/stores/appRuntime';
 import { useWebSocketStore } from '@/stores/websocket';
 import Spinner from '@/components/ui/Spinner.vue';
 import { getRadioWarning } from '@/utils/radioWarning';
+import { useDataService } from '@/stores/dataService';
+import { useReleaseNotes } from '@/composables/useReleaseNotes';
 
 defineOptions({ name: 'TopBar' });
 
@@ -27,10 +31,27 @@ interface Emits {
 const emit = defineEmits<Emits>();
 
 const router = useRouter();
+const { t, locale } = useI18n();
 const systemStore = useSystemStore();
 const neighborStore = useNeighborStore();
 const appRuntime = useAppRuntimeStore();
 const websocketStore = useWebSocketStore();
+const dataService = useDataService();
+const ReleaseNotesModal = defineAsyncComponent(() => import('@/components/modals/ReleaseNotesModal.vue'));
+const releaseNotesReady = computed(() =>
+  appRuntime.isAuthenticated &&
+  !['/login', '/setup'].includes(router.currentRoute.value.path) &&
+  !dataService.isBootstrapping &&
+  // Stats is terminal only after bootstrap started; radioConfig is not a bootstrap step.
+  ['done', 'error'].includes(dataService.loadProgress.stats),
+);
+const releaseNotes = useReleaseNotes(releaseNotesReady, computed(() => systemStore.version));
+const openReleaseNotes = () => {
+  // The menu item is removed before the lazy dialog mounts; keep a stable focus return target.
+  userMenu.triggerRef.value?.focus();
+  userMenu.close();
+  void releaseNotes.openManual();
+};
 
 const notif = useAnchoredDropdown();
 const userMenu = useAnchoredDropdown();
@@ -48,6 +69,7 @@ const updateInfo = ref<{
   isChecking: boolean;
   lastChecked: Date | null;
   error: string | null;
+  errorKey: string | null;
   rateLimitUntil: string | null;
 }>({
   hasUpdate: false,
@@ -56,6 +78,7 @@ const updateInfo = ref<{
   isChecking: false,
   lastChecked: null,
   error: null,
+  errorKey: null,
   rateLimitUntil: null,
 });
 
@@ -64,28 +87,37 @@ const pluginUpdateInfo = ref<{
   isChecking: boolean;
   lastChecked: Date | null;
   error: string | null;
+  errorKey: string | null;
 }>({
   availableCount: 0,
   isChecking: false,
   lastChecked: null,
   error: null,
+  errorKey: null,
 });
+
+const updateError = computed(() => updateInfo.value.error || (
+  updateInfo.value.errorKey ? t(updateInfo.value.errorKey) : null
+));
+const pluginUpdateError = computed(() => pluginUpdateInfo.value.error || (
+  pluginUpdateInfo.value.errorKey ? t(pluginUpdateInfo.value.errorKey) : null
+));
 
 const username = ref<string>(getUsername() || 'User');
 const lastUpdateToastState = ref({ appHasUpdate: false, pluginCount: 0 });
 
-const showUpdateToastIfNeeded = (appHasUpdate: boolean, pluginCount: number) => {
+const showUpdateToastIfNeeded = (appHasUpdate: boolean, pluginCount: number, announce = true) => {
   const previous = lastUpdateToastState.value;
   const appChangedToAvailable = appHasUpdate && !previous.appHasUpdate;
   const pluginsChangedToAvailable = pluginCount > 0 && previous.pluginCount === 0;
 
-  if (appChangedToAvailable || pluginsChangedToAvailable) {
+  if (announce && (appChangedToAvailable || pluginsChangedToAvailable)) {
     const messages: string[] = [];
 
-    if (appHasUpdate) messages.push('Repeater update available');
+    if (appHasUpdate) messages.push(t('topbar.repeaterUpdateAvailable'));
     if (pluginCount > 0) {
       messages.push(
-        `${pluginCount} plugin update${pluginCount === 1 ? '' : 's'} available`,
+        t('topbar.pluginUpdatesAvailable', pluginCount),
       );
     }
 
@@ -97,6 +129,8 @@ const showUpdateToastIfNeeded = (appHasUpdate: boolean, pluginCount: number) => 
 
 // Track specific contact types (keys from CONTACT_TYPE_MAP)
 const targetContactTypes = ['Chat Node', 'Repeater', 'Room Server'] as const;
+const trackedRoleKeys: Record<string, string> = { 'Chat Node': 'interface.chatNodes', Repeater: 'interface.repeaters', 'Room Server': 'interface.roomServers' };
+const trackedRoleLabel = (type: string, count: number) => trackedRoleKeys[type] ? t(trackedRoleKeys[type], count) : type;
 const _nameToKey: Record<string, string> = Object.fromEntries(
   Object.entries(CONTACT_TYPE_MAP).map(([k, v]) => [v, k]),
 );
@@ -117,12 +151,13 @@ const lastUpdateTime = computed(() =>
 
 
 // Check for updates via the backend API (server-side GitHub check)
-const checkForUpdates = async (force = false) => {
+const checkForUpdates = async (force = false, announce = true) => {
   if (updateInfo.value.isChecking) return;
 
   try {
     updateInfo.value.isChecking = true;
     updateInfo.value.error = null;
+    updateInfo.value.errorKey = null;
 
     // Trigger a fresh check on the server (non-blocking)
     await ApiService.post('/update/check', force ? { force: true } : {});
@@ -137,16 +172,17 @@ const checkForUpdates = async (force = false) => {
         updateInfo.value.lastChecked = new Date();
         updateInfo.value.error = status.error ?? null;
         updateInfo.value.rateLimitUntil = status.rate_limit_until ?? null;
-        showUpdateToastIfNeeded(updateInfo.value.hasUpdate, pluginUpdateInfo.value.availableCount);
+        showUpdateToastIfNeeded(updateInfo.value.hasUpdate, pluginUpdateInfo.value.availableCount, announce);
         return;
       }
       await new Promise((r) => setTimeout(r, 500));
     }
 
-    updateInfo.value.error = 'Version check timed out';
+    updateInfo.value.errorKey = 'topbar.versionCheckTimeout';
   } catch (err) {
     console.error('Error checking for updates:', err);
-    updateInfo.value.error = err instanceof Error ? err.message : 'Failed to check for updates';
+    updateInfo.value.error = err instanceof Error ? err.message : null;
+    updateInfo.value.errorKey = updateInfo.value.error ? null : 'topbar.updateCheckError';
   } finally {
     updateInfo.value.isChecking = false;
   }
@@ -200,23 +236,26 @@ const countAvailablePluginUpdates = (entries: CataloguePlugin[]): number =>
     return installed && updateAvailable;
   }).length;
 
-const checkPluginUpdates = async (force = false) => {
+const checkPluginUpdates = async (force = false, announce = true) => {
   if (pluginUpdateInfo.value.isChecking) return;
 
   try {
     pluginUpdateInfo.value.isChecking = true;
     pluginUpdateInfo.value.error = null;
+    pluginUpdateInfo.value.errorKey = null;
     const res = await ApiService.listPluginCatalogue(force);
     if (res.success === false) {
-      throw new Error(res.error || 'Failed to check plugin updates');
+      pluginUpdateInfo.value.error = res.error || null;
+      pluginUpdateInfo.value.errorKey = res.error ? null : 'topbar.pluginCheckError';
+      return;
     }
     const entries = Array.isArray(res.plugins) ? res.plugins : [];
     pluginUpdateInfo.value.availableCount = countAvailablePluginUpdates(entries);
     pluginUpdateInfo.value.lastChecked = new Date();
-    showUpdateToastIfNeeded(updateInfo.value.hasUpdate, pluginUpdateInfo.value.availableCount);
+    showUpdateToastIfNeeded(updateInfo.value.hasUpdate, pluginUpdateInfo.value.availableCount, announce);
   } catch (err) {
-    pluginUpdateInfo.value.error =
-      err instanceof Error ? err.message : 'Failed to check plugin updates';
+    pluginUpdateInfo.value.error = err instanceof Error ? err.message : null;
+    pluginUpdateInfo.value.errorKey = pluginUpdateInfo.value.error ? null : 'topbar.pluginCheckError';
   } finally {
     pluginUpdateInfo.value.isChecking = false;
   }
@@ -248,7 +287,7 @@ const showNotificationBadge = computed(
   () => notificationCount.value > 0 || updateInfo.value.isChecking || pluginUpdateInfo.value.isChecking,
 );
 
-const radioWarning = computed(() => getRadioWarning(systemStore.stats));
+const radioWarning = computed(() => getRadioWarning(systemStore.stats, t));
 
 // Utility functions
 const getContactTypeColor = (contactType: string) => {
@@ -262,14 +301,14 @@ const getContactTypeColor = (contactType: string) => {
 
 const getLatestNodeName = (contactType: string) => {
   const nodes = trackedNodes.value[contactType] || [];
-  if (nodes.length === 0) return 'None';
+  if (nodes.length === 0) return t('interface.noNodes');
 
   // Find the most recently seen node
   const latestNode = nodes.reduce((latest, node) => {
     return node.last_seen > latest.last_seen ? node : latest;
   }, nodes[0]);
 
-  return latestNode.node_name || 'Unknown Node';
+  return latestNode.node_name || t('neighbors.unknownNode');
 };
 
 const handlePluginStateChanged = () => {
@@ -277,8 +316,10 @@ const handlePluginStateChanged = () => {
 };
 
 onMounted(() => {
-  checkForUpdates();
-  void checkPluginUpdates();
+  // Startup has its own progress/Ready toast. Populate the bell quietly even
+  // when these background checks finish after that toast has closed.
+  checkForUpdates(false, false);
+  void checkPluginUpdates(false, false);
   window.addEventListener('plugins-state-changed', handlePluginStateChanged);
 });
 
@@ -310,6 +351,7 @@ const toggleMobileSidebar = () => {
         <button
           @click="toggleMobileSidebar"
           class="lg:hidden topbar-icon-btn"
+          :aria-label="t('topbar.openMenu')"
         >
           <svg
             class="w-5 h-5 text-content-secondary dark:text-content-primary"
@@ -330,48 +372,47 @@ const toggleMobileSidebar = () => {
           <h1
             class="text-content-primary text-ui-title sm:text-ui-title-lg font-bold mb-1 sm:mb-2"
           >
-            Hi {{ username }}👋
+            {{ t('topbar.greeting', { username }) }}
           </h1>
           <!-- <p class="text-white text-xl font-semibold">Repeater Dashboard</p> -->
         </div>
       </div>
       <div class="flex items-center gap-3 sm:gap-4 relative">
-        <div class="text-right min-w-[120px] sm:min-w-[180px]">
+        <div class="text-right min-w-0 sm:min-w-[180px]">
           <div v-if="loading" class="flex items-center gap-2 justify-end">
             <Spinner size="xs" />
             <p class="text-content-secondary dark:text-content-muted text-ui-caption sm:text-ui-label">
-              Loading...
+              {{ t('common.loading') }}
             </p>
           </div>
           <div v-else-if="totalTrackedNodes > 0" class="space-y-1">
             <p class="text-content-secondary dark:text-content-muted text-ui-caption sm:text-ui-label">
-              Tracking:
+              {{ t('topbar.tracking') }}
               <span class="text-primary font-medium"
-                >{{ totalTrackedNodes }} node{{ totalTrackedNodes === 1 ? '' : 's' }}</span
+                >{{ t('topbar.nodes', totalTrackedNodes) }}</span
               >
             </p>
             <div
               v-if="trackedBreakdown.length > 0"
-              class="text-ui-caption text-content-muted/opacity-heavy min-h-4"
+              class="hidden sm:block text-ui-caption text-content-muted/opacity-heavy min-h-4"
             >
               <span v-for="(item, index) in trackedBreakdown" :key="item.type" class="inline">
-                {{ item.count }} {{ item.type }}{{ item.count === 1 ? '' : 's'
-                }}<span v-if="index < trackedBreakdown.length - 1">, </span>
+                {{ item.count }} {{ trackedRoleLabel(item.type, item.count) }}<span v-if="index < trackedBreakdown.length - 1">, </span>
               </span>
             </div>
             <!-- <div v-if="lastUpdateTime" class="text-xs text-content-muted/opacity-heavy hidden sm:block" style="min-height: 16px;">
-              Updated {{ lastUpdateTime.toLocaleTimeString() }}
+              Updated {{ lastUpdateTime.toLocaleTimeString(locale) }}
             </div> -->
           </div>
           <div v-else>
             <p class="text-content-secondary dark:text-content-muted text-ui-caption sm:text-ui-label">
-              Tracking: <span class="text-content-muted">0 nodes</span>
+              {{ t('topbar.tracking') }} <span class="text-content-muted">{{ t('topbar.nodes', 0) }}</span>
             </p>
             <div
               v-if="lastUpdateTime"
               class="text-ui-caption text-content-muted/opacity-heavy hidden sm:block min-h-4"
             >
-              Last checked {{ lastUpdateTime.toLocaleTimeString() }}
+              {{ t('topbar.lastChecked', { time: lastUpdateTime.toLocaleTimeString(locale) }) }}
             </div>
           </div>
         </div>
@@ -380,7 +421,7 @@ const toggleMobileSidebar = () => {
           target="_blank"
           rel="noopener noreferrer"
           class="topbar-icon-btn hidden sm:flex"
-          title="Report a bug"
+          :title="t('topbar.reportBug')"
         >
           <svg
             class="w-5 h-5 text-content-secondary dark:text-content-primary"
@@ -425,7 +466,7 @@ const toggleMobileSidebar = () => {
           target="_blank"
           rel="noopener noreferrer"
           class="topbar-icon-btn hidden sm:flex"
-          title="API Documentation"
+          :title="t('topbar.apiDocs')"
         >
           <svg
             class="w-5 h-5 text-content-secondary dark:text-content-primary"
@@ -483,20 +524,20 @@ const toggleMobileSidebar = () => {
           v-if="notif.isOpen.value"
           :ref="notif.panelRef"
           :style="notif.panelStyle.value"
-          class="fixed z-[250] w-80 bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] p-4 shadow-2xl backdrop-blur-sm overflow-y-auto max-h-[calc(100vh-4rem)]"
+          class="fixed z-[250] w-80 max-w-[calc(100vw-2rem)] bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] p-4 shadow-2xl backdrop-blur-sm overflow-y-auto max-h-[calc(100dvh-4rem)]"
         >
           <div class="flex items-center justify-between mb-3">
             <p class="text-content-primary font-semibold">
-              System Status
+              {{ t('topbar.systemStatus') }}
             </p>
             <div class="flex items-center gap-2">
               <button
                 @click="() => checkForUpdates()"
                 :disabled="updateInfo.isChecking"
                 class="text-xs text-primary hover:text-primary/opacity-heavy disabled:opacity-50"
-                title="Check for updates"
+                :title="t('topbar.checkUpdates')"
               >
-                {{ updateInfo.isChecking ? 'Checking...' : 'Check Updates' }}
+                {{ updateInfo.isChecking ? t('topbar.checking') : t('topbar.checkUpdates') }}
               </button>
               <span class="text-content-muted text-xs">•</span>
               <button
@@ -504,7 +545,7 @@ const toggleMobileSidebar = () => {
                 :disabled="loading"
                 class="text-xs text-primary hover:text-primary/opacity-heavy disabled:opacity-50"
               >
-                {{ loading ? 'Updating...' : 'Refresh' }}
+                {{ loading ? t('topbar.updating') : t('topbar.refresh') }}
               </button>
             </div>
           </div>
@@ -517,12 +558,12 @@ const toggleMobileSidebar = () => {
             >
               <div class="flex items-center justify-between">
                 <span class="text-content-primary font-medium"
-                  >Update Available</span
+                  >{{ t('topbar.updateAvailable') }}</span
                 >
                 <span class="text-accent-red font-bold">{{ updateInfo.latestVersion }}</span>
               </div>
               <div class="text-xs text-content-muted mt-1">
-                Current: {{ updateInfo.currentVersion }}
+                {{ t('topbar.currentVersion', { version: updateInfo.currentVersion }) }}
               </div>
               <div class="mt-2 flex items-center gap-2">
                 <button
@@ -532,21 +573,21 @@ const toggleMobileSidebar = () => {
                   "
                   class="text-xs px-3 py-1.5 rounded-lg font-medium transition-colors bg-accent-red/opacity-medium hover:bg-accent-red/opacity-medium border border-accent-red/opacity-heavy text-accent-red"
                 >
-                  Install Update
+                  {{ t('topbar.installUpdate') }}
                 </button>
                 <a
                   href="https://github.com/openhop-dev/openhop_repeater"
                   target="_blank"
                   class="text-xs text-content-muted hover:text-content-secondary underline"
                 >
-                  View on GitHub
+                  {{ t('topbar.viewGithub') }}
                 </a>
                 <button
                   @click="checkForUpdates(true)"
                   :disabled="updateInfo.isChecking"
                   class="text-xs text-content-muted hover:text-content-secondary disabled:opacity-50 transition-colors ml-auto"
                 >
-                  {{ updateInfo.isChecking ? 'Checking…' : 'Re-check' }}
+                  {{ updateInfo.isChecking ? t('topbar.checking') : t('topbar.recheck') }}
                 </button>
               </div>
             </div>
@@ -569,15 +610,12 @@ const toggleMobileSidebar = () => {
                   d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"
                 />
               </svg>
-              <span
-                >GitHub API rate limit reached. Version check paused until
-                {{
-                  new Date(updateInfo.rateLimitUntil).toLocaleTimeString([], {
+              <span>{{ t('topbar.rateLimited', {
+                time: new Date(updateInfo.rateLimitUntil).toLocaleTimeString([], {
                     hour: '2-digit',
                     minute: '2-digit',
-                  })
-                }}.</span
-              >
+                  }),
+              }) }}</span>
             </div>
 
             <!-- Version Information (when no update) -->
@@ -587,7 +625,7 @@ const toggleMobileSidebar = () => {
             >
               <div class="flex items-center justify-between">
                 <span class="text-content-primary font-medium"
-                  >Up to Date</span
+                  >{{ t('topbar.upToDate') }}</span
                 >
                 <span class="text-accent-green font-bold">{{ updateInfo.currentVersion }}</span>
               </div>
@@ -595,7 +633,7 @@ const toggleMobileSidebar = () => {
                 v-if="updateInfo.lastChecked"
                 class="text-xs text-content-muted mt-1"
               >
-                Last checked: {{ updateInfo.lastChecked.toLocaleTimeString() }}
+                {{ t('topbar.lastChecked', { time: updateInfo.lastChecked.toLocaleTimeString() }) }}
               </div>
               <div class="mt-2 flex items-center gap-2">
                 <button
@@ -605,14 +643,14 @@ const toggleMobileSidebar = () => {
                   "
                   class="text-xs bg-primary/opacity-light hover:bg-primary/opacity-medium text-primary px-3 py-1.5 rounded-lg font-medium transition-colors"
                 >
-                  Manage / Switch Branch
+                  {{ t('topbar.manageBranch') }}
                 </button>
                 <button
                   @click="checkForUpdates(true)"
                   :disabled="updateInfo.isChecking"
                   class="text-xs text-content-muted hover:text-content-secondary disabled:opacity-50 transition-colors"
                 >
-                  {{ updateInfo.isChecking ? 'Checking…' : 'Check Now' }}
+                  {{ updateInfo.isChecking ? t('topbar.checking') : t('topbar.checkNow') }}
                 </button>
               </div>
             </div>
@@ -625,21 +663,21 @@ const toggleMobileSidebar = () => {
               <div class="flex items-center justify-center gap-2">
                 <Spinner size="sm" />
                 <span class="text-content-secondary"
-                  >Checking for updates...</span
+                  >{{ t('topbar.checkingUpdates') }}</span
                 >
               </div>
             </div>
 
             <!-- Update Check Error -->
             <div
-              v-else-if="updateInfo.error"
+              v-else-if="updateError"
               class="bg-accent-red/opacity-light dark:bg-background-mute p-3 rounded-lg border border-accent-red/opacity-medium border-l-2 border-l-accent-red"
             >
               <div class="text-content-primary font-medium mb-1">
-                Update Check Failed
+                {{ t('topbar.updateCheckFailed') }}
               </div>
               <div class="text-xs text-content-secondary dark:text-content-muted">
-                {{ updateInfo.error }}
+                {{ updateError }}
               </div>
             </div>
 
@@ -651,23 +689,23 @@ const toggleMobileSidebar = () => {
               class="bg-background-mute dark:bg-background-mute p-3 rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light"
             >
               <div class="flex items-center justify-between gap-2">
-                <span class="text-content-primary font-medium">Plugin Updates</span>
+                <span class="text-content-primary font-medium">{{ t('topbar.pluginUpdates') }}</span>
                 <span
                   class="text-xs font-semibold px-2 py-0.5 rounded-full"
                   :class="pluginUpdateInfo.availableCount > 0 ? 'bg-accent-amber/opacity-light text-accent-amber' : 'bg-accent-green/opacity-light text-accent-green'"
                 >
-                  {{ pluginUpdateInfo.availableCount > 0 ? `${pluginUpdateInfo.availableCount} available` : 'Up to date' }}
+                  {{ pluginUpdateInfo.availableCount > 0 ? t('topbar.availableCount', { count: pluginUpdateInfo.availableCount }) : t('topbar.upToDate') }}
                 </span>
               </div>
               <div class="text-xs text-content-muted mt-1">
-                <span v-if="pluginUpdateInfo.isChecking">Checking catalogue…</span>
+                <span v-if="pluginUpdateInfo.isChecking">{{ t('topbar.checkingCatalogue') }}</span>
                 <span v-else-if="pluginUpdateInfo.lastChecked">
-                  Last checked: {{ pluginUpdateInfo.lastChecked.toLocaleTimeString() }}
+                  {{ t('topbar.lastChecked', { time: pluginUpdateInfo.lastChecked.toLocaleTimeString() }) }}
                 </span>
-                <span v-else>Not checked yet</span>
+                <span v-else>{{ t('topbar.notChecked') }}</span>
               </div>
-              <div v-if="pluginUpdateInfo.error" class="text-xs text-accent-red mt-1">
-                {{ pluginUpdateInfo.error }}
+              <div v-if="pluginUpdateError" class="text-xs text-accent-red mt-1">
+                {{ pluginUpdateError }}
               </div>
               <div class="mt-2 flex items-center gap-2">
                 <button
@@ -675,13 +713,13 @@ const toggleMobileSidebar = () => {
                   :disabled="pluginUpdateInfo.isChecking"
                   class="text-xs text-content-muted hover:text-content-secondary disabled:opacity-50 transition-colors"
                 >
-                  {{ pluginUpdateInfo.isChecking ? 'Checking…' : 'Re-check' }}
+                  {{ pluginUpdateInfo.isChecking ? t('topbar.checking') : t('topbar.recheck') }}
                 </button>
                 <button
                   @click="openPluginsPage"
                   class="text-xs text-primary hover:text-primary/opacity-heavy transition-colors"
                 >
-                  Open Plugins
+                  {{ t('topbar.openPlugins') }}
                 </button>
               </div>
             </div>
@@ -691,7 +729,7 @@ const toggleMobileSidebar = () => {
 
             <!-- Mesh Network Status Header -->
             <div class="text-content-primary font-medium text-sm mb-2">
-              Mesh Network Status
+              {{ t('topbar.meshStatus') }}
             </div>
 
             <!-- Tracking Summary -->
@@ -700,7 +738,7 @@ const toggleMobileSidebar = () => {
             >
               <div class="flex items-center justify-between">
                 <span class="text-content-primary font-medium"
-                  >Total Tracked Nodes</span
+                  >{{ t('topbar.totalTracked') }}</span
                 >
                 <span class="text-primary font-bold">{{ totalTrackedNodes }}</span>
               </div>
@@ -708,7 +746,7 @@ const toggleMobileSidebar = () => {
                 v-if="lastUpdateTime"
                 class="text-xs text-content-muted mt-1"
               >
-                Last updated: {{ lastUpdateTime.toLocaleString() }}
+                {{ t('topbar.lastUpdated', { time: lastUpdateTime.toLocaleString() }) }}
               </div>
             </div>
 
@@ -720,7 +758,7 @@ const toggleMobileSidebar = () => {
             >
               <div class="flex items-center justify-between">
                 <span class="text-content-primary font-medium"
-                  >{{ item.type }}{{ item.count === 1 ? '' : 's' }}</span
+                  >{{ trackedRoleLabel(item.type, item.count) }}</span
                 >
                 <span :class="getContactTypeColor(item.type)" class="font-bold">{{
                   item.count
@@ -728,7 +766,7 @@ const toggleMobileSidebar = () => {
               </div>
               <div v-if="trackedNodes[item.type]?.length > 0" class="mt-2">
                 <div class="text-xs text-content-muted">
-                  Latest:
+                  {{ t('topbar.latest') }}
                   <span class="text-content-secondary">{{
                     getLatestNodeName(item.type)
                   }}</span>
@@ -755,7 +793,7 @@ const toggleMobileSidebar = () => {
                     d="M9.172 16.172a4 4 0 015.656 0M9 12h6m-6-4h6m2 5.291A7.962 7.962 0 0112 15c-2.034 0-3.9.785-5.291 2.09M15 12a3 3 0 11-6 0 3 3 0 016 0z"
                   />
                 </svg>
-                <span>No mesh nodes detected</span>
+                <span>{{ t('topbar.noNodes') }}</span>
               </div>
             </div>
 
@@ -767,7 +805,7 @@ const toggleMobileSidebar = () => {
               <div class="flex items-center justify-center gap-2">
                 <Spinner size="sm" />
                 <span class="text-content-secondary"
-                  >Scanning mesh network...</span
+                  >{{ t('topbar.scanning') }}</span
                 >
               </div>
             </div>
@@ -784,7 +822,7 @@ const toggleMobileSidebar = () => {
             :ref="userMenu.triggerRef"
             @click="userMenu.toggle()"
             class="topbar-icon-btn"
-            title="User menu"
+            :title="t('topbar.userMenu')"
           >
             <svg
               class="w-5 h-5 text-content-secondary dark:text-content-primary"
@@ -808,6 +846,20 @@ const toggleMobileSidebar = () => {
             :style="userMenu.panelStyle.value"
             class="fixed z-[250] w-48 bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-xl shadow-2xl p-1"
           >
+            <div class="px-3 py-2">
+              <label for="interface-language" class="block text-xs text-content-muted mb-1">
+                {{ t('common.language') }}
+              </label>
+              <LanguageSelector id="interface-language" class="w-full" />
+            </div>
+            <div class="border-t border-stroke-subtle dark:border-stroke/opacity-heavy my-1 mx-2"></div>
+            <button
+              @click="openReleaseNotes"
+              class="user-menu-item w-full min-h-11 flex items-center gap-2.5 px-3 py-2.5 text-sm text-content-primary rounded-lg transition-colors"
+            >
+              <svg class="w-4 h-4 text-content-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z" /></svg>
+              <span>{{ t('releaseNotes.title') }}</span>
+            </button>
             <button
               @click="showChangePasswordModal = true; userMenu.close()"
               class="user-menu-item w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-content-primary rounded-lg transition-colors"
@@ -820,7 +872,7 @@ const toggleMobileSidebar = () => {
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
                 <path d="M7 11V7a5 5 0 0 1 10 0v4" />
               </svg>
-              <span>Change Password</span>
+              <span>{{ t('common.changePassword') }}</span>
             </button>
             <div class="border-t border-stroke-subtle dark:border-stroke/opacity-heavy my-1 mx-2"></div>
             <button
@@ -842,7 +894,7 @@ const toggleMobileSidebar = () => {
                   stroke-linejoin="round"
                 />
               </svg>
-              <span>Restart Service</span>
+              <span>{{ t('common.restartService') }}</span>
             </button>
             <button
               @click="handleLogout"
@@ -862,7 +914,7 @@ const toggleMobileSidebar = () => {
                   stroke-linejoin="round"
                 />
               </svg>
-              <span>Logout</span>
+              <span>{{ t('common.logout') }}</span>
             </button>
           </div>
           </Teleport>
@@ -895,10 +947,18 @@ const toggleMobileSidebar = () => {
       </div>
     </div>
   </div>
+  <ReleaseNotesModal
+    v-if="releaseNotes.activated.value"
+    :open="releaseNotes.visible.value"
+    :release="releaseNotes.release.value"
+    :loading="releaseNotes.loading.value"
+    :preview="releaseNotes.preview.value"
+    @close="releaseNotes.dismiss"
+  />
   <RestartModal
     v-model="showRestartModal"
-    title="Restart Service"
-    message="The service will restart. You will be automatically returned to the dashboard when it comes back online."
+    :title="t('common.restartService')"
+    :message="t('topbar.restartMessage')"
   />
   <ChangePasswordModal
     :is-open="showChangePasswordModal"

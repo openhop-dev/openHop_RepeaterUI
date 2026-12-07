@@ -27,7 +27,7 @@ export const useWebSocketStore = defineStore('websocket', () => {
   const paused = ref(false);
   const resumeAnnouncementPending = ref(false);
   const maxReconnectAttempts = 6;
-  const snackbar = ref<{ visible: boolean; message: string; variant: SnackbarVariant }>({
+  const snackbar = ref<{ visible: boolean; message: string; messageKey?: string; variant: SnackbarVariant }>({
     visible: false,
     message: '',
     variant: 'info',
@@ -41,7 +41,7 @@ export const useWebSocketStore = defineStore('websocket', () => {
 
   const isConnected = computed(() => connectionState.value === 'open');
 
-  function showSnackbar(message: string, variant: SnackbarVariant, autoHideMs = 0) {
+  function showSnackbar(message: string, variant: SnackbarVariant, autoHideMs = 0, messageKey?: string) {
     if (snackbarTimer !== null) {
       clearTimeout(snackbarTimer);
       snackbarTimer = null;
@@ -50,6 +50,7 @@ export const useWebSocketStore = defineStore('websocket', () => {
     snackbar.value = {
       visible: true,
       message,
+      messageKey,
       variant,
     };
 
@@ -84,7 +85,7 @@ export const useWebSocketStore = defineStore('websocket', () => {
   }
 
   function startReconnectSnackbar() {
-    showSnackbar('Reconnecting...', 'info', 3000);
+    showSnackbar('Reconnecting...', 'info', 3000, 'interface.reconnecting');
   }
 
   function canOpenConnection() {
@@ -153,7 +154,7 @@ export const useWebSocketStore = defineStore('websocket', () => {
 
     if (reconnectAttempts.value >= maxReconnectAttempts) {
       connectionState.value = 'closed';
-      showSnackbar('Connection lost', 'error', 5000);
+      showSnackbar('Connection lost', 'error', 5000, 'interface.connectionLost');
       return;
     }
 
@@ -218,7 +219,7 @@ export const useWebSocketStore = defineStore('websocket', () => {
       // First connect is handled by DataService.bootstrap() in useConnectionLifecycle.
       if (wasReconnect) {
         void dataService.onReconnect();
-        showSnackbar('Back online', 'success', 2500);
+        showSnackbar('Back online', 'success', 2500, 'interface.backOnline');
       } else {
         hideSnackbar();
       }
@@ -295,7 +296,7 @@ export const useWebSocketStore = defineStore('websocket', () => {
 
     if (reason === 'offline') {
       resumeAnnouncementPending.value = true;
-      showSnackbar('Connection lost', 'error', 4000);
+      showSnackbar('Connection lost', 'error', 4000, 'interface.connectionLost');
     } else if (reason === 'hidden') {
       resumeAnnouncementPending.value = true;
       hideSnackbar();

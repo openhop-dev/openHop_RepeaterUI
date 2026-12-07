@@ -22,6 +22,7 @@ export function __resetAirtimeCache() {
 </script>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 /**
  * AirtimeUtilizationChart.vue
  *
@@ -35,6 +36,7 @@ export function __resetAirtimeCache() {
  * so the two sides can be compared by eye.
  */
 import { ref, onMounted, onBeforeUnmount, nextTick, computed, watch } from 'vue';
+import { ApiNetworkError } from '@/utils/api';
 import { streamingGet } from '@/utils/streamingFetch';
 import { usePacketStore } from '@/stores/packets';
 import { useRadioProfiles } from '@/composables/useRadioProfiles';
@@ -44,7 +46,6 @@ import { useManagedPolling } from '@/composables/useManagedPolling';
 import {
   formatFrequency,
   formatModulation,
-  formatModulationDetail,
   profileSignature,
   toRadioPanels,
   type AirtimeChartPayload,
@@ -52,6 +53,7 @@ import {
 } from '@/composables/useAirtimeSeries';
 
 defineOptions({ name: 'AirtimeUtilizationChart' });
+const { t } = useI18n();
 
 const WINDOW_HOURS = 24;
 const BUCKET_SECONDS = 60; // 1,440 server-side buckets vs 50,000 raw rows
@@ -65,7 +67,12 @@ const isInitialFetch = ref(true);
 const isRefreshing = ref(false);
 const isFetching = ref(false);
 const chartError = ref<string | null>(null);
-const chartStatus = ref('Connecting...');
+const chartStatusKey = ref('charts.connecting');
+const chartStatus = computed(() => t(chartStatusKey.value));
+const chartErrorKey = ref<string | null>(null);
+const visibleError = computed(() =>
+  chartErrorKey.value ? t(chartErrorKey.value) : chartError.value,
+);
 const unattributedRx = ref(0);
 const unattributedTx = ref(0);
 
@@ -82,8 +89,9 @@ const hasKnownProfiles = computed(() =>
 );
 
 const fetchChartData = async () => {
-  chartStatus.value = 'Connecting...';
+  chartStatusKey.value = 'charts.connecting';
   chartError.value = null;
+  chartErrorKey.value = null;
   if (!isInitialFetch.value) isRefreshing.value = true;
 
   try {
@@ -115,13 +123,16 @@ const fetchChartData = async () => {
       },
       {
         onPhaseChange: (phase) => {
-          chartStatus.value = phase === 'receiving' ? 'Receiving data...' : 'Connecting...';
+          chartStatusKey.value = phase === 'receiving' ? 'charts.receiving' : 'charts.connecting';
         },
       },
     );
 
     if (!chartRes.success) {
-      throw new Error(chartRes.error || 'Failed to load airtime data');
+      panels.value = [];
+      chartError.value = chartRes.error || null;
+      chartErrorKey.value = chartRes.error ? null : 'airtime.loadFailed';
+      return;
     }
 
     const payload = chartRes.data as AirtimeChartPayload;
@@ -148,10 +159,14 @@ const fetchChartData = async () => {
     };
 
     chartError.value = null;
+    chartErrorKey.value = null;
   } catch (err) {
     console.error('Failed to fetch airtime data:', err);
     panels.value = [];
-    chartError.value = err instanceof Error ? err.message : 'Failed to load chart data';
+    chartError.value = err instanceof Error ? err.message : null;
+    chartErrorKey.value = err instanceof ApiNetworkError
+      ? 'common.networkError'
+      : err instanceof Error ? null : 'airtime.chartFailed';
   } finally {
     isInitialFetch.value = false;
     isRefreshing.value = false;
@@ -195,26 +210,28 @@ const uptimeBasedRates = computed(() => {
 
   if (uptimeHours < 1) {
     const uptimeMinutes = Math.max(uptimeSeconds / 60, 1);
-    const suffix = uptimeHours < 0.5 ? ' (early)' : '';
+    const rateKey = uptimeHours < 0.5 ? 'airtime.perMinuteEarly' : 'airtime.perMinute';
     return {
       rxRate: {
         value: Math.round((totalRx / uptimeMinutes) * 100) / 100,
-        label: `RX/min${suffix}`,
+        label: t(rateKey, { direction: 'RX' }),
       },
       txRate: {
         value: Math.round((totalTx / uptimeMinutes) * 100) / 100,
-        label: `TX/min${suffix}`,
+        label: t(rateKey, { direction: 'TX' }),
       },
       confidence: 'low' as const,
     };
   }
 
-  const label = uptimeHours < 24 ? `RX/hr (${Math.round(uptimeHours)}h)` : 'RX/hr';
+  const rate = (direction: string) => uptimeHours < 24
+    ? t('airtime.perHourWindow', { direction, hours: Math.round(uptimeHours) })
+    : t('airtime.perHour', { direction });
   return {
-    rxRate: { value: Math.round((totalRx / uptimeHours) * 100) / 100, label },
+    rxRate: { value: Math.round((totalRx / uptimeHours) * 100) / 100, label: rate('RX') },
     txRate: {
       value: Math.round((totalTx / uptimeHours) * 100) / 100,
-      label: label.replace('RX', 'TX'),
+      label: rate('TX'),
     },
     confidence: (uptimeHours < 6 ? 'medium' : 'high') as 'medium' | 'high',
   };
@@ -222,20 +239,30 @@ const uptimeBasedRates = computed(() => {
 
 const perHour = (total: number) => Math.round((total / WINDOW_HOURS) * 100) / 100;
 
+const panelModulationDetail = (panel: RadioPanelData) => {
+  const modulation = formatModulation(panel.profile);
+  const symbols = panel.profile?.preamble_length;
+  return !modulation || symbols == null
+    ? modulation
+    : t('airtime.modulationDetail', { modulation, symbols });
+};
+
 const panelHeading = (panel: RadioPanelData) => ({
   frequency: formatFrequency(panel.profile?.frequency_hz),
   modulation: formatModulation(panel.profile),
-  modulationDetail: formatModulationDetail(panel.profile),
+  modulationDetail: panelModulationDetail(panel),
 });
 
 const panelSummary = (panel: RadioPanelData) => {
-  const modulation = formatModulationDetail(panel.profile);
-  const identity = isMultiPanel.value ? `Radio ${panel.radioId}` : 'Radio';
-  return (
-    `${identity}${modulation ? `, ${modulation}` : ''}. ` +
-    `${panel.rxTotal} received, ${panel.txTotal} transmitted in the last ${WINDOW_HOURS} hours. ` +
-    `Peak utilization ${panel.peakUtil.toFixed(1)}%.`
-  );
+  const modulation = panelModulationDetail(panel);
+  return t('airtime.summary', {
+    identity: isMultiPanel.value ? t('airtime.radioIdentity', { radio: panel.radioId }) : t('airtime.radio'),
+    modulation: modulation ? `, ${modulation}` : '',
+    received: panel.rxTotal,
+    transmitted: panel.txTotal,
+    hours: WINDOW_HOURS,
+    peak: panel.peakUtil.toFixed(1),
+  });
 };
 
 // Periodic refresh — 2 minutes matches the 60-second bucket resolution.
@@ -260,12 +287,12 @@ defineExpose({ panels, fetchChartData });
 <template>
   <div class="glass-card rounded-[10px] p-4 lg:p-6">
     <h3 class="text-content-primary text-lg lg:text-xl font-semibold mb-3 lg:mb-4">
-      Airtime Utilization
+      {{ t('airtime.title') }}
     </h3>
     <p
       class="text-content-secondary dark:text-content-primary text-xs lg:text-sm uppercase mb-3 lg:mb-4"
     >
-      Activity (Last 24 Hours)
+      {{ t('airtime.activity') }}
     </p>
 
     <div :class="isMultiPanel ? 'grid grid-cols-1 xl:grid-cols-2 gap-5 xl:gap-8' : ''">
@@ -280,13 +307,14 @@ defineExpose({ panels, fetchChartData });
         :y-axis-max="panel.yAxisMax"
         :is-loading="isInitialFetch"
         :is-updating="isRefreshing"
-        :error="chartError"
+        :error="visibleError"
+        :error-key="chartErrorKey"
         :status="chartStatus"
         :summary="panelSummary(panel)"
         :empty-message="
           isMultiPanel
-            ? 'No activity on this radio in the last 24 hours.'
-            : 'No activity in the last 24 hours.'
+            ? t('airtime.emptyRadio')
+            : t('airtime.empty')
         "
         @retry="fetchChartData"
       >
@@ -299,7 +327,7 @@ defineExpose({ panels, fetchChartData });
               <div
                 class="text-xs text-content-secondary dark:text-content-muted uppercase tracking-wide"
               >
-                Received
+                {{ t('airtime.received') }}
               </div>
             </div>
             <div class="text-center">
@@ -309,7 +337,7 @@ defineExpose({ panels, fetchChartData });
               <div
                 class="text-xs text-content-secondary dark:text-content-muted uppercase tracking-wide"
               >
-                Transmitted
+                {{ t('airtime.transmitted') }}
               </div>
             </div>
           </div>
@@ -318,13 +346,13 @@ defineExpose({ panels, fetchChartData });
               <div class="text-xs lg:text-sm font-semibold text-accent-purple">
                 {{ perHour(panel.rxTotal) }}
               </div>
-              <div class="text-xs text-content-secondary dark:text-content-muted">RX/hr (24h)</div>
+              <div class="text-xs text-content-secondary dark:text-content-muted">{{ t('airtime.perHourWindow', { direction: 'RX', hours: 24 }) }}</div>
             </div>
             <div>
               <div class="text-xs lg:text-sm font-semibold text-accent-red">
                 {{ perHour(panel.txTotal) }}
               </div>
-              <div class="text-xs text-content-secondary dark:text-content-muted">TX/hr (24h)</div>
+              <div class="text-xs text-content-secondary dark:text-content-muted">{{ t('airtime.perHourWindow', { direction: 'TX', hours: 24 }) }}</div>
             </div>
           </div>
         </template>
@@ -337,9 +365,10 @@ defineExpose({ panels, fetchChartData });
         :y-axis-max="1"
         :is-loading="isInitialFetch"
         :is-updating="isRefreshing"
-        :error="chartError"
+        :error="visibleError"
+        :error-key="chartErrorKey"
         :status="chartStatus"
-        summary="Airtime utilization is not available yet."
+        :summary="t('airtime.unavailable')"
         @retry="fetchChartData"
       />
     </div>
@@ -348,8 +377,7 @@ defineExpose({ panels, fetchChartData });
       v-if="isMultiPanel && (unattributedRx > 0 || unattributedTx > 0)"
       class="mt-3 text-xs text-content-muted"
     >
-      {{ unattributedRx }} received and {{ unattributedTx }} transmitted packets in this window
-      predate per-radio attribution, so they are not counted in either graph.
+      {{ t('airtime.unattributed', { received: unattributedRx, transmitted: unattributedTx }) }}
     </p>
 
     <!-- Single-radio summary keeps the node-wide counters it has always shown. -->
@@ -360,7 +388,7 @@ defineExpose({ panels, fetchChartData });
           <div
             class="text-xs text-content-secondary dark:text-content-muted uppercase tracking-wide"
           >
-            Total Received
+            {{ t('airtime.totalReceived') }}
           </div>
         </div>
         <div class="text-center">
@@ -370,7 +398,7 @@ defineExpose({ panels, fetchChartData });
           <div
             class="text-xs text-content-secondary dark:text-content-muted uppercase tracking-wide"
           >
-            Total Transmitted
+            {{ t('airtime.totalTransmitted') }}
           </div>
         </div>
       </div>
@@ -384,7 +412,7 @@ defineExpose({ panels, fetchChartData });
             <span
               v-if="uptimeBasedRates.confidence === 'low'"
               class="inline-block w-1.5 h-1.5 rounded-full bg-secondary opacity-70"
-              title="Early data - limited uptime"
+              :title="t('airtime.early')"
             ></span>
           </div>
           <div class="text-xs text-content-secondary dark:text-content-muted">
@@ -399,7 +427,7 @@ defineExpose({ panels, fetchChartData });
             <span
               v-if="uptimeBasedRates.confidence === 'low'"
               class="inline-block w-1.5 h-1.5 rounded-full bg-secondary opacity-70"
-              title="Early data - limited uptime"
+              :title="t('airtime.early')"
             ></span>
           </div>
           <div class="text-xs text-content-secondary dark:text-content-muted">
@@ -408,7 +436,7 @@ defineExpose({ panels, fetchChartData });
         </div>
         <div>
           <div class="text-xs lg:text-sm font-semibold text-accent-red">{{ droppedPackets }}</div>
-          <div class="text-xs text-content-secondary dark:text-content-muted">Dropped</div>
+          <div class="text-xs text-content-secondary dark:text-content-muted">{{ t('airtime.dropped') }}</div>
         </div>
       </div>
     </template>

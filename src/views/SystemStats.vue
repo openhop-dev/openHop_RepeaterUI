@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { uiMessage, useUiMessageRef, UiMessageError } from '@/composables/useScreenMessages';
+import { useI18n } from 'vue-i18n';
+const { t, locale } = useI18n();
 import { ref, onMounted, onBeforeUnmount, computed, nextTick, markRaw, toRaw, watch } from 'vue';
 import { streamingGet } from '@/utils/streamingFetch';
 import { formatBytes } from '@/utils/formatters';
@@ -137,10 +140,10 @@ const chartLoadingStates = ref({
 });
 
 // Per-chart error and status states
-const cpuChartError = ref<string | null>(null);
-const memoryChartError = ref<string | null>(null);
-const cpuChartStatus = ref('Connecting...');
-const memoryChartStatus = ref('Connecting...');
+const cpuChartError = useUiMessageRef(t, null);
+const memoryChartError = useUiMessageRef(t, null);
+const cpuChartStatus = useUiMessageRef(t, uiMessage('screens.SystemStats.connecting'));
+const memoryChartStatus = useUiMessageRef(t, uiMessage('screens.SystemStats.connecting'));
 
 // Chart instances
 const cpuChart = ref<ChartJS | null>(null);
@@ -193,7 +196,7 @@ const windowLabel = computed(() => {
   const n = historicalData.value.length;
   if (n < 2) return '';
   const seconds = n * 5;
-  return seconds < 120 ? `last ${seconds}s` : `last ${Math.round(seconds / 60)}m`;
+  return seconds < 120 ? t('screens.SystemStats.last_value1_s', { value1: seconds }) : t('screens.SystemStats.last_value1_m', { value1: Math.round(seconds / 60) });
 });
 
 const formatUptime = (seconds: number): string => {
@@ -212,12 +215,12 @@ const formatUptime = (seconds: number): string => {
 
 // Fetch hardware stats
 const fetchHardwareStats = async () => {
-  cpuChartStatus.value = 'Connecting...';
-  memoryChartStatus.value = 'Connecting...';
+  cpuChartStatus.value = uiMessage('screens.SystemStats.connecting');
+  memoryChartStatus.value = uiMessage('screens.SystemStats.connecting');
   try {
     const response = await streamingGet('/hardware_stats', undefined, {
       onPhaseChange: (phase) => {
-        const status = phase === 'receiving' ? 'Receiving data...' : 'Connecting...';
+        const status = phase === 'receiving' ? uiMessage('screens.SystemStats.receiving_data') : uiMessage('screens.SystemStats.connecting');
         cpuChartStatus.value = status;
         memoryChartStatus.value = status;
       },
@@ -237,11 +240,11 @@ const fetchHardwareStats = async () => {
       await nextTick();
       updateCharts();
     } else {
-      cpuChartError.value = 'No data in server response';
-      memoryChartError.value = 'No data in server response';
+      cpuChartError.value = uiMessage('screens.SystemStats.no_data_in_server_response');
+      memoryChartError.value = uiMessage('screens.SystemStats.no_data_in_server_response');
     }
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Failed to load data';
+    const msg = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.SystemStats.failed_to_load_data');
     cpuChartError.value = msg;
     memoryChartError.value = msg;
   } finally {
@@ -310,6 +313,8 @@ const updateCpuChart = () => {
   if (cpuChart.value) {
     try {
       cpuChart.value.data.datasets[0].data = [currentUsage, remaining];
+      cpuChart.value.data.labels = [t('screens.SystemStats.used'), t('screens.SystemStats.available')];
+      cpuChart.value.options.locale = locale.value;
       cpuChart.value.update('none');
       return;
     } catch (error) {
@@ -328,7 +333,7 @@ const updateCpuChart = () => {
     const chartInstance = new ChartJS(ctx, {
       type: 'doughnut',
       data: {
-        labels: ['Used', 'Available'],
+        labels: [t('screens.SystemStats.used'), t('screens.SystemStats.available')],
         datasets: [
           {
             data: [currentUsage, remaining],
@@ -392,7 +397,7 @@ const updateCpuChart = () => {
     chartLoadingStates.value.cpuChart = false;
   } catch (error) {
     console.error('Error creating CPU chart:', error);
-    cpuChartError.value = 'Failed to create CPU chart';
+    cpuChartError.value = uiMessage('screens.SystemStats.failed_to_create_cpu_chart');
     chartLoadingStates.value.cpuChart = false;
   }
 };
@@ -416,6 +421,8 @@ const updateMemoryChart = () => {
   if (memoryChart.value) {
     try {
       memoryChart.value.data.datasets[0].data = [currentUsage, remaining];
+      memoryChart.value.data.labels = [t('screens.SystemStats.used'), t('screens.SystemStats.available')];
+      memoryChart.value.options.locale = locale.value;
       memoryChart.value.update('none');
       return;
     } catch (error) {
@@ -434,7 +441,7 @@ const updateMemoryChart = () => {
     const chartInstance = new ChartJS(ctx, {
       type: 'doughnut',
       data: {
-        labels: ['Used', 'Available'],
+        labels: [t('screens.SystemStats.used'), t('screens.SystemStats.available')],
         datasets: [
           {
             data: [currentUsage, remaining],
@@ -485,7 +492,7 @@ const updateMemoryChart = () => {
 
             ctx.fillStyle = chrome.labelColor;
             ctx.font = '10px sans-serif';
-            ctx.fillText('Memory', centerX, centerY + 12);
+            ctx.fillText(t('screens.SystemStats.memory_label'), centerX, centerY + 12);
 
             ctx.restore();
           },
@@ -498,7 +505,7 @@ const updateMemoryChart = () => {
     chartLoadingStates.value.memoryChart = false;
   } catch (error) {
     console.error('Error creating Memory chart:', error);
-    memoryChartError.value = 'Failed to create Memory chart';
+    memoryChartError.value = uiMessage('screens.SystemStats.failed_to_create_memory_chart');
     chartLoadingStates.value.memoryChart = false;
   }
 };
@@ -519,7 +526,7 @@ const updateDiskChart = () => {
       const data = [
         {
           type: 'pie',
-          labels: ['Used', 'Free'],
+          labels: [t('screens.SystemStats.used'), t('screens.SystemStats.free')],
           values: [disk.used, disk.free],
           marker: {
             colors: [
@@ -528,7 +535,7 @@ const updateDiskChart = () => {
             ],
           },
           hovertemplate:
-            '<b>%{label}</b><br>Size: %{value}<br>Percentage: %{percent}<extra></extra>',
+            '<b>%{label}</b><br>' + t('screens.SystemStats.size') + ': %{value}<br>' + t('screens.SystemStats.percentage') + ': %{percent}<extra></extra>',
           textinfo: 'label+percent',
           textposition: 'auto',
           hole: 0.4,
@@ -565,7 +572,7 @@ const updateDiskChart = () => {
         staticPlot: false,
       };
 
-      Plotly.newPlot(diskCanvasRef.value!, data, layout, config);
+      Plotly.react(diskCanvasRef.value!, data, layout, config);
     });
   } catch (error) {
     console.error('Error creating disk chart:', error);
@@ -603,6 +610,8 @@ const destroyAllCharts = () => {
 };
 
 // Rebuild charts when theme changes
+watch(locale, () => { nextTick(() => updateCharts()); });
+
 watch(themeId, () => {
   destroyAllCharts();
   nextTick(() => updateCharts());
@@ -645,22 +654,18 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="p-6 space-y-6">
+  <div class="screen-mobile-page p-6 space-y-6">
     <!-- Header -->
-    <div class="flex justify-between items-center">
-      <h2 class="text-2xl font-bold text-content-primary">
-        System Statistics
-      </h2>
-      <div class="text-content-secondary dark:text-content-muted text-sm">
-        Updates every 5 seconds
-      </div>
+    <div class="flex flex-wrap justify-between items-center">
+      <h2 class="text-2xl font-bold text-content-primary"> {{ t('screens.SystemStats.system_statistics') }} </h2>
+      <div class="text-content-secondary dark:text-content-muted text-sm"> {{ t('screens.SystemStats.updates_every_5_seconds') }} </div>
     </div>
 
     <!-- Top Stats Cards with Sparklines -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <!-- CPU Usage -->
       <SparklineChart
-        title="CPU Usage"
+        :title="t('screens.SystemStats.cpu_usage')"
         :value="`${systemStats.cpuUsage.toFixed(1)}%`"
         :color="CHART_COLORS.cpu"
         :data="sparklineData.cpu"
@@ -671,7 +676,7 @@ onBeforeUnmount(() => {
 
       <!-- Memory Usage -->
       <SparklineChart
-        title="Memory Usage"
+        :title="t('screens.SystemStats.memory_usage')"
         :value="`${systemStats.memoryUsage.toFixed(1)}%`"
         :color="CHART_COLORS.memory"
         :data="sparklineData.memory"
@@ -682,7 +687,7 @@ onBeforeUnmount(() => {
 
       <!-- Disk Usage -->
       <SparklineChart
-        title="Disk Usage"
+        :title="t('screens.SystemStats.disk_usage')"
         :value="`${systemStats.diskUsage.toFixed(1)}%`"
         :color="CHART_COLORS.disk"
         :data="sparklineData.disk"
@@ -693,7 +698,7 @@ onBeforeUnmount(() => {
 
       <!-- System Uptime -->
       <SparklineChart
-        title="Uptime"
+        :title="t('screens.SystemStats.uptime')"
         :value="formatUptime(systemStats.uptime)"
         :color="CHART_COLORS.uptime"
         :data="[]"
@@ -705,9 +710,7 @@ onBeforeUnmount(() => {
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <!-- CPU Details -->
       <div class="glass-card rounded-[15px] p-6">
-        <h3 class="text-content-primary text-xl font-semibold mb-4">
-          CPU Performance
-        </h3>
+        <h3 class="text-content-primary text-xl font-semibold mb-4"> {{ t('screens.SystemStats.cpu_performance') }} </h3>
 
         <!-- CPU Chart -->
         <ChartCard
@@ -723,25 +726,23 @@ onBeforeUnmount(() => {
         <!-- CPU Stats -->
         <div v-if="hardwareStats" class="grid grid-cols-2 gap-4 text-sm">
           <div>
-            <div class="text-content-secondary dark:text-content-muted">CPU Count</div>
+            <div class="text-content-secondary dark:text-content-muted">{{ t('screens.SystemStats.cpu_count') }}</div>
             <div class="text-content-primary font-semibold">
-              {{ hardwareStats.cpu.count }} cores
-            </div>
+              {{ t('screens.SystemStats.value1_cores', { value1: hardwareStats.cpu.count }) }} </div>
           </div>
           <div>
-            <div class="text-content-secondary dark:text-content-muted">Frequency</div>
+            <div class="text-content-secondary dark:text-content-muted">{{ t('screens.SystemStats.frequency') }}</div>
             <div class="text-content-primary font-semibold">
-              {{ hardwareStats.cpu.frequency.toFixed(0) }} MHz
-            </div>
+              {{ t('screens.SystemStats.value1_mhz', { value1: hardwareStats.cpu.frequency.toFixed(0) }) }} </div>
           </div>
           <div>
-            <div class="text-content-secondary dark:text-content-muted">Load (1m)</div>
+            <div class="text-content-secondary dark:text-content-muted">{{ t('screens.SystemStats.load_1m') }}</div>
             <div class="text-content-primary font-semibold">
               {{ hardwareStats.cpu.load_avg['1min'].toFixed(2) }}
             </div>
           </div>
           <div>
-            <div class="text-content-secondary dark:text-content-muted">Load (5m)</div>
+            <div class="text-content-secondary dark:text-content-muted">{{ t('screens.SystemStats.load_5m') }}</div>
             <div class="text-content-primary font-semibold">
               {{ hardwareStats.cpu.load_avg['5min'].toFixed(2) }}
             </div>
@@ -751,9 +752,7 @@ onBeforeUnmount(() => {
 
       <!-- Memory Details -->
       <div class="glass-card rounded-[15px] p-6">
-        <h3 class="text-content-primary text-xl font-semibold mb-4">
-          Memory Usage
-        </h3>
+        <h3 class="text-content-primary text-xl font-semibold mb-4"> {{ t('screens.SystemStats.memory_usage') }} </h3>
 
         <!-- Memory Chart -->
         <ChartCard
@@ -769,25 +768,25 @@ onBeforeUnmount(() => {
         <!-- Memory Stats -->
         <div v-if="hardwareStats" class="grid grid-cols-2 gap-4 text-sm">
           <div>
-            <div class="text-content-secondary dark:text-content-muted">Total</div>
+            <div class="text-content-secondary dark:text-content-muted">{{ t('screens.SystemStats.total') }}</div>
             <div class="text-content-primary font-semibold">
               {{ formatBytes(hardwareStats.memory.total) }}
             </div>
           </div>
           <div>
-            <div class="text-content-secondary dark:text-content-muted">Used</div>
+            <div class="text-content-secondary dark:text-content-muted">{{ t('screens.SystemStats.used') }}</div>
             <div class="text-content-primary font-semibold">
               {{ formatBytes(hardwareStats.memory.used) }}
             </div>
           </div>
           <div>
-            <div class="text-content-secondary dark:text-content-muted">Available</div>
+            <div class="text-content-secondary dark:text-content-muted">{{ t('screens.SystemStats.available') }}</div>
             <div class="text-content-primary font-semibold">
               {{ formatBytes(hardwareStats.memory.available) }}
             </div>
           </div>
           <div>
-            <div class="text-content-secondary dark:text-content-muted">Usage</div>
+            <div class="text-content-secondary dark:text-content-muted">{{ t('screens.SystemStats.usage') }}</div>
             <div class="text-content-primary font-semibold">
               {{ hardwareStats.memory.usage_percent.toFixed(1) }}%
             </div>
@@ -800,9 +799,7 @@ onBeforeUnmount(() => {
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <!-- Disk Usage -->
       <div class="glass-card rounded-[15px] p-6">
-        <h3 class="text-content-primary text-xl font-semibold mb-4">
-          Storage Usage
-        </h3>
+        <h3 class="text-content-primary text-xl font-semibold mb-4"> {{ t('screens.SystemStats.storage_usage') }} </h3>
 
         <!-- Disk Chart -->
         <div class="relative h-48">
@@ -812,19 +809,19 @@ onBeforeUnmount(() => {
         <!-- Disk Stats -->
         <div v-if="hardwareStats" class="grid grid-cols-3 gap-4 text-sm mt-4">
           <div class="text-center">
-            <div class="text-content-secondary dark:text-content-muted">Total</div>
+            <div class="text-content-secondary dark:text-content-muted">{{ t('screens.SystemStats.total') }}</div>
             <div class="text-content-primary font-semibold">
               {{ formatBytes(hardwareStats.disk.total) }}
             </div>
           </div>
           <div class="text-center">
-            <div class="text-content-secondary dark:text-content-muted">Used</div>
+            <div class="text-content-secondary dark:text-content-muted">{{ t('screens.SystemStats.used') }}</div>
             <div class="font-semibold text-accent-red">
               {{ formatBytes(hardwareStats.disk.used) }}
             </div>
           </div>
           <div class="text-center">
-            <div class="text-content-secondary dark:text-content-muted">Free</div>
+            <div class="text-content-secondary dark:text-content-muted">{{ t('screens.SystemStats.free') }}</div>
             <div class="font-semibold text-accent-green">
               {{ formatBytes(hardwareStats.disk.free) }}
             </div>
@@ -834,34 +831,32 @@ onBeforeUnmount(() => {
 
       <!-- Network Stats -->
       <div class="glass-card rounded-[15px] p-6">
-        <h3 class="text-content-primary text-xl font-semibold mb-4">
-          Network Statistics
-        </h3>
+        <h3 class="text-content-primary text-xl font-semibold mb-4"> {{ t('screens.SystemStats.network_statistics') }} </h3>
 
         <div v-if="hardwareStats" class="space-y-4">
           <div class="grid grid-cols-2 gap-4 text-sm">
             <div>
-              <div class="text-content-secondary dark:text-content-muted">Bytes Sent</div>
+              <div class="text-content-secondary dark:text-content-muted">{{ t('screens.SystemStats.bytes_sent') }}</div>
               <div class="text-content-primary font-semibold">
                 {{ formatBytes(hardwareStats.network.bytes_sent) }}
               </div>
             </div>
             <div>
-              <div class="text-content-secondary dark:text-content-muted">Bytes Received</div>
+              <div class="text-content-secondary dark:text-content-muted">{{ t('screens.SystemStats.bytes_received') }}</div>
               <div class="text-content-primary font-semibold">
                 {{ formatBytes(hardwareStats.network.bytes_recv) }}
               </div>
             </div>
             <div>
-              <div class="text-content-secondary dark:text-content-muted">Packets Sent</div>
+              <div class="text-content-secondary dark:text-content-muted">{{ t('screens.SystemStats.packets_sent') }}</div>
               <div class="text-content-primary font-semibold">
-                {{ hardwareStats.network.packets_sent.toLocaleString() }}
+                {{ hardwareStats.network.packets_sent.toLocaleString(locale) }}
               </div>
             </div>
             <div>
-              <div class="text-content-secondary dark:text-content-muted">Packets Received</div>
+              <div class="text-content-secondary dark:text-content-muted">{{ t('screens.SystemStats.packets_received') }}</div>
               <div class="text-content-primary font-semibold">
-                {{ hardwareStats.network.packets_recv.toLocaleString() }}
+                {{ hardwareStats.network.packets_recv.toLocaleString(locale) }}
               </div>
             </div>
           </div>
@@ -871,14 +866,12 @@ onBeforeUnmount(() => {
             v-if="hardwareStats.temperatures && Object.keys(hardwareStats.temperatures).length > 0"
             class="pt-4 border-t border-stroke-subtle dark:border-stroke/opacity-light"
           >
-            <div class="text-content-secondary dark:text-content-muted mb-2">
-              System Temperatures
-            </div>
+            <div class="text-content-secondary dark:text-content-muted mb-2"> {{ t('screens.SystemStats.system_temperatures') }} </div>
             <div class="grid grid-cols-2 gap-2 text-sm">
               <div v-for="(temp, sensor) in hardwareStats.temperatures" :key="sensor">
                 <span class="text-content-secondary dark:text-content-muted">{{ sensor }}:</span>
                 <span class="text-content-primary font-semibold ml-1"
-                  >{{ temp.toFixed(1) }}°C</span
+                  >{{ t('screens.SystemStats.value1_c', { value1: temp.toFixed(1) }) }}</span
                 >
               </div>
             </div>
@@ -891,9 +884,7 @@ onBeforeUnmount(() => {
 
     <!-- Top Processes Section -->
     <div class="glass-card rounded-[15px] p-6">
-      <h3 class="text-content-primary text-xl font-semibold mb-4">
-        Top Processes
-      </h3>
+      <h3 class="text-content-primary text-xl font-semibold mb-4"> {{ t('screens.SystemStats.top_processes') }} </h3>
 
       <div
         v-if="processesData?.processes && processesData.processes.length > 0"
@@ -902,13 +893,11 @@ onBeforeUnmount(() => {
         <table class="w-full text-sm">
           <thead>
             <tr class="border-b border-stroke-subtle dark:border-stroke/opacity-light">
-              <th class="text-left text-content-secondary dark:text-content-muted py-2">PID</th>
-              <th class="text-left text-content-secondary dark:text-content-muted py-2">Name</th>
-              <th class="text-center text-content-secondary dark:text-content-muted py-2">CPU %</th>
-              <th class="text-center text-content-secondary dark:text-content-muted py-2">
-                Memory %
-              </th>
-              <th class="text-right text-content-secondary dark:text-content-muted py-2">Memory</th>
+              <th class="text-left text-content-secondary dark:text-content-muted py-2">{{ t('screens.SystemStats.pid') }}</th>
+              <th class="text-left text-content-secondary dark:text-content-muted py-2">{{ t('screens.SystemStats.name') }}</th>
+              <th class="text-center text-content-secondary dark:text-content-muted py-2">{{ t('screens.SystemStats.cpu') }}</th>
+              <th class="text-center text-content-secondary dark:text-content-muted py-2"> {{ t('screens.SystemStats.memory') }} </th>
+              <th class="text-right text-content-secondary dark:text-content-muted py-2">{{ t('screens.SystemStats.memory_2') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -951,8 +940,7 @@ onBeforeUnmount(() => {
                 class="text-right text-content-secondary dark:text-content-primary/opacity-heavy py-2 transition-all duration-300"
               >
                 <span :class="{ 'value-updated': hasProcessValueChanged(process, 'memory_mb') }">
-                  {{ process.memory_mb.toFixed(1) }} MB
-                </span>
+                  {{ t('screens.SystemStats.value1_mb', { value1: process.memory_mb.toFixed(1) }) }} </span>
               </td>
             </tr>
           </tbody>
@@ -961,22 +949,30 @@ onBeforeUnmount(() => {
         <div
           v-if="processesData.total_processes"
           class="mt-4 text-center text-content-secondary dark:text-content-muted text-sm transition-all duration-300"
-        >
-          Showing top 10 of {{ processesData.total_processes }} total processes
-        </div>
+        > {{ t('screens.SystemStats.showing_top_10_of_value1_total_processes', { value1: processesData.total_processes }) }} </div>
       </div>
 
       <div
         v-else-if="!chartLoadingStates.processChart"
         class="text-center text-content-secondary dark:text-content-muted py-8"
-      >
-        No process data available
-      </div>
+      > {{ t('screens.SystemStats.no_process_data_available') }} </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+.screen-mobile-page { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.screen-mobile-page :deep(.grid > *) { min-width: 0; }
+.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 639px) {
+  .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
+  .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }
+  .screen-mobile-page :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  .screen-mobile-page .overflow-x-auto { max-height: 68dvh; overflow: auto; overscroll-behavior: contain; }
+  .screen-mobile-page label:has(input[type='checkbox']) { min-height: 44px; }
+  .screen-mobile-dialog { max-width: 100%; }
+}
+
 /* Subtle pulse animation for chart containers */
 .chart-updating {
   animation: subtle-pulse 0.8s ease-in-out;

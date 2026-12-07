@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useUiMessageRef, uiMessage } from '@/composables/useScreenMessages';
 import { computed, ref } from 'vue';
 import { useSystemStore } from '@/stores/system';
 import ApiService from '@/utils/api';
 import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+
+const { t } = useI18n();
 
 const systemStore = useSystemStore();
 
@@ -11,19 +15,19 @@ const delaysConfig = computed(() => systemStore.stats?.config?.delays || {});
 
 const floodTxDelayFactor = computed(() => {
   const factor = delaysConfig.value.tx_delay_factor;
-  return typeof factor === 'number' ? factor.toFixed(2) + 'x' : 'Not set';
+  return typeof factor === 'number' ? factor.toFixed(2) + 'x' : t('settings.TransmissionDelays.notSet');
 });
 
 const directTxDelayFactor = computed(() => {
   const factor: unknown = delaysConfig.value.direct_tx_delay_factor;
-  return typeof factor === 'number' ? factor.toFixed(2) + 's' : 'Not set';
+  return typeof factor === 'number' ? factor.toFixed(2) + 's' : t('settings.TransmissionDelays.notSet');
 });
 
 // Edit mode state
 const isEditing = ref(false);
 const isSaving = ref(false);
-const successMessage = ref('');
-const errorMessage = ref('');
+const successMessage = useUiMessageRef(t, '');
+const errorMessage = useUiMessageRef(t, '');
 
 // Edit form values
 const floodTxDelayInput = ref(0);
@@ -70,7 +74,7 @@ const saveChanges = async () => {
       | undefined;
     const inner = data?.data ?? data;
     if (data?.success || inner?.persisted || inner?.message) {
-      successMessage.value = inner?.message || 'Settings saved successfully';
+      successMessage.value = inner?.message || uiMessage('settings.TransmissionDelays.settingsSavedSuccessfully');
       isEditing.value = false;
 
       // Refresh stats to show updated values
@@ -81,11 +85,11 @@ const saveChanges = async () => {
         successMessage.value = '';
       }, 3000);
     } else {
-      errorMessage.value = inner?.error || 'Failed to save settings';
+      errorMessage.value = inner?.error || uiMessage('settings.TransmissionDelays.failedToSaveSettings');
     }
   } catch (error: any) {
     console.error('Failed to save delay settings:', error);
-    errorMessage.value = error.response?.data?.error || 'Failed to save settings';
+    errorMessage.value = error.response?.data?.error || uiMessage('settings.TransmissionDelays.failedToSaveSettings');
   } finally {
     isSaving.value = false;
   }
@@ -105,41 +109,41 @@ defineExpose({ requestLeave, isEditing });
   <UnsavedChangesModal
     :show="showUnsavedModal"
     :is-saving="isSaving"
-    label="TX Delay settings"
+    :label="t('settings.TransmissionDelays.txDelaySettings')"
     @discard="handleDiscard"
     @save="handleSave"
     @cancel="handleCancel"
   />
 
-  <div class="space-y-12">
+  <div class="min-w-0 max-w-full space-y-12">
     <!-- Page Heading -->
     <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div>
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">TX Delays</h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Configure transmission delay factors for flood and direct packets</p>
+      <div class="min-w-0">
+        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.TransmissionDelays.txDelays') }}</h3>
+        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.TransmissionDelays.configureTransmissionDelayFactorsForFloodAndDirect') }}</p>
       </div>
-      <div class="flex items-center gap-2 flex-shrink-0">
+      <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0">
         <button
           v-if="!isEditing"
           @click="startEditing"
-          class="cfg-btn-primary"
+          class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
         >
-          Edit Settings
+          {{ t('settings.TransmissionDelays.editSettings') }}
         </button>
         <template v-else>
           <button
             @click="cancelEditing"
             :disabled="isSaving"
-            class="cfg-btn-secondary"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
           >
-            Cancel
+            {{ t('settings.TransmissionDelays.cancel') }}
           </button>
           <button
             @click="saveChanges"
             :disabled="isSaving"
-            class="cfg-btn-primary"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
           >
-            {{ isSaving ? 'Saving...' : 'Save Changes' }}
+            {{ isSaving ? t('settings.TransmissionDelays.saving') : t('settings.TransmissionDelays.saveChanges') }}
           </button>
         </template>
       </div>
@@ -160,11 +164,11 @@ defineExpose({ requestLeave, isEditing });
     </div>
 
     <!-- Transmission Delays Settings -->
-    <div class="cfg-section space-y-3">
+    <div class="cfg-section min-w-0 max-w-full space-y-3">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-3">
         <div class="flex flex-col gap-1">
-          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Flood TX Delay Factor</span>
-          <span class="text-content-muted text-xs">Scales the airtime-based random transmit window for flood packets. Higher values increase delay spread for collision avoidance.</span>
+          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.TransmissionDelays.floodTxDelayFactor') }}</span>
+          <span class="text-content-muted text-xs">{{ t('settings.TransmissionDelays.scalesTheAirtimeBasedRandomTransmitWindowFor') }}</span>
         </div>
         <div
           v-if="!isEditing"
@@ -179,14 +183,14 @@ defineExpose({ requestLeave, isEditing });
           step="0.1"
           min="0"
           max="5"
-          class="cfg-input w-full sm:w-32 flex-shrink-0"
+          class="cfg-input min-h-11 w-full sm:w-32 flex-shrink-0"
         />
       </div>
 
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between py-2 gap-3">
         <div class="flex flex-col gap-1">
-          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Direct TX Delay Factor</span>
-          <span class="text-content-muted text-xs">Fixed delay in seconds before transmitting direct-routed packets. Applied as-is with no randomisation.</span>
+          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.TransmissionDelays.directTxDelayFactor') }}</span>
+          <span class="text-content-muted text-xs">{{ t('settings.TransmissionDelays.fixedDelayInSecondsBeforeTransmittingDirectRouted') }}</span>
         </div>
         <div
           v-if="!isEditing"
@@ -201,7 +205,7 @@ defineExpose({ requestLeave, isEditing });
           step="0.1"
           min="0"
           max="5"
-          class="cfg-input w-full sm:w-32 flex-shrink-0"
+          class="cfg-input min-h-11 w-full sm:w-32 flex-shrink-0"
         />
       </div>
     </div>

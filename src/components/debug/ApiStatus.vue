@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+const { t, locale } = useI18n();
 import { ref, onMounted } from 'vue';
 import { usePacketStore } from '@/stores/packets';
 import { useDataService } from '@/stores/dataService';
@@ -11,11 +13,13 @@ const directApiTest = ref<{
   success: boolean;
   data?: Record<string, unknown>;
   error?: string;
+  errorKey?: string;
 } | null>(null);
 const systemStatsTest = ref<{
   success: boolean;
   data?: Record<string, unknown>;
   error?: string;
+  errorKey?: string;
 } | null>(null);
 
 // Test direct API connection
@@ -28,7 +32,8 @@ const testDirectApi = async () => {
   } catch (error) {
     directApiTest.value = {
       success: false,
-      error: error instanceof Error ? error.message : 'Unknown error',
+      error: error instanceof Error ? error.message : undefined,
+      errorKey: error instanceof Error ? undefined : 'common.unknownError',
     };
   }
 };
@@ -44,7 +49,8 @@ const testSystemStats = async () => {
   } catch (error) {
     systemStatsTest.value = {
       success: false,
-      error: error instanceof Error ? error.message : 'Unknown error',
+      error: error instanceof Error ? error.message : undefined,
+      errorKey: error instanceof Error ? undefined : 'common.unknownError',
     };
   }
 };
@@ -68,11 +74,11 @@ onMounted(async () => {
 
 <template>
   <div class="glass-card rounded-[15px] p-4 mb-4">
-    <h3 class="text-white text-lg font-semibold mb-3">API Status</h3>
+    <h3 class="text-white text-lg font-semibold mb-3">{{ t('interface.apiStatus') }}</h3>
 
     <!-- Direct API Test -->
     <div class="mb-3">
-      <h4 class="text-content-muted text-sm mb-2">Direct API Test</h4>
+      <h4 class="text-content-muted text-sm mb-2">{{ t('interface.directApi') }}</h4>
       <div v-if="directApiTest" class="space-y-1">
         <div class="flex items-center gap-2">
           <div
@@ -83,21 +89,21 @@ onMounted(async () => {
             :class="directApiTest.success ? 'text-accent-green' : 'text-accent-red'"
             class="text-sm"
           >
-            {{ directApiTest.success ? 'Connected' : 'Failed' }}
+            {{ directApiTest.success ? t('interface.connected') : t('interface.failed') }}
           </span>
         </div>
-        <div v-if="directApiTest.error" class="text-accent-red text-xs">
-          {{ directApiTest.error }}
+        <div v-if="directApiTest.error || directApiTest.errorKey" class="text-accent-red text-xs">
+          {{ directApiTest.errorKey ? t(directApiTest.errorKey) : directApiTest.error }}
         </div>
         <div v-if="directApiTest.data" class="text-content-muted text-xs">
-          Version: {{ directApiTest.data.version || 'Unknown' }}
+          {{ t('interface.version') }} {{ directApiTest.data.version || t('interface.unknown') }}
         </div>
       </div>
     </div>
 
     <!-- System Stats API Test -->
     <div class="mb-3">
-      <h4 class="text-content-muted text-sm mb-2">System Stats API Test</h4>
+      <h4 class="text-content-muted text-sm mb-2">{{ t('interface.statsApi') }}</h4>
       <div v-if="systemStatsTest" class="space-y-1">
         <div class="flex items-center gap-2">
           <div
@@ -108,21 +114,21 @@ onMounted(async () => {
             :class="systemStatsTest.success ? 'text-accent-green' : 'text-accent-red'"
             class="text-sm"
           >
-            {{ systemStatsTest.success ? 'Connected' : 'Failed' }}
+            {{ systemStatsTest.success ? t('interface.connected') : t('interface.failed') }}
           </span>
         </div>
-        <div v-if="systemStatsTest.error" class="text-accent-red text-xs">
-          {{ systemStatsTest.error }}
+        <div v-if="systemStatsTest.error || systemStatsTest.errorKey" class="text-accent-red text-xs">
+          {{ systemStatsTest.errorKey ? t(systemStatsTest.errorKey) : systemStatsTest.error }}
         </div>
         <div v-if="systemStatsTest.data" class="text-content-muted text-xs">
-          Uptime: {{ Math.floor(((systemStatsTest.data as any).uptime_seconds || 0) / 3600) }}h
+          {{ t('interface.uptime') }} {{ Math.floor(((systemStatsTest.data as any).uptime_seconds || 0) / 3600) }}h
         </div>
       </div>
     </div>
 
     <!-- Store API Test -->
     <div>
-      <h4 class="text-content-muted text-sm mb-2">Packet Store Status</h4>
+      <h4 class="text-content-muted text-sm mb-2">{{ t('interface.packetStore') }}</h4>
       <div class="space-y-1">
         <div class="flex items-center gap-2">
           <div
@@ -147,10 +153,10 @@ onMounted(async () => {
           >
             {{
               packetStore.error
-                ? 'Error'
+                ? t('interface.error')
                 : packetStore.hasPacketStats || packetStore.hasRecentPackets
-                  ? 'Data Loaded'
-                  : 'No Data'
+                  ? t('interface.hasData')
+                  : t('interface.empty')
             }}
           </span>
         </div>
@@ -158,15 +164,15 @@ onMounted(async () => {
           {{ packetStore.error }}
         </div>
         <div v-if="packetStore.hasPacketStats" class="text-content-muted text-xs">
-          Total Packets: {{ packetStore.totalPackets }}
+          {{ t('interface.totalPackets') }} {{ packetStore.totalPackets }}
         </div>
         <div v-if="packetStore.hasRecentPackets" class="text-content-muted text-xs">
-          Recent Packets: {{ packetStore.recentPackets.length }}
+          {{ t('interface.recentPackets') }} {{ packetStore.recentPackets.length }}
         </div>
         <div v-if="packetStore.lastUpdated" class="text-content-muted text-xs">
-          Updated: {{ packetStore.lastUpdated.toLocaleTimeString() }}
+          {{ t('interface.updated') }} {{ packetStore.lastUpdated.toLocaleTimeString(locale) }}
         </div>
-        <div v-if="packetStore.isLoading" class="text-primary text-xs">Loading...</div>
+        <div v-if="packetStore.isLoading" class="text-primary text-xs">{{ t('interface.loading') }}</div>
       </div>
     </div>
   </div>

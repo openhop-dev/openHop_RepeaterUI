@@ -16,9 +16,9 @@ export interface MCPActivityEntry {
    * @min 1
    */
   id: number;
-  /** Unix seconds at durable request recording, retaining fractional precision. */
+  /** Unix seconds at request admission, retaining fractional precision; recording_state reports durability. */
   created_at: number;
-  /** Unix seconds of the last durable result update, retaining fractional precision. */
+  /** Unix seconds of the captured metadata/outcome update, retaining fractional precision. */
   updated_at: number;
   /**
    * Verified dedicated grant identifier when actor_verified is true; otherwise the fixed unverified-client sentinel. Never a bearer secret.
@@ -96,6 +96,8 @@ export interface MCPActivityEntry {
   scheduled: boolean | null;
   restart_required: boolean;
   error_code: string | null;
+  /** Durability of every field in this displayed row; pending activity is visible in bounded RAM and may be lost on power loss. */
+  recording_state: 'pending' | 'durable' | 'uncertain';
 }
 
 export interface MCPActivityResponse {
@@ -110,6 +112,26 @@ export interface MCPActivityResponse {
        */
       unconfirmed_requests: number;
       basis: 'current-listener';
+      /** Present only while an owned buffering listener exists; owner GET never starts a writer. */
+      buffered?: true;
+      /**
+       * @min 0
+       * @max 256
+       */
+      pending_requests?: number;
+      /**
+       * Healthy oldest-dirty flush target, not a hard power-loss bound.
+       * @min 0
+       */
+      flush_interval_seconds?: number;
+      /** @min 0 */
+      oldest_pending_age_seconds?: number;
+      failure_code?: 'temporarily_unavailable' | 'state_invalid' | null;
+      /**
+       * Nonsecret listener-buffer generation; discard pending pages/cursors when it changes.
+       * @maxLength 128
+       */
+      generation?: string;
     };
     /** @maxItems 50 */
     entries: MCPActivityEntry[];
@@ -258,6 +280,7 @@ export interface MCPHealth {
     | 'listener_failed'
     | 'listener_stopped'
     | 'startup_cancelled'
+    | 'resource_close_failed'
     | 'stopping'
     | 'stopped';
   /** Validated agent connection URL of the currently running listener, automatically resolved or explicitly overridden; null otherwise. */
@@ -339,6 +362,40 @@ export interface MCPLimitsConfig {
    * @default 65536
    */
   max_response_bytes?: number;
+}
+
+export interface ReleaseNotes {
+  schema_version: 1;
+  /** Stable identifier persisted as seen by the browser */
+  id: string;
+  version: string;
+  core_version: string;
+  content: {
+    en: ReleaseContent;
+    de: ReleaseContent;
+  };
+  contributors: {
+    login: string;
+    url: string;
+  }[];
+  /** External GitHub HTTPS links are rendered only after client validation */
+  changelog_url: string;
+}
+
+export interface ReleaseContent {
+  summary: string;
+  highlights: {
+    /** Known icon IDs are languages, mobile, radio and features; others use a generic icon */
+    id: string;
+    title: string;
+    description: string;
+  }[];
+  fixes: string[];
+  changes: {
+    text: string;
+    url?: string;
+  }[];
+  thanks: string;
 }
 
 export interface NetworkUsageInterface {
@@ -1784,7 +1841,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       }),
 
     /**
-     * @description Extend session by refreshing JWT token
+     * @description Extend an existing Web session. Only a valid Web JWT in the Authorization header is accepted; an API key cannot be exchanged for a JWT. A JWT issued before the admin password last changed is no longer valid.
      *
      * @tags Authentication
      * @name RefreshCreate
@@ -1805,7 +1862,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
           expires_in?: number;
           username?: string;
         },
-        any
+        void
       >({
         path: `/auth/refresh`,
         method: 'POST',
@@ -5875,7 +5932,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
   };
   configExport = {
     /**
-     * No description
+     * @description Secrets are redacted unless include_secrets=true. A backup that includes secrets requires an owner session, a Web JWT in the Authorization header; API keys and query-string JWTs receive 403 with error_code=owner_session_required and may still take the redacted export.
      *
      * @tags System
      * @name ConfigExportList
@@ -5903,7 +5960,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
           };
           error?: string;
         },
-        any
+        ErrorResponse
       >({
         path: `/config_export`,
         method: 'GET',
@@ -5914,7 +5971,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
   };
   configImport = {
     /**
-     * @description Merge supported sections into the authoritative config file. Any request containing mcp requires an authenticated web user, including during setup. BearerAuth and ApiKeyAuth here are web API credentials, not MCP credentials. Legacy first-run imports without mcp retain their setup exception. Enabled MCP is strictly validated before persistence; errors return safe field/rule messages and error_code, never submitted values. Disabled MCP bypasses validation of its inactive fields. MCP settings are restart-only: a successful import reports restart_required=true, not a live listener change. The token-authenticated MCP protocol runs on a separate ASGI listener, not this web API.
+     * @description Merge supported sections into the authoritative config file. Adding or changing mcp, or replacing the admin password or JWT secret, requires an owner session: a Web JWT in the Authorization header. API keys and query-string JWTs receive 403 with error_code=owner_session_required for those changes and may import everything else, including an unchanged mcp section. BearerAuth and ApiKeyAuth here are web API credentials, not MCP credentials. First-run imports retain their setup exception; an mcp section that only repeats the disabled defaults is ignored there and the local section kept, while an enabled or customized one is refused. repeater.security.credential_epoch is device-local and never imported. Enabled MCP is strictly validated before persistence; errors return safe field/rule messages and error_code, never submitted values. Disabled MCP bypasses validation of its inactive fields. MCP settings are restart-only: a successful import reports restart_required=true, not a live listener change. The token-authenticated MCP protocol runs on a separate ASGI listener, not this web API.
      *
      * @tags System
      * @name ConfigImportCreate
@@ -6498,6 +6555,47 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       }),
   };
   update = {
+    /**
+     * @description Returns null when the resource is missing or malformed. Applicable is true only for an exact stable installed version match, ignoring an optional v prefix. Development, prerelease and local versions are preview only.
+     *
+     * @tags System
+     * @name ReleaseNotesList
+     * @summary Get offline release notes bundled with this installation
+     * @request GET:/update/release_notes
+     * @secure
+     */
+    releaseNotesList: (params: RequestParams = {}) =>
+      this.request<
+        {
+          success: true;
+          installed: string;
+          applicable: boolean;
+          release: ReleaseNotes | null;
+        },
+        void
+      >({
+        path: `/update/release_notes`,
+        method: 'GET',
+        secure: true,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags System
+     * @name OptionsUpdate
+     * @summary Release notes CORS preflight
+     * @request OPTIONS:/update/release_notes
+     */
+    optionsUpdate: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/update/release_notes`,
+        method: 'OPTIONS',
+        ...params,
+      }),
+
     /**
      * No description
      *

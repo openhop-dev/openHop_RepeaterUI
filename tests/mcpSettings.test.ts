@@ -2104,6 +2104,42 @@ describe('MCP settings (new API design fixtures)', () => {
       expectNoTrace(w, 'synthetic-relogin-secret');
     });
 
+    it.each<[string | null, boolean]>([
+      [SESSION_KEY, false],
+      [SESSION_KEY, true],
+      [null, false],
+      [null, true],
+    ])(
+      'honors queued session removal %s after re-login (already shown: %s)',
+      async (key, shown) => {
+        const secret = 'synthetic-queued-session-secret';
+        const pending = shown ? null : await pendingCreation();
+        const w = pending ? pending.w : await reveal(secret);
+        const prior = localStorage.getItem(SESSION_KEY);
+        // Other-tab storage writes can finish before this tab handles either event.
+        localStorage.removeItem(SESSION_KEY);
+        localStorage.setItem(SESSION_KEY, sessionJwt(7200));
+        window.dispatchEvent(
+          new StorageEvent('storage', {
+            key,
+            oldValue: key === null ? null : prior,
+            newValue: null,
+          }),
+        );
+        window.dispatchEvent(
+          new StorageEvent('storage', {
+            key: SESSION_KEY,
+            oldValue: null,
+            newValue: localStorage.getItem(SESSION_KEY),
+          }),
+        );
+        if (pending) await pending.respond(secret);
+        else await flushPromises();
+        expectNoTrace(w, secret);
+        expect(ApiService.post).toHaveBeenCalledTimes(1);
+      },
+    );
+
     it('discards an in-flight issuance when the session expired before it returns', async () => {
       const { w, respond } = await pendingCreation();
       localStorage.setItem(SESSION_KEY, sessionJwt(-60));
