@@ -219,9 +219,16 @@ export interface SensorSummary {
   readings?: SensorReading[];
 }
 
+export interface MetricsStorage {
+  volatile: boolean;
+  /** Unix timestamp (seconds) of the oldest data available, or null when unknown. */
+  since: number | null;
+}
+
 export interface SystemStats {
   version: string;
   core_version: string;
+  metrics_storage?: MetricsStorage;
   site_name?: string;
   public_key?: string;
   current_airtime_ms?: number;

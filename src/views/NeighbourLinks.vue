@@ -3,6 +3,7 @@ import { uiMessage, useUiMessageRef, UiMessageError } from '@/composables/useScr
 import { useI18n } from 'vue-i18n';
 import { de as dateLocaleDe, enGB as dateLocaleEn } from 'date-fns/locale';
 const { t, locale } = useI18n();
+import MetricsStorageBadge from '@/components/ui/MetricsStorageBadge.vue';
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue';
 import {
   Chart as ChartJS,
@@ -859,6 +860,7 @@ onBeforeUnmount(() => {
           data-testid="rx-score-info-button"
           @click="showRxScoreInfoModal = true"
         > {{ t('screens.NeighbourLinks.rx_score_details') }} </button>
+        <MetricsStorageBadge />
         <label for="history-hours" class="text-sm text-content-secondary">{{ t('screens.NeighbourLinks.history_window') }}</label>
         <select
           id="history-hours"
