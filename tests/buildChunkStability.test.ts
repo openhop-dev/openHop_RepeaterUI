@@ -17,7 +17,7 @@ const buildScript = `
         if (id.endsWith('/LetsMeshSettings.vue')) {
           if (process.argv[2] === 'broken') throw new Error('intentional build failure');
           if (process.argv[2] === 'probe') {
-            const label = "t('settings.LetsMeshSettings.saveSettings')";
+            const label = "t('settings.LetsMeshSettings.neighbourPublishing')";
             if (!code.includes(label)) throw new Error('Configuration edit probe did not match');
             return code.replace(label, label + " + ' (probe)'");
           }

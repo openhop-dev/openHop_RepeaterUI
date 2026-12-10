@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import { useUiMessageRef, uiMessage } from '@/composables/useScreenMessages';
-import { computed, ref, watch, onMounted, nextTick } from 'vue';
+import { computed, ref, onMounted } from 'vue';
 import { useSystemStore } from '@/stores/system';
 import ApiService from '@/utils/api';
 import Spinner from '@/components/ui/Spinner.vue';
 import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
+import SaveBar from '@/components/ui/SaveBar.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+import { useSettingsDraft } from '@/composables/useSettingsDraft';
 
 const { t } = useI18n();
 
@@ -19,8 +21,6 @@ const penaltyConfig = computed(() => repeaterConfig.value.advert_penalty_box || 
 const adaptiveConfig = computed(() => repeaterConfig.value.advert_adaptive || {});
 const thresholds = computed(() => adaptiveConfig.value.thresholds || {});
 
-// Edit mode state
-const isEditing = ref(false);
 const isSaving = ref(false);
 const successMessage = useUiMessageRef(t, '');
 const errorMessage = useUiMessageRef(t, '');
@@ -68,50 +68,11 @@ const fetchStats = async () => {
   }
 };
 
-// Load current values into form
-watch(
-  [rateLimitConfig, penaltyConfig, adaptiveConfig],
-  () => {
-    if (!isEditing.value) {
-
-      // Rate limit
-      rateLimitEnabled.value = rateLimitConfig.value.enabled ?? false;
-      bucketCapacity.value = rateLimitConfig.value.bucket_capacity ?? 2;
-      refillTokens.value = rateLimitConfig.value.refill_tokens ?? 1;
-      refillIntervalHours.value = Math.round(
-        (rateLimitConfig.value.refill_interval_seconds ?? 36000) / 3600,
-      );
-      minIntervalMinutes.value = Math.round((rateLimitConfig.value.min_interval_seconds ?? 0) / 60);
-
-      // Penalty box
-      penaltyEnabled.value = penaltyConfig.value.enabled ?? false;
-      violationThreshold.value = penaltyConfig.value.violation_threshold ?? 2;
-      violationDecayHours.value = Math.round(
-        (penaltyConfig.value.violation_decay_seconds ?? 43200) / 3600,
-      );
-      basePenaltyHours.value = Math.round(
-        (penaltyConfig.value.base_penalty_seconds ?? 21600) / 3600,
-      );
-      penaltyMultiplier.value = penaltyConfig.value.penalty_multiplier ?? 2.0;
-      maxPenaltyHours.value = Math.round((penaltyConfig.value.max_penalty_seconds ?? 86400) / 3600);
-
-      // Adaptive
-      adaptiveEnabled.value = adaptiveConfig.value.enabled ?? false;
-      ewmaAlpha.value = adaptiveConfig.value.ewma_alpha ?? 0.1;
-      hysteresisMinutes.value = Math.round((adaptiveConfig.value.hysteresis_seconds ?? 300) / 60);
-      quietMax.value = thresholds.value.quiet_max ?? 0.05;
-      normalMax.value = thresholds.value.normal_max ?? 0.2;
-      busyMax.value = thresholds.value.busy_max ?? 0.5;
-    }
-  },
-  { immediate: true },
-);
-
 onMounted(() => {
   fetchStats();
 });
 
-const reloadFormValues = () => {
+function loadForm() {
   // Rate limit
   rateLimitEnabled.value = rateLimitConfig.value.enabled ?? false;
   bucketCapacity.value = rateLimitConfig.value.bucket_capacity ?? 2;
@@ -138,23 +99,69 @@ const reloadFormValues = () => {
   quietMax.value = thresholds.value.quiet_max ?? 0.05;
   normalMax.value = thresholds.value.normal_max ?? 0.2;
   busyMax.value = thresholds.value.busy_max ?? 0.5;
-};
+}
 
-const startEditing = () => {
-  isEditing.value = true;
-  successMessage.value = '';
-  errorMessage.value = '';
-};
+const LABELS = () =>
+  Object.fromEntries(
+    [
+      'rate_limit_enabled',
+      'bucket_capacity',
+      'refill_tokens',
+      'refill_interval_hours',
+      'min_interval_minutes',
+      'penalty_enabled',
+      'violation_threshold',
+      'violation_decay_hours',
+      'base_penalty_hours',
+      'penalty_multiplier',
+      'max_penalty_hours',
+      'adaptive_enabled',
+      'ewma_alpha',
+      'hysteresis_minutes',
+      'quiet_max',
+      'normal_max',
+      'busy_max',
+    ].map((path) => [path, t(`settings.AdvertSettings.changes.${path}`)]),
+  );
+
+const { isDirty, changes, reset } = useSettingsDraft({
+  state: () => ({
+    rate_limit_enabled: rateLimitEnabled.value,
+    bucket_capacity: bucketCapacity.value,
+    refill_tokens: refillTokens.value,
+    refill_interval_hours: refillIntervalHours.value,
+    min_interval_minutes: minIntervalMinutes.value,
+    penalty_enabled: penaltyEnabled.value,
+    violation_threshold: violationThreshold.value,
+    violation_decay_hours: violationDecayHours.value,
+    base_penalty_hours: basePenaltyHours.value,
+    penalty_multiplier: penaltyMultiplier.value,
+    max_penalty_hours: maxPenaltyHours.value,
+    adaptive_enabled: adaptiveEnabled.value,
+    ewma_alpha: ewmaAlpha.value,
+    hysteresis_minutes: hysteresisMinutes.value,
+    quiet_max: quietMax.value,
+    normal_max: normalMax.value,
+    busy_max: busyMax.value,
+  }),
+  load: loadForm,
+  source: () => [rateLimitConfig.value, penaltyConfig.value, adaptiveConfig.value],
+  labels: LABELS,
+  format: (path, value) => {
+    if (typeof value === 'boolean') return value ? t('settings.AdvertSettings.enabled') : t('settings.AdvertSettings.disabled');
+    if (path.endsWith('_hours')) return `${value} h`;
+    if (path.endsWith('_minutes')) return `${value} min`;
+    return String(value);
+  },
+});
 
 const cancelEditing = () => {
-  isEditing.value = false;
   successMessage.value = '';
   errorMessage.value = '';
-  // Reload values from store
-  reloadFormValues();
+  reset();
 };
 
-const saveChanges = async () => {
+const saveChanges = async (): Promise<boolean> => {
   isSaving.value = true;
   errorMessage.value = '';
   successMessage.value = '';
@@ -187,44 +194,39 @@ const saveChanges = async () => {
     const data = response.data as { message?: string; error?: string } | undefined;
 
     if (response.success) {
-      successMessage.value = data?.message || uiMessage('settings.AdvertSettings.settingsSavedSuccessfully');
-
-      // Fetch updated config from backend first
-      await systemStore.fetchStats();
-
+      successMessage.value =
+        data?.message || uiMessage('settings.AdvertSettings.settingsSavedSuccessfully');
+      await systemStore.fetchStats({ fresh: true });
       await fetchStats();
-
-      // Wait for Vue reactivity to update computed values from store
-      await nextTick();
-
-      // Reload form values from updated store
-      reloadFormValues();
-
-      // Exit edit mode AFTER reloading to prevent watch from loading stale values
-      isEditing.value = false;
+      // The saved config is the new baseline.
+      reset();
       setTimeout(() => {
         successMessage.value = '';
       }, 3000);
-    } else {
-      errorMessage.value = data?.error || uiMessage('settings.AdvertSettings.failedToSaveSettings');
-      console.error('[AdvertSettings] Save failed:', data?.error);
+      return true;
     }
-  } catch (error: any) {
+    errorMessage.value = data?.error || uiMessage('settings.AdvertSettings.failedToSaveSettings');
+    console.error('[AdvertSettings] Save failed:', data?.error);
+    return false;
+  } catch (error: unknown) {
+    const e = error as { response?: { data?: { error?: string } } };
     console.error('Failed to save advert settings:', error);
-    errorMessage.value = error.response?.data?.error || uiMessage('settings.AdvertSettings.failedToSaveSettings');
+    errorMessage.value =
+      e.response?.data?.error || uiMessage('settings.AdvertSettings.failedToSaveSettings');
+    return false;
   } finally {
     isSaving.value = false;
   }
 };
 
 const { showUnsavedModal, requestLeave, handleDiscard, handleSave, handleCancel } = useUnsavedChanges(
-  isEditing,
+  isDirty,
   isSaving,
   cancelEditing,
-  async () => { await saveChanges(); return !isEditing.value; },
+  saveChanges,
 );
 
-defineExpose({ requestLeave, isEditing });
+defineExpose({ requestLeave, isEditing: isDirty });
 
 // Computed display values
 const currentTier = computed(() => rateLimitStats.value?.adaptive?.current_tier || 'unknown');
@@ -280,29 +282,6 @@ const tierBadgeClass = computed(() => {
             />
           </svg>
         </button>
-        <button
-          v-if="!isEditing"
-          @click="startEditing"
-          class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
-        >
-          {{ t('settings.AdvertSettings.editSettings') }}
-        </button>
-        <template v-else>
-          <button
-            @click="cancelEditing"
-            :disabled="isSaving"
-            class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
-          >
-            {{ t('settings.AdvertSettings.cancel') }}
-          </button>
-          <button
-            @click="saveChanges"
-            :disabled="isSaving"
-            class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
-          >
-            {{ isSaving ? t('settings.AdvertSettings.saving') : t('settings.AdvertSettings.saveChanges') }}
-          </button>
-        </template>
       </div>
     </div>
 
@@ -468,14 +447,7 @@ const tierBadgeClass = computed(() => {
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
           >{{ t('settings.AdvertSettings.rateLimiting') }}</span
         >
-        <div
-          v-if="!isEditing"
-          class="text-content-primary font-mono text-sm"
-        >
-          {{ rateLimitEnabled ? t('settings.AdvertSettings.enabled') : t('settings.AdvertSettings.disabled') }}
-        </div>
         <select
-          v-else
           v-model="rateLimitEnabled"
           class="cfg-select min-h-11 w-full sm:w-32"
         >
@@ -494,14 +466,7 @@ const tierBadgeClass = computed(() => {
           >
           <p class="text-xs text-content-muted">{{ t('settings.AdvertSettings.maxBurstSizeAdverts') }}</p>
         </div>
-        <div
-          v-if="!isEditing"
-          class="text-content-primary font-mono text-sm"
-        >
-          {{ bucketCapacity }}
-        </div>
         <input
-          v-else
           v-model.number="bucketCapacity"
           type="number"
           min="1"
@@ -522,13 +487,7 @@ const tierBadgeClass = computed(() => {
             {{ t('settings.AdvertSettings.timeBetweenTokenRefills') }}
           </p>
         </div>
-        <div
-          v-if="!isEditing"
-          class="text-content-primary font-mono text-sm"
-        >
-          {{ refillIntervalHours }} {{ t('settings.AdvertSettings.hours') }}
-        </div>
-        <div v-else class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input
             v-model.number="refillIntervalHours"
             type="number"
@@ -550,13 +509,7 @@ const tierBadgeClass = computed(() => {
             {{ t('settings.AdvertSettings.hardMinimumBetweenAdverts') }}
           </p>
         </div>
-        <div
-          v-if="!isEditing"
-          class="text-content-primary font-mono text-sm"
-        >
-          {{ minIntervalMinutes }} min
-        </div>
-        <div v-else class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input
             v-model.number="minIntervalMinutes"
             type="number"
@@ -595,14 +548,7 @@ const tierBadgeClass = computed(() => {
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
           >{{ t('settings.AdvertSettings.penaltyBox') }}</span
         >
-        <div
-          v-if="!isEditing"
-          class="text-content-primary font-mono text-sm"
-        >
-          {{ penaltyEnabled ? t('settings.AdvertSettings.enabled') : t('settings.AdvertSettings.disabled') }}
-        </div>
         <select
-          v-else
           v-model="penaltyEnabled"
           class="cfg-select min-h-11 w-full sm:w-32"
         >
@@ -623,14 +569,7 @@ const tierBadgeClass = computed(() => {
             {{ t('settings.AdvertSettings.violationsBeforePenalty') }}
           </p>
         </div>
-        <div
-          v-if="!isEditing"
-          class="text-content-primary font-mono text-sm"
-        >
-          {{ violationThreshold }}
-        </div>
         <input
-          v-else
           v-model.number="violationThreshold"
           type="number"
           min="1"
@@ -649,13 +588,7 @@ const tierBadgeClass = computed(() => {
           >
           <p class="text-xs text-content-muted">{{ t('settings.AdvertSettings.firstPenaltyDuration') }}</p>
         </div>
-        <div
-          v-if="!isEditing"
-          class="text-content-primary font-mono text-sm"
-        >
-          {{ basePenaltyHours }} {{ t('settings.AdvertSettings.hours') }}
-        </div>
-        <div v-else class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input
             v-model.number="basePenaltyHours"
             type="number"
@@ -677,13 +610,7 @@ const tierBadgeClass = computed(() => {
           >
           <p class="text-xs text-content-muted">{{ t('settings.AdvertSettings.escalationFactor') }}</p>
         </div>
-        <div
-          v-if="!isEditing"
-          class="text-content-primary font-mono text-sm"
-        >
-          {{ penaltyMultiplier }}x
-        </div>
-        <div v-else class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input
             v-model.number="penaltyMultiplier"
             type="number"
@@ -704,13 +631,7 @@ const tierBadgeClass = computed(() => {
           >
           <p class="text-xs text-content-muted">{{ t('settings.AdvertSettings.maximumCooldownCap') }}</p>
         </div>
-        <div
-          v-if="!isEditing"
-          class="text-content-primary font-mono text-sm"
-        >
-          {{ maxPenaltyHours }} {{ t('settings.AdvertSettings.hours') }}
-        </div>
-        <div v-else class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input
             v-model.number="maxPenaltyHours"
             type="number"
@@ -746,14 +667,7 @@ const tierBadgeClass = computed(() => {
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
           >{{ t('settings.AdvertSettings.adaptiveMode') }}</span
         >
-        <div
-          v-if="!isEditing"
-          class="text-content-primary font-mono text-sm"
-        >
-          {{ adaptiveEnabled ? t('settings.AdvertSettings.enabled') : t('settings.AdvertSettings.disabled') }}
-        </div>
         <select
-          v-else
           v-model="adaptiveEnabled"
           class="cfg-select min-h-11 w-full sm:w-32"
         >
@@ -772,13 +686,7 @@ const tierBadgeClass = computed(() => {
           >
           <p class="text-xs text-content-muted">{{ t('settings.AdvertSettings.preventsTierFlapping') }}</p>
         </div>
-        <div
-          v-if="!isEditing"
-          class="text-content-primary font-mono text-sm"
-        >
-          {{ hysteresisMinutes }} min
-        </div>
-        <div v-else class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input
             v-model.number="hysteresisMinutes"
             type="number"
@@ -798,14 +706,7 @@ const tierBadgeClass = computed(() => {
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">
           <div class="text-center p-2 bg-white dark:bg-white/opacity-subtle rounded-lg border border-stroke-subtle dark:border-white/opacity-light">
             <div class="text-xs text-accent-green mb-1">{{ t('settings.AdvertSettings.quietMax') }}</div>
-            <div
-              v-if="!isEditing"
-              class="font-mono text-sm text-content-primary"
-            >
-              {{ quietMax }}
-            </div>
             <input
-              v-else
               v-model.number="quietMax"
               type="number"
               min="0"
@@ -816,14 +717,7 @@ const tierBadgeClass = computed(() => {
           </div>
           <div class="text-center p-2 bg-white dark:bg-white/opacity-subtle rounded-lg border border-stroke-subtle dark:border-white/opacity-light">
             <div class="text-xs text-accent-cyan mb-1">{{ t('settings.AdvertSettings.normalMax') }}</div>
-            <div
-              v-if="!isEditing"
-              class="font-mono text-sm text-content-primary"
-            >
-              {{ normalMax }}
-            </div>
             <input
-              v-else
               v-model.number="normalMax"
               type="number"
               min="0"
@@ -834,14 +728,7 @@ const tierBadgeClass = computed(() => {
           </div>
           <div class="text-center p-2 bg-white dark:bg-white/opacity-subtle rounded-lg border border-stroke-subtle dark:border-white/opacity-light">
             <div class="text-xs text-secondary mb-1">{{ t('settings.AdvertSettings.busyMax') }}</div>
-            <div
-              v-if="!isEditing"
-              class="font-mono text-sm text-content-primary"
-            >
-              {{ busyMax }}
-            </div>
             <input
-              v-else
               v-model.number="busyMax"
               type="number"
               min="0"
@@ -856,6 +743,13 @@ const tierBadgeClass = computed(() => {
         </p>
       </div>
     </div>
+
+    <SaveBar
+      :changes="changes"
+      :saving="isSaving"
+      @save="saveChanges"
+      @discard="cancelEditing"
+    />
 
     <!-- Help Dialog -->
     <div
@@ -1073,7 +967,7 @@ const tierBadgeClass = computed(() => {
           <div class="flex justify-end pt-4 border-t border-stroke-subtle dark:border-stroke/opacity-medium">
             <button
               @click="showHelp = false"
-              class="min-h-11 min-w-11 max-w-full btn-primary"
+              class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
             >
               {{ t('settings.AdvertSettings.gotIt') }}
             </button>

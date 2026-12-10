@@ -156,7 +156,7 @@
               <button
                 @click="showFullBackupConfirm = false"
                 :disabled="fullBackupExporting"
-                class="min-h-11 min-w-11 max-w-full btn-secondary"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
               >
                 {{ t('settings.BackupRestore.cancel') }}
               </button>
@@ -301,7 +301,7 @@
                 <button
                   @click="cancelImport"
                   :disabled="importing"
-                  class="min-h-11 min-w-11 max-w-full btn-secondary"
+                  class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
                 >
                   {{ t('settings.BackupRestore.cancel') }}
                 </button>
@@ -397,7 +397,7 @@
               <button
                 @click="showIdentityConfirm = false"
                 :disabled="identityExporting"
-                class="min-h-11 min-w-11 max-w-full btn-secondary"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
               >
                 {{ t('settings.BackupRestore.cancel') }}
               </button>

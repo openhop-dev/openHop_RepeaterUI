@@ -7,6 +7,8 @@ import ApiService from '@/utils/api';
 import RestartModal from '@/components/modals/RestartModal.vue';
 import BrokerEditModal from '@/components/modals/BrokerEditModal.vue';
 import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
+import SaveBar, { type SaveBarChange } from '@/components/ui/SaveBar.vue';
+import { diffChanges, formatChangeValue } from '@/utils/changeSet';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 
 const { t, locale } = useI18n();
@@ -61,22 +63,11 @@ function cloneBroker(b: CustomBroker): CustomBroker {
   return { ...b, tls: { ...b.tls }, disallowedInput: [...(b.disallowedInput ?? [])] };
 }
 
-// ── Global edit state ─────────────────────────────────────────────────────
-const isGlobalEditing = ref(false);
+// ── Save state ────────────────────────────────────────────────────────────
 const isSaving = ref(false);
 const errorMsg = useUiMessageRef(t, '');
 const showRestartModal = ref(false);
 
-interface Snapshot {
-  iata: string;
-  interval: number;
-  owner: string;
-  email: string;
-  neighborsEnabled: boolean;
-  neighborsInterval: number;
-  brokers: CustomBroker[];
-}
-const globalSnapshot = ref<Snapshot | null>(null);
 
 // Schedule summary for the neighbours topic, from the repeater's publisher.
 // Absent (null/undefined) on repeaters that predate the feature.
@@ -102,7 +93,6 @@ interface MqttStatus {
 }
 
 // ── Observer settings ─────────────────────────────────────────────────────
-const isEditingObserver = ref(false);
 const iataCodeInput = ref('');
 const statusIntervalInput = ref(300);
 const ownerInput = ref('');
@@ -137,6 +127,21 @@ const brokerDraft = ref<CustomBroker>({
   use_jwt_auth: false, transport: 'websockets', disallowedInput: [],
   retain_status: false, neighbors: false, tls: { enabled: true, insecure: false },
 });
+// What the open broker modal holds now; brokerDraft is the broker as it opened.
+const brokerLive = ref<CustomBroker | null>(null);
+
+/** The open broker edit as it stands in the modal. */
+function openBrokerEdits(): CustomBroker {
+  const live = brokerLive.value;
+  return live && live._id === brokerDraft.value._id ? live : brokerDraft.value;
+}
+
+/** The broker modal holds edits that are not in the broker list yet. */
+const brokerModalDirty = computed(
+  () =>
+    editingBrokerId.value !== null &&
+    JSON.stringify(openBrokerEdits()) !== JSON.stringify(brokerDraft.value),
+);
 const showTemplateMenu = ref(false);
 
 // ── Live status ───────────────────────────────────────────────────────────
@@ -213,8 +218,9 @@ const triggerError = useUiMessageRef(t, '');
 const triggerDisabledReason = computed(() => {
   const n = status.value?.neighbors;
   if (!status.value) return t('settings.LetsMeshSettings.statusUnavailableTheServiceMayNotBeRunning');
-  if (n === undefined || n === null) return t('settings.LetsMeshSettings.thisRepeaterBuildDoesNotSupportManualTriggering');
-  if (isGlobalEditing.value) return t('settings.LetsMeshSettings.saveOrCancelYourChangesFirst');
+  if (n === undefined || n === null)
+    return t('settings.LetsMeshSettings.thisRepeaterBuildDoesNotSupportManualTriggering');
+  if (isDirty.value) return t('settings.LetsMeshSettings.saveOrDiscardYourChangesFirst');
   if (n.phase === 'active') return t('settings.LetsMeshSettings.aCycleIsAlreadyRunning');
   if (n.phase === 'disabled') return t('settings.LetsMeshSettings.enablePublishingAndOptABrokerInFirst');
   return '';
@@ -265,6 +271,9 @@ function mkBroker(b: Partial<Omit<CustomBroker, '_id'>> = {}): CustomBroker {
   };
 }
 
+/** The save payload as loaded; the form is dirty while its payload differs. */
+const baseline = ref('');
+
 function syncForm() {
   const c = mqttConfig.value;
   iataCodeInput.value = c.iata_code ?? '';
@@ -281,10 +290,64 @@ function syncForm() {
         previous_name: typeof b.name === 'string' ? b.name : undefined,
       }))
     : [];
+  baseline.value = JSON.stringify(buildPayload());
 }
 
+const isDirty = computed(
+  () => baseline.value !== '' && JSON.stringify(buildPayload()) !== baseline.value,
+);
+
+/** What the leave guards check: the form or an open broker edit. */
+const hasUnsavedChanges = computed(() => isDirty.value || brokerModalDirty.value);
+
+const FIELD_LABELS = computed<Record<string, string>>(() => ({
+  iata_code: t('settings.LetsMeshSettings.iataCode'),
+  status_interval: t('settings.LetsMeshSettings.statusInterval'),
+  owner: t('settings.LetsMeshSettings.owner'),
+  email: t('settings.LetsMeshSettings.email'),
+  'neighbors.enabled': t('settings.LetsMeshSettings.neighbourPublishing'),
+  'neighbors.interval_hours': t('settings.LetsMeshSettings.neighbourInterval'),
+}));
+
+const brokerName = (name: string | undefined) => name || t('settings.LetsMeshSettings.unnamed');
+
+/** What differs from the loaded settings; brokers are named rather than diffed field by field. */
+const changes = computed<SaveBarChange[]>(() => {
+  if (!isDirty.value) return [];
+  const before = JSON.parse(baseline.value) as ReturnType<typeof buildPayload>;
+  const after = buildPayload();
+  const { brokers: beforeBrokers, ...beforeRest } = before;
+  const { brokers: afterBrokers, ...afterRest } = after;
+  const items: SaveBarChange[] = diffChanges(beforeRest, afterRest).map((c) => ({
+    label: FIELD_LABELS.value[c.path] ?? c.path,
+    detail:
+      c.path === 'neighbors.enabled'
+        ? `${formatChangeValue(!!c.from)} → ${formatChangeValue(!!c.to)}`
+        : `${formatChangeValue(c.from)} → ${formatChangeValue(c.to)}`,
+  }));
+  const byName = new Map(beforeBrokers.map((b) => [b.name, b]));
+  const kept = new Set<string>();
+  for (const broker of afterBrokers) {
+    const key = ('previous_name' in broker && broker.previous_name) || broker.name;
+    const old = byName.get(key);
+    if (!old) {
+      items.push({ label: t('settings.LetsMeshSettings.addBrokerValue', { p0: brokerName(broker.name) }) });
+      continue;
+    }
+    kept.add(key);
+    if (JSON.stringify(old) !== JSON.stringify(broker)) {
+      items.push({ label: t('settings.LetsMeshSettings.editBrokerValue', { p0: brokerName(broker.name) }) });
+    }
+  }
+  for (const name of byName.keys()) {
+    if (!kept.has(name))
+      items.push({ label: t('settings.LetsMeshSettings.removeBrokerValue', { p0: brokerName(name) }) });
+  }
+  return items;
+});
+
 watch(mqttConfig, () => {
-  if (!isGlobalEditing.value) syncForm();
+  if (!isDirty.value) syncForm();
 }, { immediate: true });
 
 // ── API ───────────────────────────────────────────────────────────────────
@@ -327,7 +390,7 @@ async function callSaveApi(): Promise<{ success: boolean; error?: ScreenMessage 
   try {
     const res = await ApiService.post('/update_mqtt_config', buildPayload());
     if (res.success) {
-      await systemStore.fetchStats();
+      await systemStore.fetchStats({ fresh: true });
       await fetchStatus();
       return { success: true };
     }
@@ -338,68 +401,49 @@ async function callSaveApi(): Promise<{ success: boolean; error?: ScreenMessage 
   }
 }
 
-// ── Global edit/save/cancel ───────────────────────────────────────────────
-function startGlobalEditing() {
-  syncForm();
-  globalSnapshot.value = {
-    iata: iataCodeInput.value,
-    interval: statusIntervalInput.value,
-    owner: ownerInput.value,
-    email: emailInput.value,
-    neighborsEnabled: neighborsEnabledInput.value,
-    neighborsInterval: neighborsIntervalInput.value,
-    brokers: customBrokers.value.map(cloneBroker),
-  };
-  isGlobalEditing.value = true;
-  errorMsg.value = '';
-}
-
+// ── Discard / save ────────────────────────────────────────────────────────
 function cancelGlobalEditing() {
-  if (globalSnapshot.value) {
-    iataCodeInput.value = globalSnapshot.value.iata;
-    statusIntervalInput.value = globalSnapshot.value.interval;
-    ownerInput.value = globalSnapshot.value.owner;
-    emailInput.value = globalSnapshot.value.email;
-    neighborsEnabledInput.value = globalSnapshot.value.neighborsEnabled;
-    neighborsIntervalInput.value = globalSnapshot.value.neighborsInterval;
-    customBrokers.value = globalSnapshot.value.brokers.map(cloneBroker);
-  }
   editingBrokerId.value = null;
   isNewBroker.value = false;
   originalBrokerDraft.value = null;
-  isEditingObserver.value = false;
-  isGlobalEditing.value = false;
-  globalSnapshot.value = null;
   errorMsg.value = '';
+  syncForm();
+}
+
+/**
+ * Fold an open broker edit into the list before a save: the modal's current
+ * edits, not the broker as it opened. An untouched new broker is dropped; an
+ * incomplete edit stops the save.
+ */
+function commitOpenBrokerEdit(): boolean {
+  if (editingBrokerId.value === null) return true;
+  if (isNewBroker.value && !brokerModalDirty.value) {
+    cancelBrokerEdit();
+    return true;
+  }
+  const d = openBrokerEdits();
+  if (!brokerIsValid(d)) {
+    errorMsg.value = uiMessage('settings.LetsMeshSettings.pleaseCompleteOrCancelTheOpenBrokerEdit');
+    return false;
+  }
+  brokerDraft.value = cloneBroker(d);
+  commitBrokerDraft();
+  return true;
 }
 
 async function saveGlobalSettings() {
-  // Commit any open broker edit before saving
-  if (editingBrokerId.value !== null) {
-    const d = brokerDraft.value;
-    if (!d.name.trim() || !d.host.trim()) {
-      errorMsg.value = uiMessage('settings.LetsMeshSettings.pleaseCompleteOrCancelTheOpenBrokerEdit');
-      return;
-    }
-    commitBrokerDraft();
-  }
+  if (!commitOpenBrokerEdit()) return;
   isSaving.value = true;
   errorMsg.value = '';
   const result = await callSaveApi();
   isSaving.value = false;
   if (result.success) {
-    isGlobalEditing.value = false;
-    isEditingObserver.value = false;
-    globalSnapshot.value = null;
+    // callSaveApi refreshed the store; what was saved is the new baseline.
+    syncForm();
     showRestartModal.value = true;
   } else {
     errorMsg.value = result.error!;
   }
-}
-
-// ── Observer (local only, no API) ─────────────────────────────────────────
-function doneEditingObserver() {
-  isEditingObserver.value = false;
 }
 
 // ── Broker management (local only, no API) ────────────────────────────────
@@ -407,6 +451,7 @@ function addBroker() {
   if (editingBrokerId.value !== null) cancelBrokerEdit();
   const b = mkBroker();
   customBrokers.value.push(b);
+  brokerLive.value = null;
   originalBrokerDraft.value = null;
   isNewBroker.value = true;
   brokerDraft.value = cloneBroker(b);
@@ -416,6 +461,7 @@ function addBroker() {
 function openBrokerEdit(broker: CustomBroker) {
   if (editingBrokerId.value !== null && editingBrokerId.value !== broker._id) cancelBrokerEdit();
   originalBrokerDraft.value = cloneBroker(broker);
+  brokerLive.value = null;
   isNewBroker.value = false;
   brokerDraft.value = cloneBroker(broker);
   editingBrokerId.value = broker._id;
@@ -505,25 +551,22 @@ async function fetchBrokerPresets() {
   }
 }
 
-const draftIsValid = computed(() => {
-  const d = brokerDraft.value;
+function brokerIsValid(d: CustomBroker): boolean {
   return d.name.trim() !== '' && d.host.trim() !== '' &&
     d.port >= 1 && d.port <= 65535 &&
     (!d.use_jwt_auth || (d.audience?.trim() ?? '') !== '');
-});
+}
 
 
 // ── Navigation guard ──────────────────────────────────────────────────────
 async function saveForNavigation(): Promise<boolean> {
-  if (editingBrokerId.value !== null && draftIsValid.value) commitBrokerDraft();
+  if (!commitOpenBrokerEdit()) return false;
   isSaving.value = true;
   errorMsg.value = '';
   const result = await callSaveApi();
   isSaving.value = false;
   if (result.success) {
-    isGlobalEditing.value = false;
-    isEditingObserver.value = false;
-    globalSnapshot.value = null;
+    syncForm();
     showRestartModal.value = true;
     return true;
   }
@@ -532,13 +575,13 @@ async function saveForNavigation(): Promise<boolean> {
 }
 
 const { showUnsavedModal, requestLeave, handleDiscard, handleSave, handleCancel } = useUnsavedChanges(
-  isGlobalEditing,
+  hasUnsavedChanges,
   isSaving,
   cancelGlobalEditing,
   saveForNavigation,
 );
 
-defineExpose({ requestLeave, isEditing: isGlobalEditing });
+defineExpose({ requestLeave, isEditing: hasUnsavedChanges });
 
 let _statusTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -567,6 +610,7 @@ onUnmounted(() => {
     :is-new="isNewBroker"
     @done="handleModalDone"
     @cancel="cancelBrokerEdit"
+    @change="brokerLive = $event"
   />
 
   <!-- ── Unsaved Changes Modal ──────────────────────────────────────────── -->
@@ -583,32 +627,6 @@ onUnmounted(() => {
         <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
           {{ t('settings.LetsMeshSettings.configureLetsmeshObserverSettingsMqttBrokersAndConnection') }}
         </p>
-      </div>
-      <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0">
-        <template v-if="!isGlobalEditing">
-          <button
-            @click="startGlobalEditing"
-            class="min-h-11 min-w-11 max-w-full btn-primary"
-          >
-            {{ t('settings.LetsMeshSettings.editSettings') }}
-          </button>
-        </template>
-        <template v-else>
-          <button
-            @click="cancelGlobalEditing"
-            :disabled="isSaving"
-            class="min-h-11 min-w-11 max-w-full px-3 sm:cfg-btn-secondary"
-          >
-            {{ t('settings.LetsMeshSettings.cancel') }}
-          </button>
-          <button
-            @click="saveGlobalSettings"
-            :disabled="isSaving"
-            class="min-h-11 min-w-11 max-w-full btn-primary"
-          >
-            {{ isSaving ? t('settings.LetsMeshSettings.saving') : t('settings.LetsMeshSettings.saveSettings') }}
-          </button>
-        </template>
       </div>
     </div>
 
@@ -683,28 +701,7 @@ onUnmounted(() => {
       </div>
 
       <div>
-        <!-- View mode -->
-        <div v-if="!isGlobalEditing" class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
-          <div class="flex flex-col py-1 border-b border-stroke-subtle dark:border-stroke/opacity-light">
-            <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.LetsMeshSettings.iataCode') }}</span>
-            <span class="text-content-primary font-mono text-sm mt-0.5">{{ mqttConfig.iata_code || '—' }}</span>
-          </div>
-          <div class="flex flex-col py-1 border-b border-stroke-subtle dark:border-stroke/opacity-light">
-            <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.LetsMeshSettings.statusInterval') }}</span>
-            <span class="text-content-primary text-sm mt-0.5">{{ mqttConfig.status_interval ?? 300 }}s</span>
-          </div>
-          <div class="flex flex-col py-1">
-            <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.LetsMeshSettings.owner') }}</span>
-            <span class="text-content-primary text-sm mt-0.5">{{ mqttConfig.owner || '—' }}</span>
-          </div>
-          <div class="flex flex-col py-1">
-            <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.LetsMeshSettings.email') }}</span>
-            <span class="text-content-primary text-sm mt-0.5">{{ mqttConfig.email || '—' }}</span>
-          </div>
-        </div>
-
-        <!-- Edit mode -->
-        <div v-if="isGlobalEditing" class="space-y-3">
+        <div class="space-y-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs sm:text-sm text-content-secondary dark:text-content-muted mb-1">
@@ -742,12 +739,12 @@ onUnmounted(() => {
           <h3 class="text-lg font-semibold text-content-primary mb-1">{{ t('settings.LetsMeshSettings.brokerSettings2') }}</h3>
           <p class="text-sm text-content-secondary dark:text-content-muted">{{ t('settings.LetsMeshSettings.mqttBrokersForObserverPublishing') }}</p>
         </div>
-        <div v-if="isGlobalEditing" class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0 ml-4">
+        <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0 ml-4">
           <!-- From Template dropdown -->
           <div class="relative">
             <button
               @click="showTemplateMenu = !showTemplateMenu"
-              class="min-h-11 min-w-11 max-w-full inline-flex items-center gap-1.5 px-3 sm:cfg-btn-secondary"
+              class="min-h-11 min-w-11 max-w-full cfg-btn-secondary inline-flex items-center gap-1.5"
             >
               {{ t('settings.LetsMeshSettings.fromTemplate') }}
               <svg class="w-3 h-3 transition-transform" :class="showTemplateMenu ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -837,7 +834,7 @@ onUnmounted(() => {
           </div>
           <button
             @click="addBroker"
-            class="min-h-11 min-w-11 max-w-full btn-primary inline-flex items-center gap-1.5"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-primary inline-flex items-center gap-1.5"
           >
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -856,7 +853,7 @@ onUnmounted(() => {
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5 12h14M5 12l4-4m-4 4l4 4" />
         </svg>
         <p class="text-sm">{{ t('settings.LetsMeshSettings.noBrokersConfigured') }}</p>
-        <p v-if="isGlobalEditing" class="text-xs mt-0.5 opacity-70">{{ t('settings.LetsMeshSettings.useAddOrFromTemplateAbove') }}</p>
+        <p class="text-xs mt-0.5 opacity-70">{{ t('settings.LetsMeshSettings.useAddOrFromTemplateAbove') }}</p>
       </div>
 
       <!-- Broker list -->
@@ -883,10 +880,10 @@ onUnmounted(() => {
                 {{ t('settings.LetsMeshSettings.neighbours') }}
               </span>
             </div>
-            <div v-if="isGlobalEditing" class="flex items-center gap-1.5 flex-shrink-0">
+            <div class="flex items-center gap-1.5 flex-shrink-0">
               <button
                 @click="openBrokerEdit(broker)"
-                class="min-h-11 min-w-11 max-w-full px-2.5 py-1 text-xs bg-primary/opacity-medium hover:bg-primary/opacity-medium text-content-primary rounded border border-primary/opacity-heavy transition-colors"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm"
               >
                 {{ t('settings.LetsMeshSettings.edit') }}
               </button>
@@ -923,7 +920,7 @@ onUnmounted(() => {
           :title="triggerDisabledReason || t('settings.LetsMeshSettings.runADiscoveryAndPublishCycleNow')"
           :class="[
             'flex-shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap',
-            !!triggerDisabledReason || isTriggering ? 'px-3 py-1.5 text-sm rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium text-content-muted/opacity-heavy cursor-not-allowed' : 'btn-primary',
+            !!triggerDisabledReason || isTriggering ? 'cfg-btn-secondary cursor-not-allowed' : 'cfg-btn-primary',
           ]"
         >
           <svg class="w-3.5 h-3.5" :class="isTriggering ? 'animate-spin' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -947,29 +944,7 @@ onUnmounted(() => {
         {{ triggerError }}
       </div>
 
-      <!-- View mode -->
-      <div v-if="!isGlobalEditing" class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
-        <div class="flex flex-col py-1 border-b border-stroke-subtle dark:border-stroke/opacity-light">
-          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.LetsMeshSettings.feature') }}</span>
-          <span class="text-content-primary text-sm mt-0.5">{{ neighborsEnabledInput ? t('settings.LetsMeshSettings.enabled') : t('settings.LetsMeshSettings.disabled') }}</span>
-        </div>
-        <div class="flex flex-col py-1 border-b border-stroke-subtle dark:border-stroke/opacity-light">
-          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.LetsMeshSettings.interval') }}</span>
-          <span class="text-content-primary text-sm mt-0.5">{{ neighborsIntervalInput }}h</span>
-        </div>
-        <div class="flex flex-col py-1 sm:col-span-2">
-          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.LetsMeshSettings.publishingTo') }}</span>
-          <span v-if="neighborsBrokerNames.length" class="text-content-primary text-sm mt-0.5">
-            {{ neighborsBrokerNames.join(', ') }}
-          </span>
-          <span v-else class="text-content-muted/opacity-heavy text-sm italic mt-0.5">
-            {{ t('settings.LetsMeshSettings.noEnabledBrokerHasOptedInNothingIs') }}
-          </span>
-        </div>
-      </div>
-
-      <!-- Edit mode -->
-      <div v-else class="space-y-4">
+      <div class="space-y-4">
         <div class="flex items-start gap-3">
           <button
             type="button"
@@ -1018,6 +993,13 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <SaveBar
+      :changes="changes"
+      :saving="isSaving"
+      note="Takes effect after a restart"
+      @save="saveGlobalSettings"
+      @discard="cancelGlobalEditing"
+    />
   </div>
 </template>
 

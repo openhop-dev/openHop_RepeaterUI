@@ -12,6 +12,7 @@ import type {
 } from '@/types/api';
 import Spinner from '@/components/ui/Spinner.vue';
 import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
+import SaveBar, { type SaveBarChange } from '@/components/ui/SaveBar.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 
 const { t } = useI18n();
@@ -74,7 +75,6 @@ interface UiRule {
 }
 
 const loading = ref(false);
-const isEditing = ref(false);
 const saving = ref(false);
 const message = useUiMessageRef(t, null);
 const error = useUiMessageRef(t, null);
@@ -115,6 +115,8 @@ const showRuleModal = ref(false);
 const editingRuleIndex = ref<number | null>(null);
 const ruleDraft = ref<UiRule | null>(null);
 const ruleModalError = useUiMessageRef(t, null);
+/** The rule as the modal opened it; edits since then are not in the policy yet. */
+const ruleModalBaseline = ref('');
 const showLogicMatrix = ref(false);
 const draggingConditionIndex = ref<number | null>(null);
 const dropInsertIndex = ref<number | null>(null);
@@ -307,12 +309,98 @@ function resetDraftState() {
   uiRules.value = policyEngine.value.rules.map((rule, idx) => ruleToUi(rule, idx));
 }
 
-function startEditing() {
-  message.value = null;
-  error.value = null;
-  validationInfo.value = null;
-  isEditing.value = true;
+/**
+ * The draft as Save would send it. Rules come from the table, or from the JSON
+ * editor in advanced mode; JSON that does not parse yet is kept as text so it
+ * still reads as a change.
+ */
+function draftDocument() {
+  let rules: unknown;
+  try {
+    rules = getRulesForSubmit();
+  } catch {
+    rules = { unparsed: rulesJson.value };
+  }
+  return {
+    enabled: policyEngine.value.enabled,
+    default_action: policyEngine.value.default_action,
+    rules,
+    groups: groups.value,
+  };
 }
+
+/** The draft as loaded; the page has unsaved changes while the draft differs. */
+const loadedDocument = ref('');
+
+function markLoaded() {
+  loadedDocument.value = JSON.stringify(draftDocument());
+}
+
+const isDirty = computed(
+  () => loadedDocument.value !== '' && JSON.stringify(draftDocument()) !== loadedDocument.value,
+);
+
+/** The rule modal holds edits that have not been applied to the policy yet. */
+const ruleModalDirty = computed(
+  () =>
+    showRuleModal.value &&
+    ruleDraft.value !== null &&
+    JSON.stringify(ruleDraft.value) !== ruleModalBaseline.value,
+);
+
+/** What the leave guards check: the policy draft or an open rule edit. */
+const hasUnsavedChanges = computed(() => isDirty.value || ruleModalDirty.value);
+
+function onOff(value: boolean): string {
+  return t(value ? 'interface.on' : 'interface.off');
+}
+
+const draftChanges = computed<SaveBarChange[]>(() => {
+  if (!isDirty.value) return [];
+  const before = JSON.parse(loadedDocument.value) as ReturnType<typeof draftDocument>;
+  const after = draftDocument();
+  const items: SaveBarChange[] = [];
+  if (before.enabled !== after.enabled) {
+    items.push({
+      label: t('settings.PolicyEngineSettings.policyEngine'),
+      detail: `${onOff(before.enabled)} → ${onOff(after.enabled)}`,
+    });
+  }
+  if (before.default_action !== after.default_action) {
+    items.push({
+      label: t('settings.PolicyEngineSettings.defaultAction'),
+      detail: `${before.default_action} → ${after.default_action}`,
+    });
+  }
+  if (JSON.stringify(before.rules) !== JSON.stringify(after.rules)) {
+    const count = (rules: unknown) => (Array.isArray(rules) ? rules.length : null);
+    const from = count(before.rules);
+    const to = count(after.rules);
+    items.push({
+      label: t('settings.PolicyEngineSettings.rules'),
+      detail:
+        to === null
+          ? t('settings.PolicyEngineSettings.jsonNotValidYet')
+          : from === to
+            ? t('settings.PolicyEngineSettings.edited')
+            : t('settings.PolicyEngineSettings.ruleCountChange', { from: from ?? '?', count: to }, to),
+    });
+  }
+  for (const [kind, label] of [
+    ['channel_hashes', t('settings.PolicyEngineSettings.channelHashGroups')],
+    ['pubkeys', t('settings.PolicyEngineSettings.publicKeyGroups')],
+  ] as const) {
+    if (JSON.stringify(before.groups[kind]) !== JSON.stringify(after.groups[kind])) {
+      const from = before.groups[kind].length;
+      const to = after.groups[kind].length;
+      items.push({
+        label,
+        detail: from === to ? t('settings.PolicyEngineSettings.edited') : t('settings.PolicyEngineSettings.groupCountChange', { from, count: to }, to),
+      });
+    }
+  }
+  return items;
+});
 
 function showSuccessMessage(text: ScreenMessage) {
   message.value = text;
@@ -327,7 +415,7 @@ function showSuccessMessage(text: ScreenMessage) {
 
 function cancelEditing() {
   resetDraftState();
-  isEditing.value = false;
+  markLoaded();
   message.value = null;
   error.value = null;
   validationInfo.value = null;
@@ -357,14 +445,23 @@ function getPolicyObjectsForSubmit(): Record<string, unknown> {
   };
 }
 
+// Saving on the way out applies an open rule edit first, and stays if it does not validate.
+async function saveForNavigation(): Promise<boolean> {
+  if (ruleModalDirty.value) {
+    saveRuleModal();
+    if (showRuleModal.value) return false;
+  }
+  return savePolicy();
+}
+
 const { showUnsavedModal, requestLeave, handleDiscard, handleSave, handleCancel } = useUnsavedChanges(
-  isEditing,
+  hasUnsavedChanges,
   saving,
   cancelEditing,
-  async () => savePolicy(),
+  saveForNavigation,
 );
 
-defineExpose({ requestLeave, isEditing });
+defineExpose({ requestLeave, isEditing: hasUnsavedChanges });
 
 function formatPolicyApiError(err: unknown, fallback: ScreenMessage): ScreenMessage {
   if (err instanceof UiMessageError) return err.uiMessage;
@@ -864,6 +961,28 @@ function syncUiFromRulesJson() {
   uiRules.value = parsed.map((r, idx) => ruleToUi(r, idx));
 }
 
+/**
+ * Show or hide the JSON editor, carrying the rules across: opening it starts
+ * from the table, and closing it applies the JSON to the table, so neither view
+ * holds edits the other (and Save) would not see.
+ */
+function toggleAdvancedJson() {
+  if (useAdvancedJson.value) {
+    try {
+      syncUiFromRulesJson();
+    } catch (err) {
+      error.value = uiMessage('settings.PolicyEngineSettings.fixTheRulesJsonBeforeHidingIt', {
+        p0: formatPolicyApiError(err, uiMessage('settings.PolicyEngineSettings.notValidJson')),
+      });
+      return;
+    }
+    useAdvancedJson.value = false;
+    return;
+  }
+  syncRulesJsonFromUi();
+  useAdvancedJson.value = true;
+}
+
 function getRulesForSubmit(): Array<Record<string, unknown>> {
   if (useAdvancedJson.value) {
     return normalizeRulesFromEditor();
@@ -907,6 +1026,7 @@ function actionBadgeClasses(action: PolicyAction): string {
 function openAddRuleModal() {
   editingRuleIndex.value = null;
   ruleDraft.value = makeRule(nextRuleId());
+  ruleModalBaseline.value = JSON.stringify(ruleDraft.value);
   ruleModalError.value = null;
   showRuleModal.value = true;
 }
@@ -916,6 +1036,7 @@ function openEditRuleModal(index: number) {
   if (!existing) return;
   editingRuleIndex.value = index;
   ruleDraft.value = JSON.parse(JSON.stringify(existing)) as UiRule;
+  ruleModalBaseline.value = JSON.stringify(ruleDraft.value);
   ruleModalError.value = null;
   showRuleModal.value = true;
 }
@@ -923,6 +1044,7 @@ function openEditRuleModal(index: number) {
 function closeRuleModal() {
   showRuleModal.value = false;
   ruleDraft.value = null;
+  ruleModalBaseline.value = '';
   editingRuleIndex.value = null;
   ruleModalError.value = null;
   showLogicMatrix.value = false;
@@ -1153,6 +1275,7 @@ async function loadPolicy() {
     const data = asPolicyDocumentData(response.data);
     syncLoadedState(data);
     resetDraftState();
+    markLoaded();
   } catch (err) {
     error.value = formatPolicyApiError(err, uiMessage('settings.PolicyEngineSettings.failedToLoadPolicy'));
   } finally {
@@ -1223,7 +1346,6 @@ async function savePolicy(): Promise<boolean> {
 
     const successText = response.message || uiMessage('settings.PolicyEngineSettings.settingsSavedSuccessfully');
     await loadPolicy();
-    isEditing.value = false;
     showSuccessMessage(successText);
     return true;
   } catch (err) {
@@ -1336,32 +1458,6 @@ onMounted(loadPolicy);
           {{ t('settings.PolicyEngineSettings.policyAndObjectManagementWithChainedRuleConditions') }}
         </p>
       </div>
-      <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0">
-        <button
-          v-if="!isEditing"
-          class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
-          :disabled="loading"
-          @click="startEditing"
-        >
-          {{ t('settings.PolicyEngineSettings.editSettings') }}
-        </button>
-        <template v-else>
-          <button
-            class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
-            :disabled="saving"
-            @click="cancelEditing"
-          >
-            {{ t('settings.PolicyEngineSettings.cancel') }}
-          </button>
-          <button
-            class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
-            :disabled="saving"
-            @click="savePolicy"
-          >
-            {{ saving ? t('settings.PolicyEngineSettings.saving') : t('settings.PolicyEngineSettings.saveChanges') }}
-          </button>
-        </template>
-      </div>
     </div>
     <div v-if="error" class="alert-error">
       {{ error }}
@@ -1416,7 +1512,7 @@ onMounted(loadPolicy);
                 <input
                   v-model="policyEngine.enabled"
                   type="checkbox"
-                  :disabled="!isEditing || saving"
+                  :disabled="saving"
                   class="h-4 w-4 rounded border-stroke-subtle dark:border-stroke/opacity-medium accent-primary"
                 />
                 <span>{{ t('settings.PolicyEngineSettings.enablePolicyEnforcement') }}</span>
@@ -1427,7 +1523,7 @@ onMounted(loadPolicy);
                 <label class="cfg-label">{{ t('settings.PolicyEngineSettings.defaultAction') }}</label>
                 <p class="mt-1 text-xs text-content-muted">{{ t('settings.PolicyEngineSettings.appliedWhenNoPolicyRuleMatches') }}</p>
               </div>
-              <select v-model="policyEngine.default_action" class="cfg-select min-h-11 w-full md:max-w-sm" :disabled="!isEditing || saving">
+              <select v-model="policyEngine.default_action" class="cfg-select min-h-11 w-full md:max-w-sm" :disabled="saving">
                 <option v-for="opt in actionOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
               </select>
             </div>
@@ -1437,11 +1533,13 @@ onMounted(loadPolicy);
             <div class="flex flex-wrap items-center justify-between gap-2">
               <label class="cfg-label">{{ t('settings.PolicyEngineSettings.policyRules') }}</label>
               <div class="flex flex-wrap items-center gap-2">
-                <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs" :disabled="!isEditing || saving" @click="openAddRuleModal">{{ t('settings.PolicyEngineSettings.addRule') }}</button>
+                <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm" :disabled="saving" @click="openAddRuleModal">
+                  {{ t('settings.PolicyEngineSettings.addRule') }}
+                </button>
                 <button
-                  class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs"
+                  class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm"
                   :disabled="saving"
-                  @click="useAdvancedJson = !useAdvancedJson"
+                  @click="toggleAdvancedJson"
                 >
                   {{ useAdvancedJson ? t('settings.PolicyEngineSettings.hideJson') : t('settings.PolicyEngineSettings.advancedJson') }}
                 </button>
@@ -1495,10 +1593,14 @@ onMounted(loadPolicy);
                     </td>
                     <td class="px-3 py-3 text-right">
                       <div class="inline-flex flex-wrap items-center justify-end gap-1">
-                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1" :disabled="!isEditing || saving" @click="moveRule(idx, -1)">▲</button>
-                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1" :disabled="!isEditing || saving" @click="moveRule(idx, 1)">▼</button>
-                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1" :disabled="!isEditing || saving" @click="openEditRuleModal(idx)">{{ t('settings.PolicyEngineSettings.edit') }}</button>
-                        <button class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light disabled:opacity-40" :disabled="!isEditing || saving" @click="removeRule(idx)">{{ t('settings.PolicyEngineSettings.del') }}</button>
+                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm" :disabled="saving" @click="moveRule(idx, -1)">▲</button>
+                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm" :disabled="saving" @click="moveRule(idx, 1)">▼</button>
+                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm" :disabled="saving" @click="openEditRuleModal(idx)">
+                          {{ t('settings.PolicyEngineSettings.edit') }}
+                        </button>
+                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-danger cfg-btn-sm" :disabled="saving" @click="removeRule(idx)">
+                          {{ t('settings.PolicyEngineSettings.del') }}
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -1519,18 +1621,22 @@ onMounted(loadPolicy);
                 v-model="rulesJson"
                 rows="12"
                 spellcheck="false"
-                :disabled="!isEditing || saving"
+                :disabled="saving"
                 class="cfg-textarea font-mono text-xs"
                 placeholder='[{"id":1,"if":{"all":[{"field":"hop_count","op":"greater_than","value":4}]},"then":{"action":"drop"}}]'
               />
               <div class="flex justify-end">
-                <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs" :disabled="!isEditing || saving" @click="syncUiFromRulesJson">{{ t('settings.PolicyEngineSettings.applyJsonToTable') }}</button>
+                <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm" :disabled="saving" @click="syncUiFromRulesJson">
+                  {{ t('settings.PolicyEngineSettings.applyJsonToTable') }}
+                </button>
               </div>
             </div>
           </div>
 
           <div class="flex flex-wrap items-center gap-2 justify-end">
-            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary" :disabled="saving || !isEditing" @click="validatePolicy">{{ t('settings.PolicyEngineSettings.validate') }}</button>
+            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary" :disabled="saving" @click="validatePolicy">
+              {{ t('settings.PolicyEngineSettings.validate') }}
+            </button>
           </div>
         </div>
       </div>
@@ -1593,10 +1699,24 @@ onMounted(loadPolicy);
             </div>
 
             <div class="pt-2 border-t border-stroke-subtle dark:border-stroke/opacity-medium space-y-2">
-              <h5 class="text-xs font-semibold uppercase tracking-wide text-content-muted">{{ t('settings.PolicyEngineSettings.createGroup') }}</h5>
-              <input v-model="newGroup.friendly_name" class="cfg-input min-h-11" :disabled="!isEditing || saving" :placeholder="t('settings.PolicyEngineSettings.friendlyName')" />
-              <input v-model="newGroup.description" class="cfg-input min-h-11" :disabled="!isEditing || saving" :placeholder="t('settings.PolicyEngineSettings.descriptionOptional')" />
-              <button class="min-h-11 min-w-11 max-w-full cfg-btn-primary w-full" :disabled="!isEditing || saving" @click="createGroup">{{ t('settings.PolicyEngineSettings.addGroup') }}</button>
+              <h5 class="text-xs font-semibold uppercase tracking-wide text-content-muted">
+                {{ t('settings.PolicyEngineSettings.createGroup') }}
+              </h5>
+              <input
+                v-model="newGroup.friendly_name"
+                class="cfg-input min-h-11"
+                :disabled="saving"
+                :placeholder="t('settings.PolicyEngineSettings.friendlyName')"
+              />
+              <input
+                v-model="newGroup.description"
+                class="cfg-input min-h-11"
+                :disabled="saving"
+                :placeholder="t('settings.PolicyEngineSettings.descriptionOptional')"
+              />
+              <button class="min-h-11 min-w-11 max-w-full cfg-btn-primary w-full" :disabled="saving" @click="createGroup">
+                {{ t('settings.PolicyEngineSettings.addGroup') }}
+              </button>
             </div>
           </div>
 
@@ -1607,8 +1727,8 @@ onMounted(loadPolicy);
               </h4>
               <button
                 v-if="selectedGroup"
-                class="min-h-11 min-w-11 max-w-full text-xs px-2.5 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light"
-                :disabled="!isEditing || saving"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-danger cfg-btn-sm"
+                :disabled="saving"
                 @click="deleteGroup(selectedGroup.id)"
               >
                 {{ t('settings.PolicyEngineSettings.deleteGroup') }}
@@ -1630,8 +1750,8 @@ onMounted(loadPolicy);
                     <td class="px-3 py-2 font-mono text-xs text-content-secondary">{{ entry.value }}</td>
                     <td class="px-3 py-2 text-right">
                       <button
-                        class="min-h-11 min-w-11 max-w-full text-xs px-2.5 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light"
-                        :disabled="!isEditing || saving"
+                        class="min-h-11 min-w-11 max-w-full cfg-btn-danger cfg-btn-sm"
+                        :disabled="saving"
                         @click="removeEntry(entry.id)"
                       >
                         {{ t('settings.PolicyEngineSettings.remove') }}
@@ -1652,15 +1772,22 @@ onMounted(loadPolicy);
             <div class="pt-2 border-t border-stroke-subtle dark:border-stroke/opacity-medium space-y-2" v-if="selectedGroup">
               <h5 class="text-xs font-semibold uppercase tracking-wide text-content-muted">{{ t('settings.PolicyEngineSettings.addEntry') }}</h5>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-                <input v-model="newEntry.friendly_name" class="cfg-input min-h-11" :disabled="!isEditing || saving" :placeholder="t('settings.PolicyEngineSettings.friendlyName')" />
+                <input
+                  v-model="newEntry.friendly_name"
+                  class="cfg-input min-h-11"
+                  :disabled="saving"
+                  :placeholder="t('settings.PolicyEngineSettings.friendlyName')"
+                />
                 <input
                   v-model="newEntry.value"
                   class="cfg-input min-h-11 font-mono"
-                  :disabled="!isEditing || saving"
+                  :disabled="saving"
                   :placeholder="objectKind === 'channel_hashes' ? '0x...' : '0xaabbccdd'"
                 />
               </div>
-              <button class="min-h-11 min-w-11 max-w-full cfg-btn-primary" :disabled="!isEditing || saving" @click="addEntry">{{ t('settings.PolicyEngineSettings.addEntry') }}</button>
+              <button class="min-h-11 min-w-11 max-w-full cfg-btn-primary" :disabled="saving" @click="addEntry">
+                {{ t('settings.PolicyEngineSettings.addEntry') }}
+              </button>
             </div>
           </div>
         </div>
@@ -1691,7 +1818,9 @@ onMounted(loadPolicy);
             >
               i
             </button>
-            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs" @click="closeRuleModal">{{ t('settings.PolicyEngineSettings.close') }}</button>
+            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm" @click="closeRuleModal">
+              {{ t('settings.PolicyEngineSettings.close') }}
+            </button>
           </div>
         </div>
 
@@ -1700,8 +1829,12 @@ onMounted(loadPolicy);
           class="rounded-lg border border-primary/opacity-medium bg-primary/opacity-light p-3 space-y-2"
         >
           <div class="flex items-center justify-between">
-            <h4 class="text-sm font-semibold text-content-primary">{{ t('settings.PolicyEngineSettings.matchFieldLogicMatrix') }}</h4>
-            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs" @click="showLogicMatrix = false">{{ t('settings.PolicyEngineSettings.hide') }}</button>
+            <h4 class="text-sm font-semibold text-content-primary">
+              {{ t('settings.PolicyEngineSettings.matchFieldLogicMatrix') }}
+            </h4>
+            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm" @click="showLogicMatrix = false">
+              {{ t('settings.PolicyEngineSettings.hide') }}
+            </button>
           </div>
           <div class="min-w-0 max-w-full overflow-x-auto rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium">
             <table class="w-full min-w-[840px] text-xs">
@@ -1757,7 +1890,9 @@ onMounted(loadPolicy);
         <div class="space-y-2">
           <div class="flex items-center justify-between">
             <h4 class="text-sm font-semibold text-content-primary">{{ t('settings.PolicyEngineSettings.conditions') }}</h4>
-            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs" @click="addDraftCondition">{{ t('settings.PolicyEngineSettings.addCondition') }}</button>
+            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm" @click="addDraftCondition">
+              {{ t('settings.PolicyEngineSettings.addCondition') }}
+            </button>
           </div>
 
           <div
@@ -1888,7 +2023,9 @@ onMounted(loadPolicy);
                       >
                         ▼
                       </button>
-                      <button class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light" @click="removeDraftCondition(cIdx)">{{ t('settings.PolicyEngineSettings.del') }}</button>
+                      <button class="min-h-11 min-w-11 max-w-full cfg-btn-danger cfg-btn-sm" @click="removeDraftCondition(cIdx)">
+                        {{ t('settings.PolicyEngineSettings.del') }}
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -1913,5 +2050,12 @@ onMounted(loadPolicy);
         </div>
       </div>
     </div>
+
+    <SaveBar
+      :changes="draftChanges"
+      :saving="saving"
+      @save="savePolicy"
+      @discard="cancelEditing"
+    />
   </div>
 </template>

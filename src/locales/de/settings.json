@@ -172,7 +172,26 @@
     "on": "Ein",
     "penaltyBox2": "Zeitweilige Sperren:",
     "gotIt": "Verstanden!",
-    "unknown": "UNBEKANNT"
+    "unknown": "UNBEKANNT",
+    "changes": {
+      "rate_limit_enabled": "Ratenbegrenzung",
+      "bucket_capacity": "Bucket-Kapazität",
+      "refill_tokens": "Nachfüll-Token",
+      "refill_interval_hours": "Nachfüllintervall",
+      "min_interval_minutes": "Mindestintervall",
+      "penalty_enabled": "Strafbox",
+      "violation_threshold": "Verstoßschwelle",
+      "violation_decay_hours": "Verstoßabbau",
+      "base_penalty_hours": "Grundstrafe",
+      "penalty_multiplier": "Strafmultiplikator",
+      "max_penalty_hours": "Maximale Strafe",
+      "adaptive_enabled": "Adaptive Begrenzung",
+      "ewma_alpha": "EWMA-Alpha",
+      "hysteresis_minutes": "Hysterese",
+      "quiet_max": "Max. ruhig",
+      "normal_max": "Max. normal",
+      "busy_max": "Max. ausgelastet"
+    }
   },
   "AppearanceSettings": {
     "appearance": "Darstellung",
@@ -308,7 +327,8 @@
     "addsARegionToTheListOnThe": "fügt eine Region zur Liste links hinzu; sie wird beim Speichern angelegt.",
     "clickEditSettingsToAddADiscoveredRegion": "Klicken Sie auf „Einstellungen bearbeiten“, um eine entdeckte Region zur Liste links hinzuzufügen.",
     "reportedBy": "Von {count} Nachbarn gemeldet: {neighbors} | Von {count} Nachbarn gemeldet: {neighbors}",
-    "neighborCount": "{count} Nachbar | {count} Nachbarn"
+    "neighborCount": "{count} Nachbar | {count} Nachbarn",
+    "notAvailableWhileSaving": "Während des Speicherns nicht verfügbar"
   },
   "DutyCycle": {
     "notSet": "Nicht festgelegt",
@@ -324,7 +344,8 @@
     "saving": "Wird gespeichert...",
     "saveChanges": "Änderungen speichern",
     "maxAirtime": "Maximale Sendezeit %",
-    "enforcement": "Durchsetzung"
+    "enforcement": "Durchsetzung",
+    "maxAirtimeChange": "Max. Sendezeit"
   },
   "LetsMeshSettings": {
     "intervalMustBeAWholeNumberOfHours": "Das Intervall muss eine ganze Anzahl von Stunden sein.",
@@ -413,7 +434,12 @@
     "restartMessage": "Broker-Einstellungen wurden gespeichert. Ein Neustart des Dienstes ist erforderlich, damit die Änderungen wirksam werden.",
     "unnamed": "(unbenannt)",
     "minutes": "{count} Min.",
-    "publishingHelp": "Ermittelt regelmäßig direkte Nachbarn und deren Regionsbereiche und veröffentlicht die Tabelle im Thema {topic}. Aktivieren Sie dies für jeden Broker oben im Broker-Editor."
+    "publishingHelp": "Ermittelt regelmäßig direkte Nachbarn und deren Regionsbereiche und veröffentlicht die Tabelle im Thema {topic}. Aktivieren Sie dies für jeden Broker oben im Broker-Editor.",
+    "saveOrDiscardYourChangesFirst": "Speichern oder verwerfen Sie zuerst Ihre Änderungen.",
+    "neighbourInterval": "Nachbar-Intervall",
+    "addBrokerValue": "Broker {p0} hinzufügen",
+    "editBrokerValue": "Broker {p0} bearbeiten",
+    "removeBrokerValue": "Broker {p0} entfernen"
   },
   "MemoryDebug": {
     "memory": "Arbeitsspeicher",
@@ -633,7 +659,15 @@
     "type_number": "Zahl",
     "type_boolean": "Boolescher Wert",
     "type_channel_hashes": "Kanal-Hashes",
-    "type_pubkeys": "Öffentliche Schlüssel"
+    "type_pubkeys": "Öffentliche Schlüssel",
+    "rules": "Regeln",
+    "jsonNotValidYet": "JSON noch ungültig",
+    "edited": "geändert",
+    "publicKeyGroups": "Public-Key-Gruppen",
+    "ruleCountChange": "{from} → {count} Regel | {from} → {count} Regeln",
+    "groupCountChange": "{from} → {count} Gruppe | {from} → {count} Gruppen",
+    "fixTheRulesJsonBeforeHidingIt": "Korrigieren Sie das Regel-JSON, bevor Sie es ausblenden: {p0}",
+    "notValidJson": "kein gültiges JSON"
   },
   "RadioFrontendSettings": {
     "femRxGainLna": "FEM-RX-Verstärkung (LNA)",
@@ -655,7 +689,16 @@
     "appliedToTheModemOnSaveWithoutA": "Wird beim Speichern ohne Neustart auf das Modem angewendet.",
     "thisRadioReportsNoFrontEndControlsThey": "Dieses Funkmodul meldet keine Frontend-Steuerung. Dafür sind MeshCore KISS-Firmware v2 oder neuer oder openHop-Modem-Firmware mit HF-Frontend-Unterstützung erforderlich. Die FEM-Verstärkung erfordert zudem ein Board, das diese Funktion bereitstellt.",
     "agcResetInterval": "AGC-Rücksetzintervall",
-    "notAvailableOnThisBoard": "Auf diesem Board nicht verfügbar"
+    "notAvailableOnThisBoard": "Auf diesem Board nicht verfügbar",
+    "externalFrontEndReceiveAmplifier": "Externer Frontend-Empfangsverstärker",
+    "externalFrontEndTransmitAmplifier": "Externer Frontend-Sendeverstärker",
+    "appliedTheRadioSetTheAgcReset": "Angewendet. Das Funkmodul hat das AGC-Rücksetzintervall auf {p0} s gesetzt.",
+    "appliedToTheRadio": "Auf das Funkmodul angewendet.",
+    "liveTuning": "Live-Abstimmung",
+    "appliesImmediately": "Wirkt sofort",
+    "sentToTheModemAsYouChangeIt": "Wird bei jeder Änderung an das Modem gesendet und gespeichert, sobald das Modem sie bestätigt. Kein Neustart.",
+    "runningValue": "aktiv: {p0}",
+    "liveTuningValue": "Live-Abstimmung: {p0}"
   },
   "RadioHardwareSettings": {
     "linuxSpidevSystemGpio": "Linux-spidev + System-GPIO",
@@ -815,7 +858,95 @@
     "ch341LocationRequired": "Hardware für Funkmodul „{p0}“ (sx1262_ch341): Bei {p1} CH341-Funkmodulen muss USB-Bus/-Adresse oder serial_number jeden Adapter eindeutig kennzeichnen. Pinnummern gelten pro Adapter (beide dürfen CS=0 verwenden, wenn die Geräte unterschiedlich sind).",
     "airHelp": "Frequenz / SF / Bandbreite / Leistung nur für {radio} (nicht mit anderen Funkmodulen geteilt). Wählen Sie eine Vorlage oder bearbeiten Sie die Werte manuell.",
     "hardwareHelp": "Board-Typ, GPIO / SPI / USB / serielle Verbindung nur für {radio}. Jedes Funkmodul muss eigene Pins oder Adapter verwenden.",
-    "selectedRadioHelp": "Sowohl {air} als auch {hardware} unten gelten nur für dieses Funkmodul. Wechseln Sie das Funkmodul, um vor dem Speichern das andere zu konfigurieren."
+    "selectedRadioHelp": "Sowohl {air} als auch {hardware} unten gelten nur für dieses Funkmodul. Wechseln Sie das Funkmodul, um vor dem Speichern das andere zu konfigurieren.",
+    "fields": {
+      "radio_type": "Funkmodultyp",
+      "radio": {
+        "frequency": "Frequenz",
+        "bandwidth": "Bandbreite",
+        "spreading_factor": "Spreizfaktor",
+        "coding_rate": "Kodierrate",
+        "tx_power": "Sendeleistung",
+        "preamble_length": "Präambel"
+      },
+      "kiss": {
+        "port": "Serieller Port",
+        "baud_rate": "Baudrate"
+      },
+      "modem_usb": {
+        "port": "Serieller Port",
+        "baudrate": "Baudrate"
+      },
+      "modem_tcp": {
+        "host": "Host",
+        "port": "Port",
+        "token": "TCP-Token"
+      },
+      "sx1262": {
+        "bus_id": "SPI-Bus",
+        "cs_id": "SPI-CS",
+        "cs_pin": "CS-Pin",
+        "reset_pin": "Reset-Pin",
+        "busy_pin": "Busy-Pin",
+        "irq_pin": "IRQ-Pin",
+        "txen_pin": "TX-Freigabepin",
+        "rxen_pin": "RX-Freigabepin",
+        "en_pin": "Strom-Freigabepin",
+        "en_pins": "Strom-Freigabepins",
+        "txled_pin": "TX-LED-Pin",
+        "rxled_pin": "RX-LED-Pin",
+        "use_dio2_rf": "DIO2-HF-Schalter",
+        "use_dio3_tcxo": "DIO3-TCXO",
+        "dio3_tcxo_voltage": "TCXO-Spannung",
+        "is_waveshare": "Waveshare-Board"
+      },
+      "ch341": {
+        "vid": "CH341-VID",
+        "pid": "CH341-PID",
+        "bus": "USB-Bus",
+        "address": "USB-Adresse",
+        "serial_number": "USB-Seriennummer"
+      }
+    },
+    "saveOrDiscardBeforeAddingASecondRadio": "Speichern oder verwerfen Sie Ihre Änderungen, bevor Sie ein zweites Funkmodul hinzufügen.",
+    "tokenSet": "gesetzt",
+    "txMode": "Sendemodus",
+    "originatedTraffic": "Eigene Pakete",
+    "removeTheSecondRadio": "Zweites Funkmodul entfernen",
+    "backToOneRadio": "zurück zu einem Funkmodul",
+    "setUpMultiRadio": "Mehrfunkbetrieb einrichten",
+    "addRadioValue": "Funkmodul {p0} hinzufügen",
+    "removeRadioValue": "Funkmodul {p0} entfernen",
+    "radioSetup": "Funkmodul-Einrichtung",
+    "edited": "geändert",
+    "routing": "Routing",
+    "multiRadioIntro": "{p0} Funkmodule in einer Fabric. Die Live-Abstimmung wirkt sofort; Kanal-, Verbindungs- und Routing-Änderungen werden gemeinsam gespeichert und nach einem Neustart wirksam.",
+    "singleRadioIntro": "Das Funkmodul dieses Repeaters. Die Live-Abstimmung wirkt sofort; Verbindungsänderungen werden gespeichert und nach einem Neustart wirksam.",
+    "newMultiRadioSetupNotSavedYet": "Neue Mehrfunk-Einrichtung, noch nicht gespeichert. Geben Sie jedem Funkmodul eigene Hardware (eigene GPIO, eigenen USB-Adapter oder seriellen Port), legen Sie unter Routing fest, wie sie den Verkehr teilen, und speichern Sie dann.",
+    "savingGoesBackToASingleRadio": "Beim Speichern wird auf ein Funkmodul zurückgestellt. Verwerfen Sie, um die aktuellen Funkmodule zu behalten.",
+    "radios": "Funkmodule",
+    "defaultTxBadge": "Standard-TX",
+    "needsHardwareSettings": "Hardware-Einstellungen fehlen",
+    "newRadioId": "Neue Funkmodul-ID",
+    "newRadioIdPlaceholder": "neue Funkmodul-ID",
+    "fabric": "Fabric",
+    "defaultTxValue": "Standard-TX {p0}",
+    "goBackToOneRadio": "Zurück zu einem Funkmodul",
+    "makeDefaultTx": "Als Standard-TX festlegen",
+    "removeRadio": "Funkmodul entfernen",
+    "channel": "Kanal",
+    "preset": "Vorlage",
+    "custom": "Benutzerdefiniert",
+    "connection": "Verbindung",
+    "noneTheModemAcceptsAnyClient": "Keines — das Modem akzeptiert jeden Client",
+    "nativeSpiCsShort": "-1 = natives SPI-CS",
+    "addASecondRadio": "Zweites Funkmodul hinzufügen",
+    "runTwoRadiosOnOneFabric": "Zwei Funkmodule in einer Fabric betreiben, auf demselben Kanal oder als Backhaul auf einem anderen Band.",
+    "takesEffectAfterARestart": "Wird nach einem Neustart wirksam",
+    "restartToApply": "Neustart erforderlich",
+    "customSerialDevicePath": "Eigener Pfad zum seriellen Gerät",
+    "useOneRadio": "Ein Funkmodul verwenden",
+    "savingRemovesTheRadioList": "Beim Speichern werden die Funkmodul-Liste und diese Routing-Optionen entfernt. Der Repeater betreibt dann ein Funkmodul mit den übergeordneten Einstellungen, die dem zuletzt gespeicherten Standard-Sendefunkmodul entsprechen."
   },
   "RadioSettings": {
     "notSet": "Nicht festgelegt",
@@ -856,7 +987,15 @@
     "notCalibrated": "Nicht kalibriert",
     "minThreshold": "Mindestschwelle",
     "restartQuestion": "Jetzt neu starten?",
-    "confirmSave": "Verstanden, Änderungen speichern"
+    "confirmSave": "Verstanden, Änderungen speichern",
+    "saveOrDiscardBeforeSwitchingRadios": "Speichern oder verwerfen Sie Ihre Änderungen, bevor Sie das Funkmodul wechseln.",
+    "changes": {
+      "frequency": "Frequenz",
+      "spreading_factor": "Spreizfaktor",
+      "bandwidth": "Bandbreite",
+      "tx_power": "Sendeleistung",
+      "coding_rate": "Kodierrate"
+    }
   },
   "RepeaterSettings": {
     "notSet": "Nicht festgelegt",
@@ -930,7 +1069,16 @@
     "prefixLabel": "Hex-Präfix (1–{max} Zeichen)",
     "invalidPrefix": "Geben Sie 1–{max} gültige Hex-Zeichen ein (0–9, A–F)",
     "searchingPrefix": "Schlüssel mit Präfix „{prefix}“ wird gesucht...",
-    "foundAfter": "Schlüssel nach {count} Versuchen gefunden"
+    "foundAfter": "Schlüssel nach {count} Versuchen gefunden",
+    "byteCount": "{count} Byte | {count} Bytes",
+    "changes": {
+      "node_name": "Knotenname",
+      "path_hash_bytes": "Pfad-Hash-Länge",
+      "flood_advert_interval_hours": "Advert-Intervall",
+      "direct_advert_interval_hours": "Direktes Advert-Intervall",
+      "latitude": "Breitengrad",
+      "longitude": "Längengrad"
+    }
   },
   "SensorManagerSettings": {
     "failedToLoadSensorData": "Sensordaten konnten nicht geladen werden",
@@ -1146,7 +1294,20 @@
         }
       }
     },
-    "hardwareStats": "Systemstatistik"
+    "hardwareStats": "Systemstatistik",
+    "changes": {
+      "enabled": "Sensoren",
+      "poll_interval_seconds": "Abfrageintervall",
+      "auto_install_packages": "Pakete automatisch installieren"
+    },
+    "addSensorValue": "Sensor {p0} hinzufügen",
+    "sensorValue": "Sensor {p0}",
+    "editSensorValue": "Sensor {p0} bearbeiten",
+    "removeSensorValue": "Sensor {p0} entfernen",
+    "newSensorValue": "Neuer Sensor {p0}",
+    "unnamed": "(unbenannt)",
+    "notAddedYet": "noch nicht hinzugefügt",
+    "finishOrCancelTheNewSensorBeforeSaving": "Schließen Sie den neuen Sensor ab oder verwerfen Sie ihn, bevor Sie speichern."
   },
   "TransmissionDelays": {
     "notSet": "Nicht festgelegt",
@@ -1192,7 +1353,18 @@
     "retry": "Erneut versuchen",
     "noRegionsFound": "Keine Regionen gefunden",
     "clickEditSettingsThenAddRegionToGet": "Klicken Sie zum Starten auf „Einstellungen bearbeiten“ und dann auf „Region hinzufügen“",
-    "toAddAChildRegionClickOnA": "Um eine Unterregion hinzuzufügen, wählen Sie zuerst eine Region aus und klicken Sie dann auf „Region hinzufügen“."
+    "toAddAChildRegionClickOnA": "Um eine Unterregion hinzuzufügen, wählen Sie zuerst eine Region aus und klicken Sie dann auf „Region hinzufügen“.",
+    "clickAddRegionToGetStarted": "Klicken Sie auf „Region hinzufügen“, um zu beginnen",
+    "removeRegionValue": "Region {p0} entfernen",
+    "addRegionValue": "Region {p0} hinzufügen",
+    "floodValue": "Flood {p0}",
+    "renameRegionValue": "Region {p0} umbenennen",
+    "regionFloodValue": "Region {p0}: Flood",
+    "regionTransportKeyValue": "Region {p0}: Transportschlüssel",
+    "changed": "geändert",
+    "unscopedFloodPolicyChange": "Flood-Richtlinie ohne Bereich",
+    "defaultRegionChange": "Standardregion",
+    "completeOrCancelTheOpenKeyEdit": "Schließen Sie die offene Schlüsselbearbeitung ab oder brechen Sie sie ab, bevor Sie speichern."
   },
   "WebSettings": {
     "webOptions": "Weboptionen",

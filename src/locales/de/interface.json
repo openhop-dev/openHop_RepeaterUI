@@ -94,5 +94,11 @@
   "radioInitFailed": "Initialisierung des Funkgeräts fehlgeschlagen",
   "chatNodes": "Chat-Knoten | Chat-Knoten",
   "repeaters": "Repeater | Repeater",
-  "roomServers": "Raumserver | Raumserver"
+  "roomServers": "Raumserver | Raumserver",
+  "unsavedChangeCount": "{n} ungespeicherte Änderung | {n} ungespeicherte Änderungen",
+  "unsavedChanges": "Ungespeicherte Änderungen",
+  "moreChanges": "+{n} weitere",
+  "saveChanges": "Änderungen speichern",
+  "on": "ein",
+  "off": "aus"
 }

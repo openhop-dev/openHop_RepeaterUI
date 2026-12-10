@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import { useUiMessageRef, uiMessage } from '@/composables/useScreenMessages';
-import { ref, computed, watch, onBeforeUnmount } from 'vue';
+import { ref, computed, onBeforeUnmount } from 'vue';
 import Spinner from '@/components/ui/Spinner.vue';
 import { useSystemStore } from '@/stores/system';
 import type { SystemStats } from '@/types/api';
@@ -9,7 +9,9 @@ import apiClient from '@/utils/api';
 import { ApiService } from '@/utils/api';
 import LocationPicker from '@/components/modals/LocationPicker.vue';
 import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
+import SaveBar from '@/components/ui/SaveBar.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+import { useSettingsDraft } from '@/composables/useSettingsDraft';
 
 const { t } = useI18n();
 
@@ -19,8 +21,6 @@ const config = computed(() => systemStore.stats?.config || {});
 const repeaterConfig = computed(() => config.value.repeater || {});
 const stats = computed(() => systemStore.stats as SystemStats | null);
 
-// Editable form values
-const isEditing = ref(false);
 const isSaving = ref(false);
 const error = useUiMessageRef(t, null);
 const successMessage = useUiMessageRef(t, null);
@@ -55,30 +55,50 @@ const getDirectAdvertIntervalHours = (): number | undefined => {
   return getNumericConfigValue(repeaterConfig.value.direct_advert_interval_hours);
 };
 
-const formatHours = (value: number): string => {
-  const rounded = Math.round(value * 100) / 100;
-  return Number.isInteger(rounded) ? String(rounded) : String(rounded);
-};
+function loadForm() {
+  nodeNameInput.value = config.value.node_name || '';
+  latitudeInput.value = repeaterConfig.value.latitude || 0;
+  longitudeInput.value = repeaterConfig.value.longitude || 0;
+  advertIntervalInput.value = repeaterConfig.value.send_advert_interval_hours || 0;
+  directAdvertIntervalInput.value = getDirectAdvertIntervalHours() || 0;
+  const phm = meshConfig.value.path_hash_mode;
+  pathHashModeInput.value = phm === 0 || phm === 1 || phm === 2 ? phm + 1 : 1;
+}
 
-// Load current values into form
-watch(
-  [config, repeaterConfig, meshConfig],
-  () => {
-    if (!isEditing.value) {
-      nodeNameInput.value = config.value.node_name || '';
-      latitudeInput.value = repeaterConfig.value.latitude || 0;
-      longitudeInput.value = repeaterConfig.value.longitude || 0;
-      advertIntervalInput.value = repeaterConfig.value.send_advert_interval_hours || 0;
-      directAdvertIntervalInput.value = getDirectAdvertIntervalHours() || 0;
-      const phm = meshConfig.value.path_hash_mode;
-      pathHashModeInput.value = phm === 0 || phm === 1 || phm === 2 ? phm + 1 : 1;
-    }
+const hours = (value: unknown) =>
+  Number(value) === 0
+    ? t('settings.RepeaterSettings.disabled')
+    : t('settings.RepeaterSettings.hourCount', { count: value }, Number(value));
+
+const { isDirty, changes, reset } = useSettingsDraft({
+  state: () => ({
+    node_name: nodeNameInput.value,
+    path_hash_bytes: pathHashModeInput.value,
+    flood_advert_interval_hours: advertIntervalInput.value,
+    direct_advert_interval_hours: directAdvertIntervalInput.value,
+    latitude: latitudeInput.value,
+    longitude: longitudeInput.value,
+  }),
+  load: loadForm,
+  source: config,
+  labels: () =>
+    Object.fromEntries(
+      [
+        'node_name',
+        'path_hash_bytes',
+        'flood_advert_interval_hours',
+        'direct_advert_interval_hours',
+        'latitude',
+        'longitude',
+      ].map((path) => [path, t(`settings.RepeaterSettings.changes.${path}`)]),
+    ),
+  format: (path, value) => {
+    if (path === 'path_hash_bytes')
+      return t('settings.RepeaterSettings.byteCount', { count: value }, Number(value));
+    if (path.endsWith('_interval_hours')) return hours(value);
+    if (value === '' || value === undefined) return '—';
+    return String(value);
   },
-  { immediate: true },
-);
-
-const nodeName = computed(() => {
-  return config.value.node_name || t('settings.RepeaterSettings.notSet');
 });
 
 const localHash = computed(() => {
@@ -91,16 +111,6 @@ const publicKey = computed(() => {
   return key;
 });
 
-const latitude = computed(() => {
-  const lat = repeaterConfig.value.latitude;
-  return lat && lat !== 0 ? lat.toFixed(6) : t('settings.RepeaterSettings.notSet');
-});
-
-const longitude = computed(() => {
-  const lng = repeaterConfig.value.longitude;
-  return lng && lng !== 0 ? lng.toFixed(6) : t('settings.RepeaterSettings.notSet');
-});
-
 const mode = computed(() => {
   const m = repeaterConfig.value.mode;
   if (!m) return t('settings.RepeaterSettings.notSet');
@@ -110,47 +120,12 @@ const mode = computed(() => {
   return m;
 });
 
-const advertInterval = computed(() => {
-  const interval = repeaterConfig.value.send_advert_interval_hours;
-  if (interval === undefined) return t('settings.RepeaterSettings.notSet');
-  if (interval === 0) return t('settings.RepeaterSettings.disabled');
-  return t('settings.RepeaterSettings.hourCount', { count: interval });
-});
-
-const directAdvertInterval = computed(() => {
-  const interval = getDirectAdvertIntervalHours();
-  if (interval === undefined) return t('settings.RepeaterSettings.notSet');
-  if (interval === 0) return t('settings.RepeaterSettings.disabled');
-  const displayValue = formatHours(interval);
-  return t('settings.RepeaterSettings.hourCount', { count: Number(displayValue) });
-});
-
-const pathHashModeDisplay = computed(() => {
-  const phm = meshConfig.value.path_hash_mode;
-  if (phm === 0 || phm === 1 || phm === 2) return phm + 1 + (phm === 0 ? t('settings.RepeaterSettings.byte') : t('settings.RepeaterSettings.bytes'));
-  return t('settings.RepeaterSettings.notSet');
-});
-
-const startEditing = () => {
-  isEditing.value = true;
-  error.value = null;
-  successMessage.value = null;
-};
-
 const cancelEditing = () => {
-  isEditing.value = false;
   error.value = null;
-  // Reload values
-  nodeNameInput.value = config.value.node_name || '';
-  latitudeInput.value = repeaterConfig.value.latitude || 0;
-  longitudeInput.value = repeaterConfig.value.longitude || 0;
-  advertIntervalInput.value = repeaterConfig.value.send_advert_interval_hours || 0;
-  directAdvertIntervalInput.value = getDirectAdvertIntervalHours() || 0;
-  const phm = meshConfig.value.path_hash_mode;
-  pathHashModeInput.value = phm === 0 || phm === 1 || phm === 2 ? phm + 1 : 1;
+  reset();
 };
 
-const saveChanges = async () => {
+const saveChanges = async (): Promise<boolean> => {
   isSaving.value = true;
   error.value = null;
   successMessage.value = null;
@@ -169,14 +144,14 @@ const saveChanges = async () => {
     const data = response.data as any;
 
     if (data.message || data.persisted) {
-      successMessage.value = data.message || uiMessage('settings.RepeaterSettings.settingsSavedSuccessfully');
-      isEditing.value = false;
-
-      await systemStore.fetchStats();
-
+      await systemStore.fetchStats({ fresh: true });
+      reset();
+      successMessage.value =
+        data.message || uiMessage('settings.RepeaterSettings.settingsSavedSuccessfully');
       setTimeout(() => {
         successMessage.value = null;
       }, 3000);
+      return true;
     } else if (data.error) {
       error.value = data.error;
     } else {
@@ -189,6 +164,7 @@ const saveChanges = async () => {
   } finally {
     isSaving.value = false;
   }
+  return false;
 };
 
 const openMapPicker = () => {
@@ -294,7 +270,7 @@ const applyGeneratedKey = async () => {
       showKeygenDialog.value = false;
       successMessage.value =
         uiMessage('settings.RepeaterSettings.newIdentityKeyAppliedRestartTheRepeaterFor');
-      await systemStore.fetchStats();
+      await systemStore.fetchStats({ fresh: true });
       setTimeout(() => {
         successMessage.value = null;
       }, 8000);
@@ -310,13 +286,13 @@ const applyGeneratedKey = async () => {
 };
 
 const { showUnsavedModal, requestLeave, handleDiscard, handleSave, handleCancel } = useUnsavedChanges(
-  isEditing,
+  isDirty,
   isSaving,
   cancelEditing,
-  async () => { await saveChanges(); return !isEditing.value; },
+  saveChanges,
 );
 
-defineExpose({ requestLeave, isEditing });
+defineExpose({ requestLeave, isEditing: isDirty });
 </script>
 
 <template>
@@ -335,31 +311,6 @@ defineExpose({ requestLeave, isEditing });
       <div class="min-w-0">
         <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.RepeaterSettings.repeaterSettings') }}</h3>
         <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RepeaterSettings.configureRepeaterIdentityLocationAndNetworkSettings') }}</p>
-      </div>
-      <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0">
-        <button
-          v-if="!isEditing"
-          @click="startEditing"
-          class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
-        >
-          {{ t('settings.RepeaterSettings.editSettings') }}
-        </button>
-        <template v-else>
-          <button
-            @click="cancelEditing"
-            :disabled="isSaving"
-            class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
-          >
-            {{ t('settings.RepeaterSettings.cancel') }}
-          </button>
-          <button
-            @click="saveChanges"
-            :disabled="isSaving"
-            class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
-          >
-            {{ isSaving ? t('settings.RepeaterSettings.saving') : t('settings.RepeaterSettings.saveChanges') }}
-          </button>
-        </template>
       </div>
     </div>
 
@@ -390,14 +341,7 @@ defineExpose({ requestLeave, isEditing });
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
           >{{ t('settings.RepeaterSettings.nodeName') }}</span
         >
-        <div
-          v-if="!isEditing"
-          class="text-content-primary font-mono text-sm break-all"
-        >
-          {{ nodeName }}
-        </div>
         <input
-          v-else
           v-model="nodeNameInput"
           type="text"
           maxlength="50"
@@ -432,9 +376,8 @@ defineExpose({ requestLeave, isEditing });
             >{{ publicKey }}</span
           >
           <button
-            v-if="isEditing"
             @click="openKeygenDialog"
-            class="min-h-11 min-w-11 max-w-full flex-shrink-0 px-2 py-1 text-xs bg-primary/opacity-light hover:bg-primary/opacity-medium text-content-secondary dark:text-content-muted rounded border border-primary/opacity-medium transition-colors whitespace-nowrap"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm flex-shrink-0 whitespace-nowrap"
           >
             {{ t('settings.RepeaterSettings.generateNewKey') }}
           </button>
@@ -458,14 +401,7 @@ defineExpose({ requestLeave, isEditing });
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
           >{{ t('settings.RepeaterSettings.pathHashLength') }}</span
         >
-        <div
-          v-if="!isEditing"
-          class="text-content-primary font-mono text-sm"
-        >
-          {{ pathHashModeDisplay }}
-        </div>
         <select
-          v-else
           v-model.number="pathHashModeInput"
           class="cfg-select min-h-11 w-full sm:w-32"
         >
@@ -481,13 +417,7 @@ defineExpose({ requestLeave, isEditing });
           <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
             >{{ t('settings.RepeaterSettings.periodicAdvertisementInterval') }}</span
           >
-          <div
-            v-if="!isEditing"
-            class="text-content-primary font-mono text-sm sm:ml-4"
-          >
-            {{ advertInterval }}
-          </div>
-          <div v-else class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <input
               v-model.number="advertIntervalInput"
               type="number"
@@ -509,13 +439,7 @@ defineExpose({ requestLeave, isEditing });
           <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
             >{{ t('settings.RepeaterSettings.additionalDirectAdvertInterval') }}</span
           >
-          <div
-            v-if="!isEditing"
-            class="text-content-primary font-mono text-sm sm:ml-4"
-          >
-            {{ directAdvertInterval }}
-          </div>
-          <div v-else class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <input
               v-model.number="directAdvertIntervalInput"
               type="number"
@@ -538,9 +462,8 @@ defineExpose({ requestLeave, isEditing });
       <div class="pb-2">
         <h3 class="text-lg font-semibold text-content-primary mb-3">{{ t('settings.RepeaterSettings.locationSettings') }}</h3>
         <button
-          v-if="isEditing"
           @click="openMapPicker"
-          class="min-h-11 min-w-11 max-w-full btn-primary flex items-center gap-2"
+          class="min-h-11 min-w-11 max-w-full cfg-btn-primary flex items-center gap-2"
           :title="t('settings.RepeaterSettings.pickLocationOnMap')"
         >
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -553,12 +476,10 @@ defineExpose({ requestLeave, isEditing });
 
       <!-- Manual Latitude -->
       <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1">
-        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RepeaterSettings.manualLatitude') }}</span>
-        <div v-if="!isEditing" class="text-content-primary font-mono text-sm">
-          {{ latitude }}
-        </div>
+        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{
+          t('settings.RepeaterSettings.manualLatitude')
+        }}</span>
         <input
-          v-else
           v-model.number="latitudeInput"
           type="number"
           step="0.000001"
@@ -570,12 +491,10 @@ defineExpose({ requestLeave, isEditing });
 
       <!-- Manual Longitude -->
       <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 gap-1">
-        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RepeaterSettings.manualLongitude') }}</span>
-        <div v-if="!isEditing" class="text-content-primary font-mono text-sm">
-          {{ longitude }}
-        </div>
+        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{
+          t('settings.RepeaterSettings.manualLongitude')
+        }}</span>
         <input
-          v-else
           v-model.number="longitudeInput"
           type="number"
           step="0.000001"
@@ -585,6 +504,13 @@ defineExpose({ requestLeave, isEditing });
         />
       </div>
     </div>
+
+    <SaveBar
+      :changes="changes"
+      :saving="isSaving"
+      @save="saveChanges"
+      @discard="cancelEditing"
+    />
 
     <!-- Location Picker Modal -->
     <LocationPicker
@@ -725,14 +651,14 @@ defineExpose({ requestLeave, isEditing });
               <button
                 @click="applyGeneratedKey"
                 :disabled="keygenApplying"
-                class="min-h-11 min-w-11 max-w-full px-3 py-1.5 bg-accent-red/opacity-light hover:bg-accent-red/opacity-light text-white rounded-lg text-xs transition-colors disabled:opacity-50"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-danger cfg-btn-sm"
               >
                 {{ keygenApplying ? t('settings.RepeaterSettings.applying') : t('settings.RepeaterSettings.confirmReplaceKey') }}
               </button>
               <button
                 @click="showApplyConfirm = false"
                 :disabled="keygenApplying"
-                class="min-h-11 min-w-11 max-w-full btn-secondary-xs"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm"
               >
                 {{ t('settings.RepeaterSettings.cancel') }}
               </button>
@@ -744,7 +670,7 @@ defineExpose({ requestLeave, isEditing });
             <button
               @click="showKeygenDialog = false"
               :disabled="keygenGenerating"
-              class="min-h-11 min-w-11 max-w-full px-4 py-2 bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light text-content-primary rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light transition-colors"
+              class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
             >
               {{ t('settings.RepeaterSettings.close') }}
             </button>
@@ -752,7 +678,7 @@ defineExpose({ requestLeave, isEditing });
               v-if="!keygenResult"
               @click="generateKey"
               :disabled="!isValidPrefix || keygenGenerating"
-              class="min-h-11 min-w-11 max-w-full btn-primary"
+              class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
             >
               {{ keygenGenerating ? t('settings.RepeaterSettings.generating') : t('settings.RepeaterSettings.generate') }}
             </button>
@@ -762,7 +688,7 @@ defineExpose({ requestLeave, isEditing });
                   keygenResult = null;
                   keygenError = null;
                 "
-                class="min-h-11 min-w-11 max-w-full btn-primary"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
               >
                 {{ t('settings.RepeaterSettings.tryAgain') }}
               </button>

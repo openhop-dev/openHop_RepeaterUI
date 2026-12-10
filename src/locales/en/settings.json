@@ -172,7 +172,26 @@
     "on": "On",
     "penaltyBox2": "Penalty Box:",
     "gotIt": "Got it!",
-    "unknown": "UNKNOWN"
+    "unknown": "UNKNOWN",
+    "changes": {
+      "rate_limit_enabled": "Rate limiting",
+      "bucket_capacity": "Bucket capacity",
+      "refill_tokens": "Refill tokens",
+      "refill_interval_hours": "Refill interval",
+      "min_interval_minutes": "Minimum interval",
+      "penalty_enabled": "Penalty box",
+      "violation_threshold": "Violation threshold",
+      "violation_decay_hours": "Violation decay",
+      "base_penalty_hours": "Base penalty",
+      "penalty_multiplier": "Penalty multiplier",
+      "max_penalty_hours": "Max penalty",
+      "adaptive_enabled": "Adaptive limiting",
+      "ewma_alpha": "EWMA alpha",
+      "hysteresis_minutes": "Hysteresis",
+      "quiet_max": "Quiet max",
+      "normal_max": "Normal max",
+      "busy_max": "Busy max"
+    }
   },
   "AppearanceSettings": {
     "appearance": "Appearance",
@@ -308,7 +327,8 @@
     "addsARegionToTheListOnThe": "adds a region to the list on the left; it is created when you save.",
     "clickEditSettingsToAddADiscoveredRegion": "Click \"Edit Settings\" to add a discovered region to the list on the left.",
     "reportedBy": "Reported by {count} neighbour: {neighbors} | Reported by {count} neighbours: {neighbors}",
-    "neighborCount": "{count} neighbour | {count} neighbours"
+    "neighborCount": "{count} neighbour | {count} neighbours",
+    "notAvailableWhileSaving": "Not available while saving"
   },
   "DutyCycle": {
     "notSet": "Not set",
@@ -324,7 +344,8 @@
     "saving": "Saving...",
     "saveChanges": "Save Changes",
     "maxAirtime": "Max Airtime %",
-    "enforcement": "Enforcement"
+    "enforcement": "Enforcement",
+    "maxAirtimeChange": "Max airtime"
   },
   "LetsMeshSettings": {
     "intervalMustBeAWholeNumberOfHours": "Interval must be a whole number of hours.",
@@ -413,7 +434,12 @@
     "restartMessage": "Broker settings have been saved. A service restart is required for the changes to take effect.",
     "unnamed": "(unnamed)",
     "minutes": "{count}m",
-    "publishingHelp": "Periodically discovers zero-hop neighbours and their region scopes, then publishes the table to the {topic} topic. Enable it per broker in the broker editor above."
+    "publishingHelp": "Periodically discovers zero-hop neighbours and their region scopes, then publishes the table to the {topic} topic. Enable it per broker in the broker editor above.",
+    "saveOrDiscardYourChangesFirst": "Save or discard your changes first.",
+    "neighbourInterval": "Neighbour interval",
+    "addBrokerValue": "Add broker {p0}",
+    "editBrokerValue": "Edit broker {p0}",
+    "removeBrokerValue": "Remove broker {p0}"
   },
   "MemoryDebug": {
     "memory": "Memory",
@@ -633,7 +659,15 @@
     "type_number": "number",
     "type_boolean": "boolean",
     "type_channel_hashes": "channel_hashes",
-    "type_pubkeys": "pubkeys"
+    "type_pubkeys": "pubkeys",
+    "rules": "Rules",
+    "jsonNotValidYet": "JSON not valid yet",
+    "edited": "edited",
+    "publicKeyGroups": "Public Key Groups",
+    "ruleCountChange": "{from} → {count} rule | {from} → {count} rules",
+    "groupCountChange": "{from} → {count} group | {from} → {count} groups",
+    "fixTheRulesJsonBeforeHidingIt": "Fix the rules JSON before hiding it: {p0}",
+    "notValidJson": "not valid JSON"
   },
   "RadioFrontendSettings": {
     "femRxGainLna": "FEM RX Gain (LNA)",
@@ -655,7 +689,16 @@
     "appliedToTheModemOnSaveWithoutA": "Applied to the modem on Save, without a restart.",
     "thisRadioReportsNoFrontEndControlsThey": "This radio reports no front-end controls. They need MeshCore KISS firmware v2 or newer, or openHop modem firmware with RF front-end support, and FEM gain also needs a board that exposes it.",
     "agcResetInterval": "AGC Reset Interval",
-    "notAvailableOnThisBoard": "Not available on this board"
+    "notAvailableOnThisBoard": "Not available on this board",
+    "externalFrontEndReceiveAmplifier": "External front-end receive amplifier",
+    "externalFrontEndTransmitAmplifier": "External front-end transmit amplifier",
+    "appliedTheRadioSetTheAgcReset": "Applied. The radio set the AGC reset interval to {p0} s.",
+    "appliedToTheRadio": "Applied to the radio.",
+    "liveTuning": "Live tuning",
+    "appliesImmediately": "Applies immediately",
+    "sentToTheModemAsYouChangeIt": "Sent to the modem as you change it and saved once the modem confirms. No restart.",
+    "runningValue": "running: {p0}",
+    "liveTuningValue": "Live tuning: {p0}"
   },
   "RadioHardwareSettings": {
     "linuxSpidevSystemGpio": "Linux spidev + system GPIO",
@@ -815,7 +858,95 @@
     "ch341LocationRequired": "Hardware for radio \"{p0}\" (sx1262_ch341): with {p1} CH341 radios, set USB bus/address or serial_number so each adapter is unique. Pin numbers are per-adapter (both may use CS=0 once devices differ).",
     "airHelp": "Frequency / SF / bandwidth / power for {radio} only (not shared with other radios). Pick a preset or edit manually.",
     "hardwareHelp": "Board type, GPIO / SPI / USB / serial for {radio} only. Each radio must use distinct pins or adapters.",
-    "selectedRadioHelp": "Both {air} and {hardware} below apply only to this radio. Switch radios to configure the other one before Save."
+    "selectedRadioHelp": "Both {air} and {hardware} below apply only to this radio. Switch radios to configure the other one before Save.",
+    "fields": {
+      "radio_type": "Radio type",
+      "radio": {
+        "frequency": "Frequency",
+        "bandwidth": "Bandwidth",
+        "spreading_factor": "Spreading factor",
+        "coding_rate": "Coding rate",
+        "tx_power": "TX power",
+        "preamble_length": "Preamble"
+      },
+      "kiss": {
+        "port": "Serial port",
+        "baud_rate": "Baud rate"
+      },
+      "modem_usb": {
+        "port": "Serial port",
+        "baudrate": "Baud rate"
+      },
+      "modem_tcp": {
+        "host": "Host",
+        "port": "Port",
+        "token": "TCP token"
+      },
+      "sx1262": {
+        "bus_id": "SPI bus",
+        "cs_id": "SPI CS",
+        "cs_pin": "CS pin",
+        "reset_pin": "Reset pin",
+        "busy_pin": "Busy pin",
+        "irq_pin": "IRQ pin",
+        "txen_pin": "TX enable pin",
+        "rxen_pin": "RX enable pin",
+        "en_pin": "Power enable pin",
+        "en_pins": "Power enable pins",
+        "txled_pin": "TX LED pin",
+        "rxled_pin": "RX LED pin",
+        "use_dio2_rf": "DIO2 RF switch",
+        "use_dio3_tcxo": "DIO3 TCXO",
+        "dio3_tcxo_voltage": "TCXO voltage",
+        "is_waveshare": "Waveshare board"
+      },
+      "ch341": {
+        "vid": "CH341 VID",
+        "pid": "CH341 PID",
+        "bus": "USB bus",
+        "address": "USB address",
+        "serial_number": "USB serial"
+      }
+    },
+    "saveOrDiscardBeforeAddingASecondRadio": "Save or discard your changes before adding a second radio.",
+    "tokenSet": "set",
+    "txMode": "TX mode",
+    "originatedTraffic": "Originated traffic",
+    "removeTheSecondRadio": "Remove the second radio",
+    "backToOneRadio": "back to one radio",
+    "setUpMultiRadio": "Set up multi-radio",
+    "addRadioValue": "Add radio {p0}",
+    "removeRadioValue": "Remove radio {p0}",
+    "radioSetup": "Radio setup",
+    "edited": "edited",
+    "routing": "Routing",
+    "multiRadioIntro": "{p0} radios on one fabric. Live tuning applies immediately; channel, connection and routing changes are saved together and take effect after a restart.",
+    "singleRadioIntro": "The radio this repeater uses. Live tuning applies immediately; connection changes are saved and take effect after a restart.",
+    "newMultiRadioSetupNotSavedYet": "New multi-radio setup, not saved yet. Give each radio its own hardware (distinct GPIO, USB adapter or serial port), choose how they share traffic under Routing, then save.",
+    "savingGoesBackToASingleRadio": "Saving goes back to a single radio. Discard to keep the current radios.",
+    "radios": "Radios",
+    "defaultTxBadge": "Default TX",
+    "needsHardwareSettings": "Needs hardware settings",
+    "newRadioId": "New radio id",
+    "newRadioIdPlaceholder": "new radio id",
+    "fabric": "Fabric",
+    "defaultTxValue": "default TX {p0}",
+    "goBackToOneRadio": "Go back to one radio",
+    "makeDefaultTx": "Make default TX",
+    "removeRadio": "Remove radio",
+    "channel": "Channel",
+    "preset": "Preset",
+    "custom": "Custom",
+    "connection": "Connection",
+    "noneTheModemAcceptsAnyClient": "None — the modem accepts any client",
+    "nativeSpiCsShort": "-1 = native SPI CS",
+    "addASecondRadio": "Add a second radio",
+    "runTwoRadiosOnOneFabric": "Run two radios on one fabric, on the same channel or as a backhaul on another band.",
+    "takesEffectAfterARestart": "Takes effect after a restart",
+    "restartToApply": "Restart to apply",
+    "customSerialDevicePath": "Custom serial device path",
+    "useOneRadio": "Use one radio",
+    "savingRemovesTheRadioList": "Saving removes the radio list and these routing options. The repeater then runs one radio from the top-level settings, which match the default TX radio as last saved."
   },
   "RadioSettings": {
     "notSet": "Not set",
@@ -856,7 +987,15 @@
     "notCalibrated": "Not calibrated",
     "minThreshold": "Min Threshold",
     "restartQuestion": "Restart Now?",
-    "confirmSave": "I Understand, Save Changes"
+    "confirmSave": "I Understand, Save Changes",
+    "saveOrDiscardBeforeSwitchingRadios": "Save or discard your changes before switching radios.",
+    "changes": {
+      "frequency": "Frequency",
+      "spreading_factor": "Spreading factor",
+      "bandwidth": "Bandwidth",
+      "tx_power": "TX power",
+      "coding_rate": "Coding rate"
+    }
   },
   "RepeaterSettings": {
     "notSet": "Not set",
@@ -930,7 +1069,16 @@
     "prefixLabel": "Hex Prefix (1-{max} characters)",
     "invalidPrefix": "Enter 1-{max} valid hex characters (0-9, A-F)",
     "searchingPrefix": "Searching for key with prefix \"{prefix}\"...",
-    "foundAfter": "Key found in {count} attempts"
+    "foundAfter": "Key found in {count} attempts",
+    "byteCount": "{count} byte | {count} bytes",
+    "changes": {
+      "node_name": "Node name",
+      "path_hash_bytes": "Path hash length",
+      "flood_advert_interval_hours": "Advert interval",
+      "direct_advert_interval_hours": "Direct advert interval",
+      "latitude": "Latitude",
+      "longitude": "Longitude"
+    }
   },
   "SensorManagerSettings": {
     "failedToLoadSensorData": "Failed to load sensor data",
@@ -1146,7 +1294,20 @@
         }
       }
     },
-    "hardwareStats": "Hardware Stats"
+    "hardwareStats": "Hardware Stats",
+    "changes": {
+      "enabled": "Sensors",
+      "poll_interval_seconds": "Poll interval",
+      "auto_install_packages": "Auto-install packages"
+    },
+    "addSensorValue": "Add sensor {p0}",
+    "sensorValue": "Sensor {p0}",
+    "editSensorValue": "Edit sensor {p0}",
+    "removeSensorValue": "Remove sensor {p0}",
+    "newSensorValue": "New sensor {p0}",
+    "unnamed": "(unnamed)",
+    "notAddedYet": "not added yet",
+    "finishOrCancelTheNewSensorBeforeSaving": "Finish or cancel the new sensor before saving."
   },
   "TransmissionDelays": {
     "notSet": "Not set",
@@ -1192,7 +1353,18 @@
     "retry": "Retry",
     "noRegionsFound": "No regions found",
     "clickEditSettingsThenAddRegionToGet": "Click \"Edit Settings\" then \"Add Region\" to get started",
-    "toAddAChildRegionClickOnA": "To add a child region, click on a region to select it, then click \"Add Region\"."
+    "toAddAChildRegionClickOnA": "To add a child region, click on a region to select it, then click \"Add Region\".",
+    "clickAddRegionToGetStarted": "Click \"Add Region\" to get started",
+    "removeRegionValue": "Remove region {p0}",
+    "addRegionValue": "Add region {p0}",
+    "floodValue": "flood {p0}",
+    "renameRegionValue": "Rename region {p0}",
+    "regionFloodValue": "Region {p0} flood",
+    "regionTransportKeyValue": "Region {p0} transport key",
+    "changed": "changed",
+    "unscopedFloodPolicyChange": "Unscoped flood policy",
+    "defaultRegionChange": "Default region",
+    "completeOrCancelTheOpenKeyEdit": "Complete or cancel the open key edit before saving."
   },
   "WebSettings": {
     "webOptions": "Web Options",

@@ -94,5 +94,11 @@
   "radioInitFailed": "Radio initialization failed",
   "chatNodes": "Chat Node | Chat Nodes",
   "repeaters": "Repeater | Repeaters",
-  "roomServers": "Room Server | Room Servers"
+  "roomServers": "Room Server | Room Servers",
+  "unsavedChangeCount": "{n} unsaved change | {n} unsaved changes",
+  "unsavedChanges": "Unsaved changes",
+  "moreChanges": "+{n} more",
+  "saveChanges": "Save Changes",
+  "on": "on",
+  "off": "off"
 }

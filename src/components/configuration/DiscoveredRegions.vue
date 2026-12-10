@@ -131,7 +131,11 @@ const reportedBy = (region: DiscoveredRegion) =>
             class="min-h-11 min-w-11 max-w-full flex items-center justify-center w-6 h-6 flex-shrink-0 rounded-full text-accent-green hover:bg-accent-green/opacity-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             :disabled="!canAdd"
             :aria-label="t('settings.DiscoveredRegions.addRegionValue', { p0: region.name })"
-            :title="canAdd ? t('settings.DiscoveredRegions.addValueToTheRegionList', { p0: region.name }) : t('settings.DiscoveredRegions.clickEditSettingsFirst')"
+            :title="
+              canAdd
+                ? t('settings.DiscoveredRegions.addValueToTheRegionList', { p0: region.name })
+                : t('settings.DiscoveredRegions.notAvailableWhileSaving')
+            "
             @click="emit('add', region.name)"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -146,12 +150,8 @@ const reportedBy = (region: DiscoveredRegion) =>
         </li>
       </ul>
       <p class="text-content-muted text-xs">
-        <template v-if="canAdd">
-          <span class="text-accent-green font-medium">+</span> {{ t('settings.DiscoveredRegions.addsARegionToTheListOnThe') }}
-        </template>
-        <template v-else>
-          {{ t('settings.DiscoveredRegions.clickEditSettingsToAddADiscoveredRegion') }}
-        </template>
+        <span class="text-accent-green font-medium">+</span>
+        {{ t('settings.DiscoveredRegions.addsARegionToTheListOnThe') }}
       </p>
     </template>
   </div>
