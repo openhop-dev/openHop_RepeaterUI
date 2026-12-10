@@ -6,6 +6,7 @@ import { useDataService } from '@/stores/dataService';
 import ApiService from '@/utils/api';
 import { usage } from './fixtures/networkUsage';
 import type { NetworkUsage } from '@/utils/networkUsage';
+import { setLocale } from '@/i18n';
 
 vi.mock('@/utils/api', () => ({ default: { getNetworkUsage: vi.fn() } }));
 let wrapper: VueWrapper;
@@ -24,6 +25,19 @@ afterEach(() => {
 const render = () => (wrapper = mount(NetworkUsageCard));
 
 describe('usage card', () => {
+  it('switches language without replacing the selected interface or fetching again', async () => {
+    render();
+    await flushPromises();
+    await wrapper.get('select[aria-label="Network interface"]').setValue('net:eth0');
+    const before = vi.mocked(ApiService.getNetworkUsage).mock.calls.length;
+    setLocale('de');
+    await flushPromises();
+    expect(wrapper.get('h3').text()).toBe('Netzwerk- und MQTT-Nutzung');
+    expect((wrapper.get('select[aria-label="Netzwerkschnittstelle"]').element as HTMLSelectElement).value).toBe('net:eth0');
+    expect(wrapper.get('[data-testid="mqtt-total"]').text()).toContain('5 Nachrichten');
+    expect(ApiService.getNetworkUsage).toHaveBeenCalledTimes(before);
+  });
+
   it('auto-selects a recommended interface once and never replaces a manual choice', async () => {
     vi.mocked(ApiService.getNetworkUsage).mockImplementation(async (hours) => ({
       ...usage(hours),

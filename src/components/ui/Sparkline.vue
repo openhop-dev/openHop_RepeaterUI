@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+const { t } = useI18n();
 /**
  * Sparkline.vue
  *
@@ -169,7 +171,7 @@ const svgId = computed(() => `sparkline-${props.title.replace(/\s+/g, '-').toLow
 
       <!-- Error with retry -->
       <div v-else-if="error" class="chart-error">
-        <button class="chart-retry-btn" @click="emit('retry')">↺ Retry</button>
+        <button class="chart-retry-btn" @click="emit('retry')">{{ t('interface.retrySparkline') }}</button>
       </div>
 
       <!-- Center text (percentage) -->
@@ -236,9 +238,16 @@ const svgId = computed(() => `sparkline-${props.title.replace(/\s+/g, '-').toLow
 
 .card-header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: space-between;
   align-items: baseline;
   margin-bottom: 8px;
+}
+
+.card-header > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .card-title {
@@ -267,6 +276,8 @@ const svgId = computed(() => `sparkline-${props.title.replace(/\s+/g, '-').toLow
 }
 
 .card-value {
+  overflow-wrap: anywhere;
+  max-width: 100%;
   font-size: 22px;
   font-weight: 700;
   line-height: 1;

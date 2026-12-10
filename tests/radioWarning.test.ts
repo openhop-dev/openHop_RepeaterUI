@@ -3,12 +3,19 @@ import { createPinia, setActivePinia } from 'pinia';
 import { useSystemStore } from '@/stores/system';
 import { getRadioWarning } from '@/utils/radioWarning';
 import type { SystemStats } from '@/types/api';
+import { i18n, setLocale } from '@/i18n';
 
 function stats(fields: Partial<SystemStats>): SystemStats {
   return { version: 'test', core_version: 'test', ...fields };
 }
 
 describe('radio warning', () => {
+  it('localizes warning presentation while preserving modem identities and backend diagnostics', () => {
+    setLocale('de');
+    const warning = getRadioWarning(stats({ modem_disconnected: ['field: modem_tcp'], radio_error: 'raw: E_TIMEOUT' }), i18n.global.t);
+    expect(warning?.title).toBe('Modem getrennt (field: modem_tcp)');
+    expect(warning?.details).toBe('raw: E_TIMEOUT. Prüfen Sie die TCP-Verbindung.');
+  });
   it('updates and clears from realtime modem vitals without losing config', () => {
     setActivePinia(createPinia());
     const system = useSystemStore();

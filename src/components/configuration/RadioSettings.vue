@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useUiMessageRef, uiMessage } from '@/composables/useScreenMessages';
 import { ref, computed, watch, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useSystemStore } from '@/stores/system';
@@ -12,6 +14,8 @@ import SaveBar from '@/components/ui/SaveBar.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { useMultiRadioConfig } from '@/composables/useMultiRadioConfig';
 import { useSettingsDraft } from '@/composables/useSettingsDraft';
+
+const { t } = useI18n();
 
 const router = useRouter();
 const systemStore = useSystemStore();
@@ -35,7 +39,7 @@ const radioConfig = computed(() => activeRadioAirConfig.value || {});
 const cadConfig = computed(() => (systemStore.stats?.config?.radio as any)?.cad ?? {});
 
 const isSaving = ref(false);
-const error = ref<string | null>(null);
+const error = useUiMessageRef(t, null);
 const showRestartModal = ref(false);
 const selectedPrefillPreset = ref('');
 const showPrefillPicker = ref(false);
@@ -87,13 +91,13 @@ const { isDirty, changes, reset } = useSettingsDraft({
   }),
   load: () => loadFormFromConfig(radioConfig.value || {}),
   source: radioConfig,
-  labels: {
-    frequency: 'Frequency',
-    spreading_factor: 'Spreading factor',
-    bandwidth: 'Bandwidth',
-    tx_power: 'TX power',
-    coding_rate: 'Coding rate',
-  },
+  labels: () => ({
+    frequency: t('settings.RadioSettings.changes.frequency'),
+    spreading_factor: t('settings.RadioSettings.changes.spreading_factor'),
+    bandwidth: t('settings.RadioSettings.changes.bandwidth'),
+    tx_power: t('settings.RadioSettings.changes.tx_power'),
+    coding_rate: t('settings.RadioSettings.changes.coding_rate'),
+  }),
   format: (path, value) => {
     if (path === 'frequency') return `${Number(value).toFixed(3)} MHz`;
     if (path === 'bandwidth') return `${value} kHz`;
@@ -109,7 +113,7 @@ watch(effectiveSelectedId, () => ensureSelection());
 
 const formattedPreambleLength = computed(() => {
   const preamble = radioConfig.value.preamble_length;
-  return preamble ? preamble + ' symbols' : 'Not set';
+  return preamble ? preamble + t('settings.RadioSettings.symbols') : t('settings.RadioSettings.notSet');
 });
 
 onMounted(() => {
@@ -123,10 +127,10 @@ const applyPresetToForm = (preset: { frequency: string; spreading_factor: string
   codingRate.value = preset.coding_rate ? Number(preset.coding_rate) : 0;
 };
 
-const formatPresetFrequency = (preset: { frequency: string }) => (preset.frequency ? `${Number(preset.frequency).toFixed(3)} MHz` : 'Not set');
-const formatPresetBandwidth = (preset: { bandwidth: string }) => (preset.bandwidth ? `${Number(preset.bandwidth).toFixed(1)} kHz` : 'Not set');
-const formatPresetSpreadingFactor = (preset: { spreading_factor: string }) => preset.spreading_factor || 'Not set';
-const formatPresetCodingRate = (preset: { coding_rate: string }) => (preset.coding_rate ? `4/${preset.coding_rate}` : 'Not set');
+const formatPresetFrequency = (preset: { frequency: string }) => (preset.frequency ? `${Number(preset.frequency).toFixed(3)} MHz` : t('settings.RadioSettings.notSet'));
+const formatPresetBandwidth = (preset: { bandwidth: string }) => (preset.bandwidth ? `${Number(preset.bandwidth).toFixed(1)} kHz` : t('settings.RadioSettings.notSet'));
+const formatPresetSpreadingFactor = (preset: { spreading_factor: string }) => preset.spreading_factor || t('settings.RadioSettings.notSet');
+const formatPresetCodingRate = (preset: { coding_rate: string }) => (preset.coding_rate ? `4/${preset.coding_rate}` : t('settings.RadioSettings.notSet'));
 
 const applySelectedPreset = () => {
   error.value = null;
@@ -165,7 +169,7 @@ const saveChanges = async ({ silent = false }: { silent?: boolean } = {}): Promi
 
   try {
     if (txPower.value < -9 || txPower.value > 22) {
-      error.value = 'TX Power must be between -9 and +22 dBm for SX1262';
+      error.value = uiMessage('settings.RadioSettings.txPowerMustBeBetween9And22');
       return false;
     }
 
@@ -195,12 +199,12 @@ const saveChanges = async ({ silent = false }: { silent?: boolean } = {}): Promi
     } else if (data.error) {
       error.value = data.error;
     } else {
-      error.value = 'Unknown response from server';
+      error.value = uiMessage('settings.RadioSettings.unknownResponseFromServer');
     }
   } catch (err: unknown) {
     console.error('Failed to update radio settings:', err);
     const e = err as { response?: { data?: { error?: string } } };
-    error.value = e.response?.data?.error || 'Failed to update settings';
+    error.value = e.response?.data?.error || uiMessage('settings.RadioSettings.failedToUpdateSettings');
   } finally {
     isSaving.value = false;
   }
@@ -254,14 +258,14 @@ defineExpose({ requestLeave, isEditing: isDirty });
 <template>
   <RestartModal
     v-model="showRestartModal"
-    title="Radio Settings Changes require a restart."
-    message="Restart Now?"
+    :title="t('settings.RadioSettings.radioSettingsChangesRequireARestart')"
+    :message="t('settings.RadioSettings.restartQuestion')"
   />
 
   <UnsavedChangesModal
     :show="showUnsavedModal"
     :is-saving="isSaving"
-    label="Radio Settings"
+    :label="t('settings.RadioSettings.radioSettings')"
     @discard="handleDiscard"
     @save="handleSave"
     @cancel="handleCancel"
@@ -271,25 +275,25 @@ defineExpose({ requestLeave, isEditing: isDirty });
     :show="showTxPowerNoticeModal"
     :confirmed="txPowerNoticeConfirmed"
     :busy="isSaving"
-    action-label="I Understand, Save Changes"
+    :action-label="t('settings.RadioSettings.confirmSave')"
     @update:show="(v) => (v ? (showTxPowerNoticeModal = true) : closeTxPowerNotice())"
     @update:confirmed="(v) => (txPowerNoticeConfirmed = v)"
     @confirm="confirmNoticeAndSave"
   />
 
-  <div class="space-y-12">
+  <div class="min-w-0 max-w-full space-y-12">
     <!-- Page Heading -->
     <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div>
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">Radio Settings</h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Configure LoRa radio parameters and frequency presets<span v-if="isMultiRadio"> for the selected radio</span></p>
+      <div class="min-w-0">
+        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.RadioSettings.radioSettings') }}</h3>
+        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioSettings.configureLoraRadioParametersAndFrequencyPresets') }}<span v-if="isMultiRadio"> {{ t('settings.RadioSettings.forTheSelectedRadio') }}</span></p>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
         <button
           @click="showPrefillPicker = !showPrefillPicker"
-          class="cfg-btn-secondary"
+          class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
         >
-          Prefill Preset
+          {{ t('settings.RadioSettings.prefillPreset') }}
         </button>
       </div>
     </div>
@@ -297,31 +301,31 @@ defineExpose({ requestLeave, isEditing: isDirty });
     <!-- Multi-radio selector (only when config.radios[] is present) -->
     <div
       v-if="isMultiRadio"
-      class="cfg-section rounded-xl border border-stroke-subtle dark:border-stroke/opacity-light p-3 sm:p-4 space-y-3"
+      class="cfg-section min-w-0 max-w-full rounded-xl border border-stroke-subtle dark:border-stroke/opacity-light p-3 sm:p-4 space-y-3"
     >
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
-          <div class="text-sm font-semibold text-content-primary">Active radio</div>
+          <div class="text-sm font-semibold text-content-primary">{{ t('settings.RadioSettings.activeRadio') }}</div>
           <div class="text-xs text-content-muted">
-            Edit LoRa air settings for one radios[] entry. Default TX:
+            {{ t('settings.RadioSettings.editLoraAirSettingsForOneRadiosEntry') }}
             <span class="font-mono">{{ defaultRadioId }}</span>
-            · mode
+            {{ t('settings.RadioSettings.mode') }}
             <span class="font-mono">{{ txMode }}</span>
           </div>
         </div>
         <select
-          class="cfg-select w-full sm:w-64"
+          class="cfg-select min-h-11 w-full sm:w-64"
           :value="effectiveSelectedId"
           :disabled="isDirty"
           @change="selectRadio(($event.target as HTMLSelectElement).value)"
         >
           <option v-for="opt in radioOptions" :key="opt.id" :value="opt.id">
-            {{ opt.id }}{{ opt.isDefault ? ' (default)' : '' }} — {{ opt.radio_type }}
+            {{ opt.id }}{{ opt.isDefault ? t('settings.RadioSettings.default') : '' }} — {{ opt.radio_type }}
           </option>
         </select>
       </div>
       <p v-if="isDirty" class="text-xs text-content-muted">
-        Save or discard your changes before switching radios.
+        {{ t('settings.RadioSettings.saveOrDiscardBeforeSwitchingRadios') }}
       </p>
     </div>
 
@@ -331,29 +335,29 @@ defineExpose({ requestLeave, isEditing: isDirty });
     </div>
 
     <!-- Radio Settings -->
-    <div class="cfg-section space-y-3">
+    <div class="cfg-section min-w-0 max-w-full space-y-3">
       <Transition name="fade">
         <div
           v-if="showPrefillPicker"
           class="modal-backdrop"
           @click.self="showPrefillPicker = false"
         >
-          <div class="w-full max-w-3xl rounded-3xl border border-stroke-subtle dark:border-white/opacity-light bg-white dark:bg-surface-elevated shadow-[0_20px_80px_color-mix(in_srgb,var(--color-shadow-strong)_35%,transparent)] overflow-hidden">
+          <div class="w-full max-w-3xl max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl border border-stroke-subtle dark:border-white/opacity-light bg-white dark:bg-surface-elevated shadow-[0_20px_80px_color-mix(in_srgb,var(--color-shadow-strong)_35%,transparent)] ">
             <div class="flex items-start justify-between gap-3 p-5 border-b border-stroke-subtle dark:border-white/opacity-light">
               <div>
                 <div class="text-content-primary font-semibold text-base">
-                  Prefill from preset
+                  {{ t('settings.RadioSettings.prefillFromPreset') }}
                 </div>
                 <div class="text-content-muted text-xs mt-1">
-                  Pick a preset to load its radio values into the form.
+                  {{ t('settings.RadioSettings.pickAPresetToLoadItsRadioValues') }}
                 </div>
               </div>
               <button
                 type="button"
-                class="cfg-btn-secondary"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
                 @click="showPrefillPicker = false"
               >
-                Close
+                {{ t('settings.RadioSettings.close') }}
               </button>
             </div>
 
@@ -380,7 +384,7 @@ defineExpose({ requestLeave, isEditing: isDirty });
                         v-if="selectedPrefillPreset === preset.title"
                         class="inline-flex items-center rounded-full bg-primary/opacity-light text-primary text-[10px] font-semibold px-2 py-0.5"
                       >
-                        Selected
+                        {{ t('settings.RadioSettings.selected') }}
                       </span>
                     </div>
                     <div class="text-content-secondary dark:text-content-muted text-xs mt-1 line-clamp-2">
@@ -390,7 +394,7 @@ defineExpose({ requestLeave, isEditing: isDirty });
 
                   <div class="flex flex-wrap justify-end gap-2 shrink-0 text-[11px] font-mono">
                     <span class="rounded-full bg-background-mute dark:bg-black/opacity-medium px-2 py-1 text-content-secondary dark:text-content-muted">
-                      Freq {{ formatPresetFrequency(preset) }}
+                      {{ t('settings.RadioSettings.freq') }} {{ formatPresetFrequency(preset) }}
                     </span>
                     <span class="rounded-full bg-background-mute dark:bg-black/opacity-medium px-2 py-1 text-content-secondary dark:text-content-muted">
                       SF {{ formatPresetSpreadingFactor(preset) }}
@@ -414,16 +418,16 @@ defineExpose({ requestLeave, isEditing: isDirty });
         class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1"
       >
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-          >Frequency</span
+          >{{ t('settings.RadioSettings.frequency') }}</span
         >
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input
             v-model.number="frequencyMHz"
             type="number"
             step="0.001"
             min="100"
             max="1000"
-            class="cfg-input w-32"
+            class="cfg-input min-h-11 w-32"
           />
           <span class="text-content-muted text-sm">MHz</span>
         </div>
@@ -434,12 +438,12 @@ defineExpose({ requestLeave, isEditing: isDirty });
         class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1"
       >
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-          >Spreading Factor</span
+          >{{ t('settings.RadioSettings.spreadingFactor') }}</span
         >
         <div>
           <select
             v-model.number="spreadingFactor"
-            class="cfg-select"
+            class="cfg-select min-h-11"
           >
             <option v-for="sf in [5, 6, 7, 8, 9, 10, 11, 12]" :key="sf" :value="sf">
               {{ sf }}
@@ -453,12 +457,12 @@ defineExpose({ requestLeave, isEditing: isDirty });
         class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1"
       >
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-          >Bandwidth</span
+          >{{ t('settings.RadioSettings.bandwidth') }}</span
         >
         <div>
           <select
             v-model.number="bandwidthKHz"
-            class="cfg-select"
+            class="cfg-select min-h-11"
           >
             <option v-for="bw in bandwidthOptions" :key="bw.value" :value="bw.value">
               {{ bw.label }}
@@ -472,15 +476,15 @@ defineExpose({ requestLeave, isEditing: isDirty });
         class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1"
       >
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-          >TX Power</span
+          >{{ t('settings.RadioSettings.txPower') }}</span
         >
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input
             v-model.number="txPower"
             type="number"
             min="-9"
             max="22"
-            class="cfg-input w-20"
+            class="cfg-input min-h-11 w-20"
           />
           <span class="text-content-muted text-sm">dBm</span>
         </div>
@@ -491,12 +495,12 @@ defineExpose({ requestLeave, isEditing: isDirty });
         class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1"
       >
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-          >Coding Rate</span
+          >{{ t('settings.RadioSettings.codingRate') }}</span
         >
         <div>
           <select
             v-model.number="codingRate"
-            class="cfg-select"
+            class="cfg-select min-h-11"
           >
             <option :value="5">4/5</option>
             <option :value="6">4/6</option>
@@ -509,7 +513,7 @@ defineExpose({ requestLeave, isEditing: isDirty });
       <!-- Preamble Length (Read-only) -->
       <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 gap-1">
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-          >Preamble Length</span
+          >{{ t('settings.RadioSettings.preambleLength') }}</span
         >
         <span class="text-content-primary font-mono text-sm">{{
           formattedPreambleLength
@@ -518,16 +522,16 @@ defineExpose({ requestLeave, isEditing: isDirty });
     </div>
 
     <!-- CAD Calibration Section -->
-    <div class="cfg-section space-y-3">
+    <div class="cfg-section min-w-0 max-w-full space-y-3">
       <!-- Section header -->
       <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div>
-          <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">CAD Calibration</h3>
-          <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Channel Activity Detection: Run Calibration to update</p>
-          <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm mt-1">These settings tune the receivers ability to detect channel status prior to transmission</p>
+          <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.RadioSettings.cadCalibration') }}</h3>
+          <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioSettings.channelActivityDetectionRunCalibrationToUpdate') }}</p>
+          <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm mt-1">{{ t('settings.RadioSettings.theseSettingsTuneTheReceiversAbilityToDetect') }}</p>
         </div>
-        <button @click="router.push('/cad-calibration')" class="cfg-btn-secondary shrink-0">
-          Run Calibration
+        <button @click="router.push('/cad-calibration')" class="min-h-11 min-w-11 max-w-full cfg-btn-secondary shrink-0">
+          {{ t('settings.RadioSettings.runCalibration') }}
         </button>
       </div>
 
@@ -535,17 +539,17 @@ defineExpose({ requestLeave, isEditing: isDirty });
 
       <!-- Peak Threshold -->
       <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1">
-        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Peak Threshold</span>
+        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioSettings.peakThreshold') }}</span>
         <span class="text-content-primary font-mono text-sm">
-          {{ cadConfig.peak_threshold ?? 'Not calibrated' }}
+          {{ cadConfig.peak_threshold ?? t('settings.RadioSettings.notCalibrated') }}
         </span>
       </div>
 
       <!-- Min Threshold -->
       <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 gap-1">
-        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Min Threshold</span>
+        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioSettings.minThreshold') }}</span>
         <span class="text-content-primary font-mono text-sm">
-          {{ cadConfig.min_threshold ?? 'Not calibrated' }}
+          {{ cadConfig.min_threshold ?? t('settings.RadioSettings.notCalibrated') }}
         </span>
       </div>
     </div>

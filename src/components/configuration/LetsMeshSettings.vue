@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useUiMessageRef, uiMessage, type ScreenMessage } from '@/composables/useScreenMessages';
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useSystemStore } from '@/stores/system';
 import ApiService from '@/utils/api';
@@ -8,6 +10,8 @@ import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
 import SaveBar, { type SaveBarChange } from '@/components/ui/SaveBar.vue';
 import { diffChanges, formatChangeValue } from '@/utils/changeSet';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+
+const { t, locale } = useI18n();
 
 const systemStore = useSystemStore();
 const mqttConfig = computed(() => systemStore.stats?.config?.mqtt_brokers || {});
@@ -28,7 +32,7 @@ const BROKER_TEMPLATES = ref<BrokerTemplate[]>([]);
 // difference between "still loading", "no presets available", and "the
 // repeater doesn't support this endpoint yet".
 const templatesLoading = ref(false);
-const templatesError = ref('');
+const templatesError = useUiMessageRef(t, '');
 // Per-template expansion state for the per-broker chooser. A template with
 // multiple brokers can be expanded by clicking its chevron; the default row
 // click still adds every broker in the template at once.
@@ -61,7 +65,7 @@ function cloneBroker(b: CustomBroker): CustomBroker {
 
 // ── Save state ────────────────────────────────────────────────────────────
 const isSaving = ref(false);
-const errorMsg = ref('');
+const errorMsg = useUiMessageRef(t, '');
 const showRestartModal = ref(false);
 
 
@@ -106,9 +110,9 @@ const neighborsIntervalInput = ref(NEIGHBORS_DEFAULT_INTERVAL_HOURS);
 
 const neighborsIntervalError = computed(() => {
   const v = neighborsIntervalInput.value;
-  if (!Number.isFinite(v) || !Number.isInteger(v)) return 'Interval must be a whole number of hours.';
+  if (!Number.isFinite(v) || !Number.isInteger(v)) return t('settings.LetsMeshSettings.intervalMustBeAWholeNumberOfHours');
   if (v < NEIGHBORS_MIN_INTERVAL_HOURS || v > NEIGHBORS_MAX_INTERVAL_HOURS) {
-    return `Interval must be between ${NEIGHBORS_MIN_INTERVAL_HOURS} and ${NEIGHBORS_MAX_INTERVAL_HOURS} hours.`;
+    return t('settings.LetsMeshSettings.intervalMustBeBetweenValueAndValueHours', { p0: NEIGHBORS_MIN_INTERVAL_HOURS, p1: NEIGHBORS_MAX_INTERVAL_HOURS });
   }
   return '';
 });
@@ -158,15 +162,15 @@ async function fetchStatus() {
 // Which brokers have opted in — drives the "no broker opted in" hint, since the
 // master switch alone publishes nothing.
 const neighborsBrokerNames = computed(() =>
-  customBrokers.value.filter(b => b.enabled && b.neighbors).map(b => b.name || '(unnamed)'),
+  customBrokers.value.filter(b => b.enabled && b.neighbors).map(b => b.name || t('settings.LetsMeshSettings.unnamed')),
 );
 
 function formatDuration(totalSeconds: number): string {
   const secs = Math.max(0, Math.floor(totalSeconds));
   const hours = Math.floor(secs / 3600);
   const mins = Math.floor((secs % 3600) / 60);
-  if (hours >= 1) return `${hours}h ${mins}m`;
-  if (mins >= 1) return `${mins}m`;
+  if (hours >= 1) return t('settings.LetsMeshSettings.valueHValueM', { p0: hours, p1: mins });
+  if (mins >= 1) return t('settings.LetsMeshSettings.minutes', { count: mins });
   return `${secs}s`;
 }
 
@@ -181,18 +185,18 @@ const neighborsPhaseLabel = computed(() => {
   const n = status.value?.neighbors;
   if (!n) return '';
   switch (n.phase) {
-    case 'active': return 'Publishing now';
-    case 'due': return 'Due — next cycle';
+    case 'active': return t('settings.LetsMeshSettings.publishingNow');
+    case 'due': return t('settings.LetsMeshSettings.dueNextCycle');
     case 'scheduled':
       return n.secs_until_next === null
-        ? 'Scheduled'
-        : `Next in ${formatDuration(n.secs_until_next)}`;
+        ? t('settings.LetsMeshSettings.scheduled')
+        : t('settings.LetsMeshSettings.nextInValue', { p0: formatDuration(n.secs_until_next) });
     default:
       // `disabled` covers both the master switch being off and no broker having
       // opted in. A live opt-in with the phase still disabled means the former.
       return liveNeighborsBrokers.value
-        ? 'Disabled — master switch off'
-        : 'Idle — no broker opted in';
+        ? t('settings.LetsMeshSettings.disabledMasterSwitchOff')
+        : t('settings.LetsMeshSettings.idleNoBrokerOptedIn');
   }
 });
 
@@ -200,24 +204,25 @@ const neighborsLastPublish = computed(() => {
   const at = status.value?.neighbors?.last_publish_at;
   if (!at) return '';
   // Backend sends epoch seconds (time.time()); JS wants milliseconds.
-  return new Date(at * 1000).toLocaleString();
+  return new Date(at * 1000).toLocaleString(locale.value);
 });
 
 // ── Manual cycle trigger ──────────────────────────────────────────────────
 const isTriggering = ref(false);
-const triggerMsg = ref('');
-const triggerError = ref('');
+const triggerMsg = useUiMessageRef(t, '');
+const triggerError = useUiMessageRef(t, '');
 
 // Why the button is unavailable, or '' when it can be pressed. The trigger acts
 // on the *running* config, so an open edit is blocked rather than silently
 // running the last-saved settings.
 const triggerDisabledReason = computed(() => {
   const n = status.value?.neighbors;
-  if (!status.value) return 'Status unavailable — the service may not be running.';
-  if (n === undefined || n === null) return 'This repeater build does not support manual triggering.';
-  if (isDirty.value) return 'Save or discard your changes first.';
-  if (n.phase === 'active') return 'A cycle is already running.';
-  if (n.phase === 'disabled') return 'Enable publishing and opt a broker in first.';
+  if (!status.value) return t('settings.LetsMeshSettings.statusUnavailableTheServiceMayNotBeRunning');
+  if (n === undefined || n === null)
+    return t('settings.LetsMeshSettings.thisRepeaterBuildDoesNotSupportManualTriggering');
+  if (isDirty.value) return t('settings.LetsMeshSettings.saveOrDiscardYourChangesFirst');
+  if (n.phase === 'active') return t('settings.LetsMeshSettings.aCycleIsAlreadyRunning');
+  if (n.phase === 'disabled') return t('settings.LetsMeshSettings.enablePublishingAndOptABrokerInFirst');
   return '';
 });
 
@@ -231,14 +236,14 @@ async function triggerNeighborsCycle() {
     // so the default timeout is plenty.
     const res = await ApiService.post('/publish_neighbors', {});
     if (res.success) {
-      triggerMsg.value = 'Cycle started — discovery and scope queries take a few minutes.';
+      triggerMsg.value = uiMessage('settings.LetsMeshSettings.cycleStartedDiscoveryAndScopeQueriesTakeA');
       await fetchStatus();
     } else {
-      triggerError.value = res.error || 'Failed to start the cycle';
+      triggerError.value = res.error || uiMessage('settings.LetsMeshSettings.failedToStartTheCycle');
     }
   } catch (err: unknown) {
     const e = err as { response?: { data?: { error?: string } }; message?: string };
-    triggerError.value = e?.response?.data?.error || e?.message || 'Request failed';
+    triggerError.value = e?.response?.data?.error || e?.message || uiMessage('settings.LetsMeshSettings.requestFailed');
   } finally {
     isTriggering.value = false;
   }
@@ -281,6 +286,7 @@ function syncForm() {
   customBrokers.value = Array.isArray(c.brokers)
     ? (c.brokers as Record<string, unknown>[]).map(b => ({
         ...mkBroker(b as Partial<Omit<CustomBroker, '_id'>>),
+        disallowedInput: Array.isArray(b.disallowed_packet_types) ? [...b.disallowed_packet_types] : [],
         previous_name: typeof b.name === 'string' ? b.name : undefined,
       }))
     : [];
@@ -294,14 +300,16 @@ const isDirty = computed(
 /** What the leave guards check: the form or an open broker edit. */
 const hasUnsavedChanges = computed(() => isDirty.value || brokerModalDirty.value);
 
-const FIELD_LABELS: Record<string, string> = {
-  iata_code: 'IATA code',
-  status_interval: 'Status interval',
-  owner: 'Owner',
-  email: 'Email',
-  'neighbors.enabled': 'Neighbour publishing',
-  'neighbors.interval_hours': 'Neighbour interval',
-};
+const FIELD_LABELS = computed<Record<string, string>>(() => ({
+  iata_code: t('settings.LetsMeshSettings.iataCode'),
+  status_interval: t('settings.LetsMeshSettings.statusInterval'),
+  owner: t('settings.LetsMeshSettings.owner'),
+  email: t('settings.LetsMeshSettings.email'),
+  'neighbors.enabled': t('settings.LetsMeshSettings.neighbourPublishing'),
+  'neighbors.interval_hours': t('settings.LetsMeshSettings.neighbourInterval'),
+}));
+
+const brokerName = (name: string | undefined) => name || t('settings.LetsMeshSettings.unnamed');
 
 /** What differs from the loaded settings; brokers are named rather than diffed field by field. */
 const changes = computed<SaveBarChange[]>(() => {
@@ -311,10 +319,10 @@ const changes = computed<SaveBarChange[]>(() => {
   const { brokers: beforeBrokers, ...beforeRest } = before;
   const { brokers: afterBrokers, ...afterRest } = after;
   const items: SaveBarChange[] = diffChanges(beforeRest, afterRest).map((c) => ({
-    label: FIELD_LABELS[c.path] ?? c.path,
+    label: FIELD_LABELS.value[c.path] ?? c.path,
     detail:
       c.path === 'neighbors.enabled'
-        ? `${c.from ? 'on' : 'off'} → ${c.to ? 'on' : 'off'}`
+        ? `${formatChangeValue(!!c.from)} → ${formatChangeValue(!!c.to)}`
         : `${formatChangeValue(c.from)} → ${formatChangeValue(c.to)}`,
   }));
   const byName = new Map(beforeBrokers.map((b) => [b.name, b]));
@@ -323,16 +331,17 @@ const changes = computed<SaveBarChange[]>(() => {
     const key = ('previous_name' in broker && broker.previous_name) || broker.name;
     const old = byName.get(key);
     if (!old) {
-      items.push({ label: `Add broker ${broker.name || '(unnamed)'}` });
+      items.push({ label: t('settings.LetsMeshSettings.addBrokerValue', { p0: brokerName(broker.name) }) });
       continue;
     }
     kept.add(key);
     if (JSON.stringify(old) !== JSON.stringify(broker)) {
-      items.push({ label: `Edit broker ${broker.name || '(unnamed)'}` });
+      items.push({ label: t('settings.LetsMeshSettings.editBrokerValue', { p0: brokerName(broker.name) }) });
     }
   }
   for (const name of byName.keys()) {
-    if (!kept.has(name)) items.push({ label: `Remove broker ${name || '(unnamed)'}` });
+    if (!kept.has(name))
+      items.push({ label: t('settings.LetsMeshSettings.removeBrokerValue', { p0: brokerName(name) }) });
   }
   return items;
 });
@@ -372,10 +381,12 @@ function buildPayload() {
   };
 }
 
-async function callSaveApi(): Promise<{ success: boolean; error?: string }> {
+async function callSaveApi(): Promise<{ success: boolean; error?: ScreenMessage }> {
   // The repeater rejects an out-of-range interval rather than clamping it, and a
   // rejected POST drops the whole MQTT save — so catch it before the round trip.
-  if (neighborsIntervalError.value) return { success: false, error: neighborsIntervalError.value };
+  if (neighborsIntervalError.value) return { success: false, error: !Number.isFinite(neighborsIntervalInput.value) || !Number.isInteger(neighborsIntervalInput.value)
+    ? uiMessage('settings.LetsMeshSettings.intervalMustBeAWholeNumberOfHours')
+    : uiMessage('settings.LetsMeshSettings.intervalMustBeBetweenValueAndValueHours', { p0: NEIGHBORS_MIN_INTERVAL_HOURS, p1: NEIGHBORS_MAX_INTERVAL_HOURS }) };
   try {
     const res = await ApiService.post('/update_mqtt_config', buildPayload());
     if (res.success) {
@@ -383,10 +394,10 @@ async function callSaveApi(): Promise<{ success: boolean; error?: string }> {
       await fetchStatus();
       return { success: true };
     }
-    return { success: false, error: res.error || 'Save failed' };
+    return { success: false, error: res.error || uiMessage('settings.LetsMeshSettings.saveFailed') };
   } catch (err: unknown) {
     const e = err as { response?: { data?: { error?: string } }; message?: string };
-    return { success: false, error: e?.response?.data?.error || e?.message || 'Request failed' };
+    return { success: false, error: e?.response?.data?.error || e?.message || uiMessage('settings.LetsMeshSettings.requestFailed') };
   }
 }
 
@@ -412,7 +423,7 @@ function commitOpenBrokerEdit(): boolean {
   }
   const d = openBrokerEdits();
   if (!brokerIsValid(d)) {
-    errorMsg.value = 'Please complete or cancel the open broker edit before saving.';
+    errorMsg.value = uiMessage('settings.LetsMeshSettings.pleaseCompleteOrCancelTheOpenBrokerEdit');
     return false;
   }
   brokerDraft.value = cloneBroker(d);
@@ -523,7 +534,7 @@ async function fetchBrokerPresets() {
       BROKER_TEMPLATES.value = res.data as BrokerTemplate[];
     } else {
       BROKER_TEMPLATES.value = [];
-      templatesError.value = res.error || 'Failed to load broker presets';
+      templatesError.value = res.error || uiMessage('settings.LetsMeshSettings.failedToLoadBrokerPresets');
     }
   } catch (err: unknown) {
     BROKER_TEMPLATES.value = [];
@@ -533,7 +544,7 @@ async function fetchBrokerPresets() {
     if (e?.response?.status === 404) {
       templatesError.value = '';
     } else {
-      templatesError.value = 'Could not reach repeater for broker presets';
+      templatesError.value = uiMessage('settings.LetsMeshSettings.couldNotReachRepeaterForBrokerPresets');
     }
   } finally {
     templatesLoading.value = false;
@@ -559,7 +570,7 @@ async function saveForNavigation(): Promise<boolean> {
     showRestartModal.value = true;
     return true;
   }
-  errorMsg.value = result.error ?? 'Save failed';
+  errorMsg.value = result.error ?? uiMessage('settings.LetsMeshSettings.saveFailed');
   return false;
 }
 
@@ -589,7 +600,7 @@ onUnmounted(() => {
   <!-- ── Restart Required Modal ──────────────────────────────────────────── -->
   <RestartModal
     v-model="showRestartModal"
-    message="Broker settings have been saved. A service restart is required for the changes to take effect."
+    :message="t('settings.LetsMeshSettings.restartMessage')"
   />
 
   <!-- ── Broker Edit Modal ──────────────────────────────────────────────── -->
@@ -603,18 +614,18 @@ onUnmounted(() => {
   />
 
   <!-- ── Unsaved Changes Modal ──────────────────────────────────────────── -->
-  <UnsavedChangesModal :show="showUnsavedModal" :is-saving="isSaving" label="Broker settings" @discard="handleDiscard" @save="handleSave" @cancel="handleCancel" />
+  <UnsavedChangesModal :show="showUnsavedModal" :is-saving="isSaving" :label="t('settings.LetsMeshSettings.brokerSettings')" @discard="handleDiscard" @save="handleSave" @cancel="handleCancel" />
 
   <!-- ── Main Content ───────────────────────────────────────────────────── -->
-  <div class="space-y-12">
+  <div class="min-w-0 max-w-full space-y-12">
     <!-- Page heading -->
     <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div>
+      <div class="min-w-0">
         <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">
-          Observer Configuration
+          {{ t('settings.LetsMeshSettings.observerConfiguration') }}
         </h3>
         <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-          Configure LetsMesh observer settings, MQTT brokers, and connection status
+          {{ t('settings.LetsMeshSettings.configureLetsmeshObserverSettingsMqttBrokersAndConnection') }}
         </p>
       </div>
     </div>
@@ -628,54 +639,54 @@ onUnmounted(() => {
     </div>
 
     <!-- ── Observer Status ────────────────────────────────────────────── -->
-    <div class="cfg-section">
+    <div class="cfg-section min-w-0 max-w-full">
       <div class="mb-4">
-        <h3 class="text-lg font-semibold text-content-primary mb-1">Observer Status</h3>
-        <p class="text-sm text-content-secondary dark:text-content-muted">Live LetsMesh broker connection state</p>
+        <h3 class="text-lg font-semibold text-content-primary mb-1">{{ t('settings.LetsMeshSettings.observerStatus') }}</h3>
+        <p class="text-sm text-content-secondary dark:text-content-muted">{{ t('settings.LetsMeshSettings.liveLetsmeshBrokerConnectionState') }}</p>
       </div>
 
       <div v-if="!status" class="text-sm text-content-secondary dark:text-content-muted">
-        Status unavailable — service may not be running.
+        {{ t('settings.LetsMeshSettings.statusUnavailableServiceMayNotBeRunning') }}
       </div>
       <div v-else class="space-y-3">
-        <div class="flex items-center gap-2">
-          <span class="text-sm text-content-secondary dark:text-content-muted w-36">Handler</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-sm text-content-secondary dark:text-content-muted w-36">{{ t('settings.LetsMeshSettings.handler') }}</span>
           <span :class="['inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium', status.handler_active ? 'bg-accent-green/opacity-light dark:bg-accent-green/opacity-medium text-accent-green' : 'bg-background-mute dark:bg-background-mute/opacity-heavy text-content-muted']">
             <span class="w-1.5 h-1.5 rounded-full" :class="status.handler_active ? 'bg-accent-green/opacity-light' : 'bg-background-mute'"></span>
-            {{ status.handler_active ? 'Active' : 'Inactive' }}
+            {{ status.handler_active ? t('settings.LetsMeshSettings.active') : t('settings.LetsMeshSettings.inactive') }}
           </span>
         </div>
         <div v-if="status.brokers.length" class="space-y-2">
-          <div v-for="broker in status.brokers" :key="broker.host" class="flex items-center gap-2">
+          <div v-for="broker in status.brokers" :key="broker.host" class="flex flex-wrap items-center gap-2">
             <span class="text-sm text-content-secondary dark:text-content-muted w-36 truncate" :title="broker.name">{{ broker.name }}</span>
             <span :class="['inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium', broker.status.connected ? 'bg-accent-green/opacity-light dark:bg-accent-green/opacity-medium text-accent-green' : broker.status.reconnecting ? 'bg-accent-amber/opacity-light dark:bg-accent-amber/opacity-medium text-accent-amber' : 'bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium text-accent-red']">
               <span class="w-1.5 h-1.5 rounded-full" :class="broker.status.connected ? 'bg-accent-green/opacity-light' : broker.status.reconnecting ? 'bg-accent-amber/opacity-light' : 'bg-accent-red/opacity-light'"></span>
-              {{ broker.status.connected ? 'Connected' : broker.status.reconnecting ? 'Reconnecting…' : 'Disconnected' }}
+              {{ broker.status.connected ? t('settings.LetsMeshSettings.connected') : broker.status.reconnecting ? t('settings.LetsMeshSettings.reconnecting') : t('settings.LetsMeshSettings.disconnected') }}
             </span>
             <!-- Live opt-in, i.e. what the running service loaded. Differs from
                  the broker list below until the service restarts. -->
             <span
               v-if="broker.neighbors"
-              title="This connection is publishing the neighbours table"
+              :title="t('settings.LetsMeshSettings.thisConnectionIsPublishingTheNeighboursTable')"
               class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-primary/opacity-light text-primary"
             >
-              nbrs
+              {{ t('settings.LetsMeshSettings.nbrs') }}
             </span>
           </div>
         </div>
-        <div v-else class="text-sm text-content-muted/opacity-heavy italic">No broker connections configured.</div>
+        <div v-else class="text-sm text-content-muted/opacity-heavy italic">{{ t('settings.LetsMeshSettings.noBrokerConnectionsConfigured') }}</div>
 
         <!-- Neighbours schedule. Absent on repeaters that predate the feature,
              so the row is omitted rather than shown as unknown. -->
         <div v-if="status.neighbors" class="flex items-start gap-2 pt-1">
-          <span class="text-sm text-content-secondary dark:text-content-muted w-36 flex-shrink-0">Neighbours</span>
+          <span class="text-sm text-content-secondary dark:text-content-muted w-36 flex-shrink-0">{{ t('settings.LetsMeshSettings.neighbours') }}</span>
           <div class="min-w-0">
             <span :class="['inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium', status.neighbors.phase === 'disabled' ? 'bg-background-mute dark:bg-background-mute/opacity-heavy text-content-muted' : status.neighbors.phase === 'active' ? 'bg-accent-amber/opacity-light dark:bg-accent-amber/opacity-medium text-accent-amber' : 'bg-accent-green/opacity-light dark:bg-accent-green/opacity-medium text-accent-green']">
               <span class="w-1.5 h-1.5 rounded-full" :class="status.neighbors.phase === 'disabled' ? 'bg-background-mute' : status.neighbors.phase === 'active' ? 'bg-accent-amber/opacity-light' : 'bg-accent-green/opacity-light'"></span>
               {{ neighborsPhaseLabel }}
             </span>
             <p v-if="status.neighbors.last_result" class="text-xs text-content-secondary dark:text-content-muted mt-1">
-              Last cycle: {{ status.neighbors.last_result }}<span v-if="neighborsLastPublish"> · {{ neighborsLastPublish }}</span>
+              {{ t('settings.LetsMeshSettings.lastCycle') }} {{ status.neighbors.last_result }}<span v-if="neighborsLastPublish"> · {{ neighborsLastPublish }}</span>
             </p>
           </div>
         </div>
@@ -685,8 +696,8 @@ onUnmounted(() => {
     <!-- ── Observer Setup ────────────────────────────────────────────── -->
     <div class="cfg-card p-6">
       <div class="mb-4">
-        <h3 class="text-lg font-semibold text-content-primary mb-1">Observer Setup</h3>
-        <p class="text-sm text-content-secondary dark:text-content-muted">IATA code, status interval, and owner details</p>
+        <h3 class="text-lg font-semibold text-content-primary mb-1">{{ t('settings.LetsMeshSettings.observerSetup') }}</h3>
+        <p class="text-sm text-content-secondary dark:text-content-muted">{{ t('settings.LetsMeshSettings.iataCodeStatusIntervalAndOwnerDetails') }}</p>
       </div>
 
       <div>
@@ -694,27 +705,27 @@ onUnmounted(() => {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs sm:text-sm text-content-secondary dark:text-content-muted mb-1">
-                IATA Code <span class="text-content-muted/opacity-heavy text-xs">(e.g. SFO, LHR)</span>
+                {{ t('settings.LetsMeshSettings.iataCode') }} <span class="text-content-muted/opacity-heavy text-xs">{{ t('settings.LetsMeshSettings.eGSfoLhr') }}</span>
               </label>
               <input v-model="iataCodeInput" type="text" maxlength="10" placeholder="TEST"
-                class="cfg-input font-mono" />
+                class="cfg-input min-h-11 font-mono" />
             </div>
             <div>
               <label class="block text-xs sm:text-sm text-content-secondary dark:text-content-muted mb-1">
-                Status Interval <span class="text-content-muted/opacity-heavy text-xs">(seconds, min 60)</span>
+                {{ t('settings.LetsMeshSettings.statusInterval') }} <span class="text-content-muted/opacity-heavy text-xs">{{ t('settings.LetsMeshSettings.secondsMin60') }}</span>
               </label>
               <input v-model.number="statusIntervalInput" type="number" min="60" max="3600"
-                class="cfg-input font-mono" />
+                class="cfg-input min-h-11 font-mono" />
             </div>
             <div>
-              <label class="block text-xs sm:text-sm text-content-secondary dark:text-content-muted mb-1">Owner Companion Pubkey</label>
-              <input v-model="ownerInput" type="text" placeholder="Optional"
-                class="cfg-input" />
+              <label class="block text-xs sm:text-sm text-content-secondary dark:text-content-muted mb-1">{{ t('settings.LetsMeshSettings.ownerCompanionPubkey') }}</label>
+              <input v-model="ownerInput" type="text" :placeholder="t('settings.LetsMeshSettings.optional')"
+                class="cfg-input min-h-11" />
             </div>
             <div>
-              <label class="block text-xs sm:text-sm text-content-secondary dark:text-content-muted mb-1">Email</label>
-              <input v-model="emailInput" type="email" placeholder="Optional"
-                class="cfg-input" />
+              <label class="block text-xs sm:text-sm text-content-secondary dark:text-content-muted mb-1">{{ t('settings.LetsMeshSettings.email') }}</label>
+              <input v-model="emailInput" type="email" :placeholder="t('settings.LetsMeshSettings.optional')"
+                class="cfg-input min-h-11" />
             </div>
           </div>
         </div>
@@ -723,19 +734,19 @@ onUnmounted(() => {
 
     <!-- ── Broker Settings ────────────────────────────────────────────── -->
     <div class="cfg-card p-6">
-      <div class="flex items-start justify-between mb-4">
+      <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
-          <h3 class="text-lg font-semibold text-content-primary mb-1">Broker Settings</h3>
-          <p class="text-sm text-content-secondary dark:text-content-muted">MQTT brokers for observer publishing</p>
+          <h3 class="text-lg font-semibold text-content-primary mb-1">{{ t('settings.LetsMeshSettings.brokerSettings2') }}</h3>
+          <p class="text-sm text-content-secondary dark:text-content-muted">{{ t('settings.LetsMeshSettings.mqttBrokersForObserverPublishing') }}</p>
         </div>
-        <div class="flex items-center gap-2 flex-shrink-0 ml-4">
+        <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0 ml-4">
           <!-- From Template dropdown -->
           <div class="relative">
             <button
               @click="showTemplateMenu = !showTemplateMenu"
-              class="cfg-btn-secondary inline-flex items-center gap-1.5"
+              class="min-h-11 min-w-11 max-w-full cfg-btn-secondary inline-flex items-center gap-1.5"
             >
-              From Template
+              {{ t('settings.LetsMeshSettings.fromTemplate') }}
               <svg class="w-3 h-3 transition-transform" :class="showTemplateMenu ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
               </svg>
@@ -743,22 +754,22 @@ onUnmounted(() => {
             <Transition name="dropdown">
               <div
                 v-if="showTemplateMenu"
-                class="absolute right-0 top-full mt-1 z-20 w-72 rounded-lg shadow-lg border border-stroke-subtle dark:border-stroke/opacity-medium bg-white dark:bg-[var(--color-surface)] overflow-hidden"
+                class="absolute right-0 top-full mt-1 z-20 w-72 max-w-[calc(100vw-3rem)] max-h-[60dvh] overflow-y-auto rounded-lg shadow-lg border border-stroke-subtle dark:border-stroke/opacity-medium bg-white dark:bg-[var(--color-surface)] overflow-hidden"
               >
                 <div class="px-3 py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light">
-                  <p class="text-xs font-medium text-content-secondary dark:text-content-muted uppercase tracking-wide">Known Networks</p>
+                  <p class="text-xs font-medium text-content-secondary dark:text-content-muted uppercase tracking-wide">{{ t('settings.LetsMeshSettings.knownNetworks') }}</p>
                 </div>
                 <!-- Loading / empty / error states.  We keep all three in the
                      same dropdown surface so the affordance never disappears
                      unexpectedly when a request is in flight. -->
                 <div v-if="templatesLoading" class="px-3 py-3 text-xs text-content-secondary dark:text-content-muted italic">
-                  Loading presets…
+                  {{ t('settings.LetsMeshSettings.loadingPresets') }}
                 </div>
                 <div v-else-if="templatesError" class="px-3 py-3 text-xs text-accent-red">
                   {{ templatesError }}
                 </div>
                 <div v-else-if="!BROKER_TEMPLATES.length" class="px-3 py-3 text-xs text-content-secondary dark:text-content-muted italic">
-                  No bundled presets. Use "Add" to configure manually.
+                  {{ t('settings.LetsMeshSettings.noBundledPresetsUseAddToConfigureManually') }}
                 </div>
                 <div v-else class="py-1">
                   <div v-for="tpl in BROKER_TEMPLATES" :key="tpl.id" class="border-b border-stroke-subtle dark:border-stroke/opacity-light last:border-b-0">
@@ -771,7 +782,7 @@ onUnmounted(() => {
                     >
                       <div class="min-w-0 flex-1">
                         <p class="text-sm font-medium text-content-primary group-hover:text-primary transition-colors">{{ tpl.name }}</p>
-                        <p class="text-xs text-content-secondary dark:text-content-muted">{{ tpl.brokers.length }} broker{{ tpl.brokers.length !== 1 ? 's' : '' }}</p>
+                        <p class="text-xs text-content-secondary dark:text-content-muted">{{ tpl.brokers.length }} {{ t('settings.LetsMeshSettings.broker') }}{{ tpl.brokers.length !== 1 ? 's' : '' }}</p>
                       </div>
                       <!-- Chevron expands the per-broker chooser. Only
                            rendered for multi-broker templates because the
@@ -779,14 +790,14 @@ onUnmounted(() => {
                       <button
                         v-if="tpl.brokers.length > 1"
                         @click.stop="toggleTemplateExpansion(tpl.id)"
-                        :title="expandedTemplateId === tpl.id ? 'Hide individual brokers' : 'Pick individual brokers'"
+                        :title="expandedTemplateId === tpl.id ? t('settings.LetsMeshSettings.hideIndividualBrokers') : t('settings.LetsMeshSettings.pickIndividualBrokers')"
                         class="flex-shrink-0 p-1 rounded hover:bg-primary/opacity-light text-content-secondary dark:text-content-muted hover:text-primary transition-colors"
                       >
                         <svg class="w-3.5 h-3.5 transition-transform" :class="expandedTemplateId === tpl.id ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                         </svg>
                       </button>
-                      <a v-if="tpl.website" :href="tpl.website" target="_blank" rel="noopener noreferrer" title="Visit website"
+                      <a v-if="tpl.website" :href="tpl.website" target="_blank" rel="noopener noreferrer" :title="t('settings.LetsMeshSettings.visitWebsite')"
                         class="flex-shrink-0 p-1 rounded hover:bg-primary/opacity-light text-content-secondary dark:text-content-muted hover:text-primary transition-colors"
                         @click.stop>
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -812,7 +823,7 @@ onUnmounted(() => {
                           <p class="text-xs font-medium text-content-primary truncate">{{ broker.name }}</p>
                           <p class="text-[11px] font-mono text-content-secondary dark:text-content-muted truncate">{{ broker.host }}:{{ broker.port }}</p>
                         </div>
-                        <span class="flex-shrink-0 inline-flex items-center justify-center w-5 h-5 rounded bg-primary/opacity-light text-primary text-xs font-bold" title="Add only this broker">+</span>
+                        <span class="flex-shrink-0 inline-flex items-center justify-center w-5 h-5 rounded bg-primary/opacity-light text-primary text-xs font-bold" :title="t('settings.LetsMeshSettings.addOnlyThisBroker')">+</span>
                       </div>
                     </div>
                   </div>
@@ -823,12 +834,12 @@ onUnmounted(() => {
           </div>
           <button
             @click="addBroker"
-            class="cfg-btn-primary inline-flex items-center gap-1.5"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-primary inline-flex items-center gap-1.5"
           >
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
             </svg>
-            Add
+            {{ t('settings.LetsMeshSettings.add') }}
           </button>
         </div>
       </div>
@@ -841,8 +852,8 @@ onUnmounted(() => {
         <svg class="w-7 h-7 mb-2 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5 12h14M5 12l4-4m-4 4l4 4" />
         </svg>
-        <p class="text-sm">No brokers configured</p>
-        <p class="text-xs mt-0.5 opacity-70">Use Add or From Template above</p>
+        <p class="text-sm">{{ t('settings.LetsMeshSettings.noBrokersConfigured') }}</p>
+        <p class="text-xs mt-0.5 opacity-70">{{ t('settings.LetsMeshSettings.useAddOrFromTemplateAbove') }}</p>
       </div>
 
       <!-- Broker list -->
@@ -857,29 +868,29 @@ onUnmounted(() => {
             <div class="min-w-0 flex-1 flex items-center gap-2 flex-wrap">
               <span :class="['inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium', broker.enabled ? 'bg-accent-green/opacity-light dark:bg-accent-green/opacity-medium text-accent-green' : 'bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium text-accent-red']">
                 <span class="w-1.5 h-1.5 rounded-full" :class="broker.enabled ? 'bg-accent-green/opacity-light' : 'bg-accent-red/opacity-light'"></span>
-                {{ broker.enabled ? 'Enabled' : 'Disabled' }}
+                {{ broker.enabled ? t('settings.LetsMeshSettings.enabled') : t('settings.LetsMeshSettings.disabled') }}
               </span>
               <span class="text-sm font-medium text-content-primary">{{ broker.name || '(unnamed)' }}</span>
               <span class="text-xs font-mono text-content-secondary dark:text-content-muted">{{ broker.host || '—' }}:{{ broker.port }}</span>
               <span
                 v-if="broker.neighbors"
-                title="Publishes the neighbours table to this broker"
+                :title="t('settings.LetsMeshSettings.publishesTheNeighboursTableToThisBroker')"
                 class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-primary/opacity-light text-primary"
               >
-                Neighbours
+                {{ t('settings.LetsMeshSettings.neighbours') }}
               </span>
             </div>
             <div class="flex items-center gap-1.5 flex-shrink-0">
               <button
                 @click="openBrokerEdit(broker)"
-                class="cfg-btn-secondary cfg-btn-sm"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm"
               >
-                Edit
+                {{ t('settings.LetsMeshSettings.edit') }}
               </button>
               <button
                 @click="removeBrokerLocal(broker._id)"
-                title="Remove"
-                class="p-1.5 rounded hover:bg-accent-red/opacity-light dark:hover:bg-accent-red/opacity-medium text-content-secondary dark:text-content-muted hover:text-accent-red dark:hover:text-accent-red transition-colors"
+                :title="t('settings.LetsMeshSettings.remove')"
+                class="min-h-11 min-w-11 max-w-full p-1.5 rounded hover:bg-accent-red/opacity-light dark:hover:bg-accent-red/opacity-medium text-content-secondary dark:text-content-muted hover:text-accent-red dark:hover:text-accent-red transition-colors"
               >
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -894,20 +905,19 @@ onUnmounted(() => {
 
     <!-- ── Neighbour Publishing ───────────────────────────────────────── -->
     <div class="cfg-card p-6">
-      <div class="flex items-start justify-between gap-4 mb-4">
+      <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-4 mb-4">
         <div>
-          <h3 class="text-lg font-semibold text-content-primary mb-1">Neighbour Publishing</h3>
-          <p class="text-sm text-content-secondary dark:text-content-muted">
-            Periodically discovers zero-hop neighbours and their region scopes, then publishes the table
-            to the <span class="font-mono text-xs">neighbors</span> topic. Enable it per broker in the broker editor above.
-          </p>
+          <h3 class="text-lg font-semibold text-content-primary mb-1">{{ t('settings.LetsMeshSettings.neighbourPublishing') }}</h3>
+          <i18n-t tag="p" keypath="settings.LetsMeshSettings.publishingHelp" scope="global" class="text-sm text-content-secondary dark:text-content-muted">
+  <template #topic><span class="font-mono text-xs">neighbors</span></template>
+</i18n-t>
         </div>
         <!-- Manual trigger. Acts on the running config, not the form, so it is
              disabled while an edit is open. -->
         <button
           @click="triggerNeighborsCycle"
           :disabled="!!triggerDisabledReason || isTriggering"
-          :title="triggerDisabledReason || 'Run a discovery and publish cycle now'"
+          :title="triggerDisabledReason || t('settings.LetsMeshSettings.runADiscoveryAndPublishCycleNow')"
           :class="[
             'flex-shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap',
             !!triggerDisabledReason || isTriggering ? 'cfg-btn-secondary cursor-not-allowed' : 'cfg-btn-primary',
@@ -916,7 +926,7 @@ onUnmounted(() => {
           <svg class="w-3.5 h-3.5" :class="isTriggering ? 'animate-spin' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
-          {{ isTriggering ? 'Starting…' : 'Publish Now' }}
+          {{ isTriggering ? t('settings.LetsMeshSettings.starting') : t('settings.LetsMeshSettings.publishNow') }}
         </button>
       </div>
 
@@ -939,15 +949,19 @@ onUnmounted(() => {
           <button
             type="button"
             @click="neighborsEnabledInput = !neighborsEnabledInput"
-            :class="['relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none mt-0.5', neighborsEnabledInput ? 'bg-primary' : 'bg-background-mute dark:bg-white/opacity-subtle']"
+            role="switch"
+            :aria-checked="neighborsEnabledInput"
+            :aria-label="t('settings.LetsMeshSettings.enableNeighbourPublishing')"
+            class="min-h-11 min-w-11 max-w-full shrink-0 inline-flex items-center justify-center"
           >
-            <span :class="['pointer-events-none absolute top-0.5 left-0.5 inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 ease-in-out', neighborsEnabledInput ? 'translate-x-4' : 'translate-x-0']" />
+            <span aria-hidden="true" :class="['relative inline-flex h-5 w-9 rounded-full transition-colors', neighborsEnabledInput ? 'bg-primary' : 'bg-background-mute dark:bg-white/opacity-subtle']">
+              <span :class="['pointer-events-none absolute top-0.5 left-0.5 inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 ease-in-out', neighborsEnabledInput ? 'translate-x-4' : 'translate-x-0']" />
+            </span>
           </button>
           <div>
-            <span class="text-sm font-medium text-content-primary">Enable Neighbour Publishing</span>
+            <span class="text-sm font-medium text-content-primary">{{ t('settings.LetsMeshSettings.enableNeighbourPublishing') }}</span>
             <p class="text-xs text-content-secondary dark:text-content-muted mt-0.5">
-              Master switch. Each cycle transmits a discovery broadcast plus one scope query per
-              neighbour, so it costs airtime — turn it off to stop the cycle for every broker at once.
+              {{ t('settings.LetsMeshSettings.masterSwitchEachCycleTransmitsADiscoveryBroadcast') }}
             </p>
           </div>
         </div>
@@ -955,9 +969,9 @@ onUnmounted(() => {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs sm:text-sm text-content-secondary dark:text-content-muted mb-1">
-              Interval
+              {{ t('settings.LetsMeshSettings.interval') }}
               <span class="text-content-muted/opacity-heavy text-xs">
-                (hours, {{ NEIGHBORS_MIN_INTERVAL_HOURS }}–{{ NEIGHBORS_MAX_INTERVAL_HOURS }})
+                {{ t('settings.LetsMeshSettings.hours') }} {{ NEIGHBORS_MIN_INTERVAL_HOURS }}–{{ NEIGHBORS_MAX_INTERVAL_HOURS }})
               </span>
             </label>
             <input
@@ -966,7 +980,7 @@ onUnmounted(() => {
               :min="NEIGHBORS_MIN_INTERVAL_HOURS"
               :max="NEIGHBORS_MAX_INTERVAL_HOURS"
               step="1"
-              class="cfg-input font-mono"
+              class="cfg-input min-h-11 font-mono"
               :class="neighborsIntervalError ? 'border-accent-red' : ''"
             />
             <p v-if="neighborsIntervalError" class="mt-1 text-xs text-accent-red">{{ neighborsIntervalError }}</p>
@@ -974,8 +988,7 @@ onUnmounted(() => {
         </div>
 
         <p v-if="neighborsEnabledInput && !neighborsBrokerNames.length" class="text-xs text-accent-amber">
-          No enabled broker has opted in yet. Turn on “Publish Neighbours” in a broker’s editor for
-          anything to be published.
+          {{ t('settings.LetsMeshSettings.noEnabledBrokerHasOptedInYetTurn') }}
         </p>
       </div>
     </div>

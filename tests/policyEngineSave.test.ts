@@ -79,7 +79,7 @@ describe('PolicyEngineSettings without an edit mode', () => {
       .setValue('drop');
     await flushPromises();
 
-    expect(changes(wrapper)).toEqual(['Policy engine off → on', 'Default action allow → drop']);
+    expect(changes(wrapper)).toEqual(['Policy Engine off → on', 'Default Action allow → drop']);
 
     await button(wrapper, 'Save Changes')!.trigger('click');
     await flushPromises();

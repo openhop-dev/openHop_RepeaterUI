@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { uiMessage, useUiMessageRef, UiMessageError, resolveUiMessage, type ScreenMessage } from '@/composables/useScreenMessages';
+import { useI18n } from 'vue-i18n';
+const { t, locale } = useI18n();
 import { ref, onMounted, onBeforeUnmount, computed, nextTick } from 'vue';
 import ApiService from '@/utils/api';
 import type { ACLClient } from '@/generated/openapi';
@@ -6,20 +9,23 @@ import Spinner from '@/components/ui/Spinner.vue';
 import AclEntryModal from '@/components/modals/AclEntryModal.vue';
 import ConfirmDialog from '@/components/modals/ConfirmDialog.vue';
 import {
-  ACL_ASSIGNABLE_ROLES,
+  ACL_ASSIGNABLE_ROLES as RAW_ACL_ROLES,
   ACL_ROLE_ADMIN,
   ACL_ROLE_MASK,
   aclRoleBadgeClass,
-  aclRoleLabel,
+  aclRoleLabel as rawAclRoleLabel,
   withAclRole,
 } from '@/utils/aclRoles';
 
 defineOptions({ name: 'SessionsView' });
+const roleKeys: Record<string, string> = { "Admin": "screens.Sessions.role_admin", "Read-write": "screens.Sessions.role_read_write", "Read-only": "screens.Sessions.role_read_only", "Guest": "screens.Sessions.role_guest", "Unknown": "screens.Sessions.role_unknown" };
+const aclRoleLabel = (name: string | undefined) => { const label = rawAclRoleLabel(name); return roleKeys[label] ? t(roleKeys[label]!) : label; };
+const ACL_ASSIGNABLE_ROLES = computed(() => RAW_ACL_ROLES.map(option => ({ ...option, label: t(roleKeys[option.label]!) })));
 
 const activeTab = ref('overview');
 const initialLoadComplete = ref(false);
 const loading = ref(false);
-const error = ref<string | null>(null);
+const error = useUiMessageRef(t, null);
 
 // ACL data
 const aclInfo = ref<any>(null);
@@ -27,11 +33,11 @@ const aclClients = ref<ACLClient[]>([]);
 const aclStats = ref<any>(null);
 const selectedIdentity = ref<string | null>(null);
 
-const tabs = [
-  { id: 'overview', label: 'Overview', icon: 'overview' },
-  { id: 'clients', label: 'Access List', icon: 'clients' },
-  { id: 'identities', label: 'By Identity', icon: 'identities' },
-];
+const tabs = computed(() => [
+  { id: 'overview', label: t('screens.Sessions.overview'), icon: 'overview' },
+  { id: 'clients', label: t('screens.Sessions.access_list'), icon: 'clients' },
+  { id: 'identities', label: t('screens.Sessions.by_identity'), icon: 'identities' },
+]);
 
 onMounted(async () => {
   await fetchAllACLData();
@@ -60,7 +66,7 @@ async function fetchAllACLData() {
     // are only summary counts, so they never block managing the list.
     const failed = [infoResponse, clientsResponse].find((r) => !r.success);
     if (failed) {
-      error.value = failed.error || 'Failed to load ACL data';
+      error.value = failed.error || uiMessage('screens.Sessions.failed_to_load_acl_data');
       return;
     }
     aclInfo.value = infoResponse.data;
@@ -68,7 +74,7 @@ async function fetchAllACLData() {
     aclStats.value = statsResponse?.success ? statsResponse.data : null;
   } catch (err) {
     if (generation !== fetchGeneration) return;
-    error.value = err instanceof Error ? err.message : 'Failed to load ACL data';
+    error.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Sessions.failed_to_load_acl_data');
     console.error('Error fetching ACL data:', err);
   } finally {
     if (generation === fetchGeneration) loading.value = false;
@@ -81,7 +87,7 @@ type AclEntry = ACLClient;
 const showAddModal = ref(false);
 const pendingRemoval = ref<AclEntry | null>(null);
 const busyKeys = ref(new Set<string>());
-const notice = ref<{ kind: 'success' | 'error'; text: string } | null>(null);
+const notice = ref<{ kind: 'success' | 'error'; text: ScreenMessage } | null>(null);
 let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** The client's advertised name with its short key, or the key alone. */
@@ -112,7 +118,7 @@ async function whileBusy(client: AclEntry, work: () => Promise<void>) {
 
 const noticeRegion = ref<HTMLElement | null>(null);
 
-function showNotice(kind: 'success' | 'error', text: string) {
+function showNotice(kind: 'success' | 'error', text: ScreenMessage) {
   clearTimeout(noticeTimer);
   notice.value = { kind, text };
   // Results fade on their own; errors stay until dismissed.
@@ -173,8 +179,8 @@ async function restoreFocus(fromDialog = true) {
 
 onBeforeUnmount(() => clearTimeout(noticeTimer));
 
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+function errorText(err: unknown): ScreenMessage {
+  return err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : String(err);
 }
 
 async function onEntrySaved(message: string) {
@@ -198,12 +204,12 @@ async function confirmRemoval() {
       });
       removed = !!response.success;
       if (response.success) {
-        showNotice('success', `Removed ${entryLabel(client)} from ${client.identity_name}`);
+        showNotice('success', uiMessage('screens.Sessions.removed_value1_from_value2', { value1: entryLabel(client), value2: client.identity_name }));
       } else {
-        showNotice('error', `Could not remove the entry: ${response.error}`);
+        showNotice('error', uiMessage('screens.Sessions.could_not_remove_the_entry_value1', { value1: response.error }));
       }
     } catch (err) {
-      showNotice('error', `Could not remove the entry: ${errorText(err)}`);
+      showNotice('error', uiMessage('screens.Sessions.could_not_remove_the_entry_value1', { value1: errorText(err) }));
     }
     // Refreshed while the row is still busy: until the list reloads, a
     // removed row's controls must stay disabled, or a role change would
@@ -240,14 +246,14 @@ function onRoleSelected(client: AclEntry, event: Event) {
 
 const pendingRoleLabel = computed(
   () =>
-    ACL_ASSIGNABLE_ROLES.find((option) => option.value === pendingRoleChange.value?.role)?.label ??
+    ACL_ASSIGNABLE_ROLES.value.find((option) => option.value === pendingRoleChange.value?.role)?.label ??
     '',
 );
 
 function storeErrorText(identity: { name: string; store_error?: string | null }): string {
   return (
-    `${identity.name}: the saved access list could not be read (${identity.store_error}). ` +
-    'Saved keys cannot log in until it is read; the repeater retries on the next login.'
+    t('screens.Sessions.value1_the_saved_access_list_could_not_be', { value1: identity.name, value2: identity.store_error }) + ' ' +
+    t('screens.Sessions.saved_keys_cannot_log_in_until_it_is')
   );
 }
 
@@ -279,12 +285,12 @@ async function applyRole(
       });
       applied = !!response.success;
       if (response.success) {
-        showNotice('success', response.message || 'Role changed');
+        showNotice('success', response.message || uiMessage('screens.Sessions.role_changed'));
       } else {
-        showNotice('error', `Could not change the role: ${response.error}`);
+        showNotice('error', uiMessage('screens.Sessions.could_not_change_the_role_value1', { value1: response.error }));
       }
     } catch (err) {
-      showNotice('error', `Could not change the role: ${errorText(err)}`);
+      showNotice('error', uiMessage('screens.Sessions.could_not_change_the_role_value1', { value1: errorText(err) }));
     }
     if (applied) await fetchAllACLData();
   });
@@ -297,13 +303,13 @@ async function applyRole(
 }
 
 function formatTimestamp(timestamp: number | undefined): string {
-  if (!timestamp) return 'Never';
-  return new Date(timestamp * 1000).toLocaleString();
+  if (!timestamp) return t('screens.Sessions.never');
+  return new Date(timestamp * 1000).toLocaleString(locale.value);
 }
 
 function formatActivity(timestamp: number | undefined): string {
   // An entry loaded at startup or added here has no activity until it logs in.
-  return timestamp ? formatTimestamp(timestamp) : 'No activity yet';
+  return timestamp ? formatTimestamp(timestamp) : t('screens.Sessions.no_activity_yet');
 }
 
 function setActiveTab(tabId: string) {
@@ -343,54 +349,44 @@ function identityTypeBadgeClass(type: string | undefined): string {
 }
 
 function formatOptionalAcl(value: unknown): string {
-  if (value === undefined || value === null) return 'N/A';
+  if (value === undefined || value === null) return t('screens.Sessions.not_available');
   if (typeof value === 'boolean') return value ? '✓' : '✗';
   return String(value);
 }
 </script>
 
 <template>
-  <div class="p-3 sm:p-6 space-y-4 sm:space-y-6">
+  <div class="screen-mobile-page p-3 sm:p-6 space-y-4 sm:space-y-6">
     <!-- Header -->
     <div>
-      <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary">
-        Sessions & Access Control
-      </h1>
-      <p class="text-content-secondary dark:text-content-muted mt-1 sm:mt-2 text-ui-label sm:text-ui-body">
-        Manage sessions and the keys allowed to log in without a password
-      </p>
-      <p class="text-content-muted text-ui-label mt-1">
-        Repeater, room servers, and companion identities; companions do not accept client logins.
-      </p>
+      <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary"> {{ t('screens.Sessions.sessions_access_control') }} </h1>
+      <p class="text-content-secondary dark:text-content-muted mt-1 sm:mt-2 text-ui-label sm:text-ui-body"> {{ t('screens.Sessions.manage_sessions_and_the_keys_allowed_to_log') }} </p>
+      <p class="text-content-muted text-ui-label mt-1"> {{ t('screens.Sessions.repeater_room_servers_and_companion_identities_companions_do') }} </p>
     </div>
 
     <!-- Stats Cards -->
     <!-- Hidden while the list shows an error: the counts would be stale. -->
     <div v-if="aclStats && !error" class="grid grid-cols-1 md:grid-cols-4 gap-4">
       <div class="glass-card rounded-[15px] p-4">
-        <div class="text-content-secondary dark:text-content-muted text-sm mb-1">
-          Total Identities
-        </div>
+        <div class="text-content-secondary dark:text-content-muted text-sm mb-1"> {{ t('screens.Sessions.total_identities') }} </div>
         <div class="text-2xl font-bold text-content-primary">
           {{ aclStats.total_identities }}
         </div>
       </div>
       <div class="glass-card rounded-[15px] p-4">
-        <div class="text-content-secondary dark:text-content-muted text-sm mb-1">
-          Access List Entries
-        </div>
+        <div class="text-content-secondary dark:text-content-muted text-sm mb-1"> {{ t('screens.Sessions.access_list_entries') }} </div>
         <div class="text-2xl font-bold text-primary">
           {{ aclStats.total_clients }}
         </div>
       </div>
       <div class="glass-card rounded-[15px] p-4">
-        <div class="text-content-secondary dark:text-content-muted text-sm mb-1">Admins</div>
+        <div class="text-content-secondary dark:text-content-muted text-sm mb-1">{{ t('screens.Sessions.admins') }}</div>
         <div class="text-2xl font-bold text-accent-green">
           {{ aclStats.admin_clients }}
         </div>
       </div>
       <div class="glass-card rounded-[15px] p-4">
-        <div class="text-content-secondary dark:text-content-muted text-sm mb-1">Other Roles</div>
+        <div class="text-content-secondary dark:text-content-muted text-sm mb-1">{{ t('screens.Sessions.other_roles') }}</div>
         <div class="text-2xl font-bold text-secondary">
           {{ aclStats.guest_clients }}
         </div>
@@ -413,7 +409,7 @@ function formatOptionalAcl(value: unknown): string {
               : 'text-content-secondary dark:text-content-muted border-transparent hover:text-content-primary dark:hover:text-content-primary hover:border-stroke-subtle dark:hover:border-stroke/opacity-medium',
           ]"
         >
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <svg
               v-if="tab.icon === 'overview'"
               class="w-4 h-4"
@@ -472,34 +468,32 @@ function formatOptionalAcl(value: unknown): string {
             notice.kind === 'success' ? 'notice-success' : 'notice-error',
           ]"
         >
-          <span>{{ notice.text }}</span>
-          <button type="button" class="shrink-0 underline" @click="notice = null">Dismiss</button>
+          <span>{{ resolveUiMessage(t, notice.text) }}</span>
+          <button type="button" class="shrink-0 underline" @click="notice = null">{{ t('screens.Sessions.dismiss') }}</button>
         </div>
       </div>
 
       <!-- Tab Content -->
       <div class="min-h-[400px]">
         <!-- Loading State -->
-        <div v-if="loading && !initialLoadComplete" class="flex items-center justify-center py-12">
+        <div v-if="loading && !initialLoadComplete" class="flex flex-wrap items-center justify-center py-12">
           <div class="text-center">
             <Spinner class="mx-auto mb-4" />
-            <div class="text-content-secondary dark:text-content-muted">Loading ACL data...</div>
+            <div class="text-content-secondary dark:text-content-muted">{{ t('screens.Sessions.loading_acl_data') }}</div>
           </div>
         </div>
 
         <!-- Error State -->
-        <div v-else-if="error" class="flex items-center justify-center py-12">
+        <div v-else-if="error" class="flex flex-wrap items-center justify-center py-12">
           <div class="text-center">
-            <div class="text-accent-red mb-2">Failed to load ACL data</div>
+            <div class="text-accent-red mb-2">{{ t('screens.Sessions.failed_to_load_acl_data') }}</div>
             <div class="text-content-secondary dark:text-content-muted text-sm mb-4">
               {{ error }}
             </div>
             <button
               @click="fetchAllACLData"
               class="btn-primary"
-            >
-              Retry
-            </button>
+            > {{ t('screens.Sessions.retry') }} </button>
           </div>
         </div>
 
@@ -508,16 +502,14 @@ function formatOptionalAcl(value: unknown): string {
           <div
             v-if="identityList.length === 0"
             class="text-center py-12 text-content-secondary dark:text-content-muted"
-          >
-            No identities configured
-          </div>
+          > {{ t('screens.Sessions.no_identities_configured') }} </div>
           <div v-else class="space-y-4">
             <div
               v-for="identity in identityList"
               :key="identity.name"
               class="glass-card rounded-[10px] p-4 border border-stroke-subtle dark:border-white/opacity-light hover:border-primary/opacity-medium dark:hover:border-primary/opacity-medium transition-colors"
             >
-              <div class="flex items-start justify-between">
+              <div class="flex flex-wrap items-start justify-between">
                 <div class="flex-1 min-w-0">
                   <!-- Title row: name + type badge -->
                   <div class="flex items-center gap-2 flex-wrap mb-3">
@@ -551,7 +543,7 @@ function formatOptionalAcl(value: unknown): string {
                           aria-hidden
                         />
                         <span class="text-content-secondary dark:text-content-muted"
-                          >Registered: {{ identity.registered ? 'Active' : 'Inactive' }}</span
+                          >{{ t('screens.Sessions.registered_value1', { value1: identity.registered ? t('screens.Sessions.active') : t('screens.Sessions.inactive') }) }}</span
                         >
                       </span>
                       <span v-if="identity.active !== undefined" class="flex items-center gap-1.5">
@@ -563,27 +555,24 @@ function formatOptionalAcl(value: unknown): string {
                           aria-hidden
                         />
                         <span class="text-content-secondary dark:text-content-muted"
-                          >Bridge: {{ identity.active ? 'Connected' : 'Disconnected' }}</span
+                          >{{ t('screens.Sessions.bridge_value1', { value1: identity.active ? t('screens.Sessions.connected') : t('screens.Sessions.disconnected') }) }}</span
                         >
                       </span>
                       <span
                         v-if="identity.client_ip"
                         class="text-content-secondary dark:text-content-muted font-mono text-xs"
-                      >
-                        Client: {{ identity.client_ip }}
+                      > {{ t('screens.Sessions.client_value1', { value1: identity.client_ip }) }}
                       </span>
                       <span
                         v-if="identity.hash"
                         class="text-content-muted font-mono text-xs"
-                      >
-                        Hash: {{ identity.hash }}
+                      > {{ t('screens.Sessions.hash_value1', { value1: identity.hash }) }}
                       </span>
                     </div>
                     <p
                       v-if="identity.last_seen != null"
                       class="text-content-muted text-xs mt-2 mb-0"
-                    >
-                      Last seen: {{ formatTimestamp(identity.last_seen) }}
+                    > {{ t('screens.Sessions.last_seen_value1', { value1: formatTimestamp(identity.last_seen) }) }}
                     </p>
                   </template>
 
@@ -591,25 +580,19 @@ function formatOptionalAcl(value: unknown): string {
                   <template v-else>
                     <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
                       <div>
-                        <div class="text-content-secondary dark:text-content-muted text-xs mb-1">
-                          Max Clients
-                        </div>
+                        <div class="text-content-secondary dark:text-content-muted text-xs mb-1"> {{ t('screens.Sessions.max_clients') }} </div>
                         <div class="text-content-primary font-medium">
                           {{ formatOptionalAcl(identity.max_clients) }}
                         </div>
                       </div>
                       <div>
-                        <div class="text-content-secondary dark:text-content-muted text-xs mb-1">
-                          Authenticated
-                        </div>
+                        <div class="text-content-secondary dark:text-content-muted text-xs mb-1"> {{ t('screens.Sessions.authenticated') }} </div>
                         <div class="text-primary font-medium">
                           {{ formatOptionalAcl(identity.authenticated_clients) }}
                         </div>
                       </div>
                       <div>
-                        <div class="text-content-secondary dark:text-content-muted text-xs mb-1">
-                          Admin Password
-                        </div>
+                        <div class="text-content-secondary dark:text-content-muted text-xs mb-1"> {{ t('screens.Sessions.admin_password') }} </div>
                         <div
                           :class="
                             identity.has_admin_password
@@ -620,16 +603,14 @@ function formatOptionalAcl(value: unknown): string {
                           {{
                             identity.has_admin_password != null
                               ? identity.has_admin_password
-                                ? '✓ Set'
-                                : '✗ Not Set'
-                              : 'N/A'
+                                ? t('screens.Sessions.set')
+                                : t('screens.Sessions.not_set')
+                              : t('screens.Sessions.not_available')
                           }}
                         </div>
                       </div>
                       <div>
-                        <div class="text-content-secondary dark:text-content-muted text-xs mb-1">
-                          Guest Password
-                        </div>
+                        <div class="text-content-secondary dark:text-content-muted text-xs mb-1"> {{ t('screens.Sessions.guest_password') }} </div>
                         <div
                           :class="
                             identity.has_guest_password
@@ -640,9 +621,9 @@ function formatOptionalAcl(value: unknown): string {
                           {{
                             identity.has_guest_password != null
                               ? identity.has_guest_password
-                                ? '✓ Set'
-                                : '✗ Not Set'
-                              : 'N/A'
+                                ? t('screens.Sessions.set')
+                                : t('screens.Sessions.not_set')
+                              : t('screens.Sessions.not_available')
                           }}
                         </div>
                       </div>
@@ -654,17 +635,14 @@ function formatOptionalAcl(value: unknown): string {
                     <div
                       v-if="identity.acl_entries != null"
                       class="mt-3 text-xs text-content-secondary dark:text-content-muted"
-                    >
-                      Access list: {{ identity.acl_entries }}
-                      {{ identity.acl_entries === 1 ? 'entry' : 'entries'
-                      }}<template v-if="identity.stored_entries != null"
-                        >, {{ identity.stored_entries }} saved</template
+                    > {{ t('screens.Sessions.access_list_value1_value2', { count: identity.acl_entries }) }}<template v-if="identity.stored_entries != null"
+                        >{{ t('screens.Sessions.value1_saved', { value1: identity.stored_entries }) }}</template
                       >
                     </div>
 
-                    <div class="mt-3 flex items-center gap-2">
+                    <div class="mt-3 flex flex-wrap items-center gap-2">
                       <span class="text-content-secondary dark:text-content-muted text-xs"
-                        >Read-Only Access:</span
+                        >{{ t('screens.Sessions.read_only_access') }}</span
                       >
                       <span
                         :class="
@@ -676,9 +654,9 @@ function formatOptionalAcl(value: unknown): string {
                         {{
                           identity.allow_read_only != null
                             ? identity.allow_read_only
-                              ? 'Allowed'
-                              : 'Disabled'
-                            : 'N/A'
+                              ? t('screens.Sessions.allowed')
+                              : t('screens.Sessions.disabled')
+                            : t('screens.Sessions.not_available')
                         }}
                       </span>
                     </div>
@@ -692,19 +670,14 @@ function formatOptionalAcl(value: unknown): string {
         <!-- Access List Tab -->
         <div v-else-if="activeTab === 'clients'" class="space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-            <p class="text-content-secondary dark:text-content-muted text-sm max-w-2xl">
-              Keys listed here log in with a blank password. Saved entries survive a restart;
-              room servers save admins only, as MeshCore firmware does.
-            </p>
+            <p class="text-content-secondary dark:text-content-muted text-sm max-w-2xl"> {{ t('screens.Sessions.keys_listed_here_log_in_with_a_blank') }} </p>
             <button
               ref="addEntryButton"
               type="button"
               class="btn-primary shrink-0"
               :disabled="aclIdentities.length === 0"
               @click="showAddModal = true"
-            >
-              Add entry
-            </button>
+            > {{ t('screens.Sessions.add_entry') }} </button>
           </div>
 
           <p
@@ -718,39 +691,27 @@ function formatOptionalAcl(value: unknown): string {
           <div
             v-if="aclClients.length === 0"
             class="text-center py-12 text-content-secondary dark:text-content-muted"
-          >
-            No entries yet. Add a key to let it log in without a password.
-          </div>
+          > {{ t('screens.Sessions.no_entries_yet_add_a_key_to_let') }} </div>
           <div v-else class="overflow-x-auto">
             <table class="w-full">
               <thead>
                 <tr class="border-b border-stroke-subtle dark:border-stroke/opacity-light">
                   <th
                     class="text-left text-content-secondary dark:text-content-muted text-sm font-medium pb-3 pr-4"
-                  >
-                    Client
-                  </th>
+                  > {{ t('screens.Sessions.client') }} </th>
                   <th
                     class="text-left text-content-secondary dark:text-content-muted text-sm font-medium pb-3 pr-4"
-                  >
-                    Identity
-                  </th>
+                  > {{ t('screens.Sessions.identity') }} </th>
                   <th
                     class="text-left text-content-secondary dark:text-content-muted text-sm font-medium pb-3 pr-4"
-                  >
-                    Role
-                  </th>
+                  > {{ t('screens.Sessions.role') }} </th>
                   <th
                     class="text-left text-content-secondary dark:text-content-muted text-sm font-medium pb-3 pr-4"
-                  >
-                    Kept
-                  </th>
+                  > {{ t('screens.Sessions.kept') }} </th>
                   <th
                     class="hidden sm:table-cell text-left text-content-secondary dark:text-content-muted text-sm font-medium pb-3 pr-4"
-                  >
-                    Last Activity
-                  </th>
-                  <th class="pb-3 text-right"><span class="sr-only">Actions</span></th>
+                  > {{ t('screens.Sessions.last_activity') }} </th>
+                  <th class="pb-3 text-right"><span class="sr-only">{{ t('screens.Sessions.actions') }}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -787,10 +748,10 @@ function formatOptionalAcl(value: unknown): string {
                       :value="roleValue(client)"
                       :data-focus-key="`${entryKey(client)}:role`"
                       :disabled="isBusy(client)"
-                      :aria-label="`Role for ${entryLabel(client)} on ${client.identity_name}`"
+                      :aria-label="t('screens.Sessions.role_for_value1_on_value2', { value1: entryLabel(client), value2: client.identity_name })"
                       @change="onRoleSelected(client, $event)"
                     >
-                      <option v-if="roleValue(client) === 0" :value="0" disabled>Guest</option>
+                      <option v-if="roleValue(client) === 0" :value="0" disabled>{{ t('screens.Sessions.guest') }}</option>
                       <option
                         v-for="option in ACL_ASSIGNABLE_ROLES"
                         :key="option.value"
@@ -802,10 +763,10 @@ function formatOptionalAcl(value: unknown): string {
                   </td>
                   <td class="py-3 pr-4">
                     <span :class="client.persisted ? 'pill-green' : 'pill-neutral'">
-                      {{ client.persisted ? 'Saved' : 'Until restart' }}
+                      {{ client.persisted ? t('screens.Sessions.saved') : t('screens.Sessions.until_restart') }}
                     </span>
                     <span class="sr-only">{{
-                      client.persisted ? ': survives a restart' : ': cleared on restart'
+                      client.persisted ? t('screens.Sessions.survives_a_restart') : t('screens.Sessions.cleared_on_restart')
                     }}</span>
                   </td>
                   <td class="hidden sm:table-cell py-3 pr-4">
@@ -819,11 +780,9 @@ function formatOptionalAcl(value: unknown): string {
                       class="btn-danger-xs"
                       :data-focus-key="`${entryKey(client)}:remove`"
                       :disabled="isBusy(client)"
-                      :aria-label="`Remove ${entryLabel(client)} from ${client.identity_name}`"
+                      :aria-label="t('screens.Sessions.remove_value1_from_value2', { value1: entryLabel(client), value2: client.identity_name })"
                       @click="pendingRemoval = client"
-                    >
-                      Remove
-                    </button>
+                    > {{ t('screens.Sessions.remove') }} </button>
                   </td>
                 </tr>
               </tbody>
@@ -836,17 +795,16 @@ function formatOptionalAcl(value: unknown): string {
           <!-- Identity Selector -->
           <div class="mb-4">
             <label class="block text-content-secondary dark:text-content-muted text-sm mb-2"
-              >Filter by Identity</label
+              >{{ t('screens.Sessions.filter_by_identity') }}</label
             >
             <select
               ref="identityFilter"
               v-model="selectedIdentity"
               class="bg-background-mute dark:bg-white/opacity-subtle border border-stroke-subtle dark:border-stroke/opacity-light rounded-lg px-4 py-2 text-content-primary focus:outline-none focus:border-primary/opacity-heavy transition-colors"
             >
-              <option :value="null">All Identities</option>
+              <option :value="null">{{ t('screens.Sessions.all_identities') }}</option>
               <option v-for="identity in identityList" :key="identity.name" :value="identity.name">
-                {{ identity.name }} ({{ identity.authenticated_clients ?? 0 }} clients)
-              </option>
+                {{ t('screens.Sessions.value1_value2_clients', { value1: identity.name, value2: identity.authenticated_clients ?? 0 }) }} </option>
             </select>
           </div>
 
@@ -854,26 +812,24 @@ function formatOptionalAcl(value: unknown): string {
           <div
             v-if="filteredClients.length === 0"
             class="text-center py-12 text-content-secondary dark:text-content-muted"
-          >
-            No clients for selected identity
-          </div>
+          > {{ t('screens.Sessions.no_clients_for_selected_identity') }} </div>
           <div v-else class="grid grid-cols-1 gap-4">
             <div
               v-for="client in filteredClients"
               :key="entryKey(client)"
               class="glass-card rounded-[10px] p-4 border border-stroke-subtle dark:border-white/opacity-light"
             >
-              <div class="flex items-start justify-between gap-3">
+              <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="flex-1 min-w-0">
                   <div class="flex flex-wrap items-center gap-2 mb-3">
                     <span :class="aclRoleBadgeClass(client.permissions)">
                       {{ aclRoleLabel(client.permissions) }}
                     </span>
                     <span :class="client.persisted ? 'pill-green' : 'pill-neutral'">
-                      {{ client.persisted ? 'Saved' : 'Until restart' }}
+                      {{ client.persisted ? t('screens.Sessions.saved') : t('screens.Sessions.until_restart') }}
                     </span>
                     <span class="sr-only">{{
-                      client.persisted ? ': survives a restart' : ': cleared on restart'
+                      client.persisted ? t('screens.Sessions.survives_a_restart') : t('screens.Sessions.cleared_on_restart')
                     }}</span>
                   </div>
                   <div class="mb-3 min-w-0">
@@ -898,20 +854,20 @@ function formatOptionalAcl(value: unknown): string {
 
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
                     <div v-if="client.client_type">
-                      <span class="text-content-secondary dark:text-content-muted">Type:</span>
+                      <span class="text-content-secondary dark:text-content-muted">{{ t('screens.Sessions.type_label') }}</span>
                       <span class="text-content-primary/opacity-heavy ml-2">{{
                         client.client_type
                       }}</span>
                     </div>
                     <div>
-                      <span class="text-content-secondary dark:text-content-muted">Identity:</span>
+                      <span class="text-content-secondary dark:text-content-muted">{{ t('screens.Sessions.identity_label') }}</span>
                       <span class="text-content-primary/opacity-heavy ml-2"
                         >{{ client.identity_name }} ({{ client.identity_hash }})</span
                       >
                     </div>
                     <div>
                       <span class="text-content-secondary dark:text-content-muted"
-                        >Last Activity:</span
+                        >{{ t('screens.Sessions.last_activity_2') }}</span
                       >
                       <span class="text-content-primary/opacity-heavy ml-2">{{
                         formatActivity(client.last_activity)
@@ -919,7 +875,7 @@ function formatOptionalAcl(value: unknown): string {
                     </div>
                     <div>
                       <span class="text-content-secondary dark:text-content-muted"
-                        >Last Login:</span
+                        >{{ t('screens.Sessions.last_login') }}</span
                       >
                       <span class="text-content-primary/opacity-heavy ml-2">{{
                         formatTimestamp(client.last_login_success)
@@ -932,11 +888,9 @@ function formatOptionalAcl(value: unknown): string {
                   class="btn-danger-xs shrink-0"
                   :data-focus-key="`${entryKey(client)}:card-remove`"
                   :disabled="isBusy(client)"
-                  :aria-label="`Remove ${entryLabel(client)} from ${client.identity_name}`"
+                  :aria-label="t('screens.Sessions.remove_value1_from_value2', { value1: entryLabel(client), value2: client.identity_name })"
                   @click="pendingRemoval = client"
-                >
-                  Remove
-                </button>
+                > {{ t('screens.Sessions.remove') }} </button>
               </div>
             </div>
           </div>
@@ -954,13 +908,13 @@ function formatOptionalAcl(value: unknown): string {
     />
     <ConfirmDialog
       :show="pendingRemoval !== null"
-      title="Remove access entry"
+      :title="t('screens.Sessions.remove_access_entry')"
       :message="
         pendingRemoval
-          ? `Remove ${entryLabel(pendingRemoval)} from ${pendingRemoval.identity_name}? It will need a password to log in again.`
+          ? t('screens.Sessions.remove_value1_from_value2_it_will_need_a', { value1: entryLabel(pendingRemoval), value2: pendingRemoval.identity_name })
           : ''
       "
-      confirm-text="Remove"
+      :confirm-text="t('screens.Sessions.remove')"
       variant="danger"
       @close="pendingRemoval = null"
       @confirm="confirmRemoval"
@@ -968,13 +922,13 @@ function formatOptionalAcl(value: unknown): string {
     />
     <ConfirmDialog
       :show="pendingRoleChange !== null"
-      title="Stop saving this admin?"
+      :title="t('screens.Sessions.stop_saving_this_admin')"
       :message="
         pendingRoleChange
-          ? `${pendingRoleChange.client.identity_name} is a room server, which keeps only admins after a restart, as MeshCore firmware does. As ${pendingRoleLabel} this entry lasts until the next restart.`
+          ? t('screens.Sessions.value1_is_a_room_server_which_keeps_only', { value1: pendingRoleChange.client.identity_name, value2: pendingRoleLabel })
           : ''
       "
-      confirm-text="Change role"
+      :confirm-text="t('screens.Sessions.change_role')"
       variant="warning"
       @close="cancelRoleChange"
       @confirm="confirmRoleChange"
@@ -982,14 +936,27 @@ function formatOptionalAcl(value: unknown): string {
     />
 
     <!-- Refresh Button -->
-    <div class="flex justify-end">
+    <div class="flex flex-wrap justify-end">
       <button
         @click="fetchAllACLData"
         :disabled="loading"
         class="btn-primary"
       >
-        {{ loading ? 'Refreshing...' : 'Refresh Data' }}
+        {{ loading ? t('screens.Sessions.refreshing') : t('screens.Sessions.refresh_data') }}
       </button>
     </div>
   </div>
 </template>
+
+<style scoped>
+.screen-mobile-page { min-width: 0; max-width: 100%; }
+.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 639px) {
+  .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
+  .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }
+  .screen-mobile-page :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  .screen-mobile-page .overflow-x-auto { max-height: 68dvh; overflow: auto; overscroll-behavior: contain; }
+  .screen-mobile-page label:has(input[type='checkbox']) { min-height: 44px; }
+  .screen-mobile-dialog { max-width: 100%; }
+}
+</style>

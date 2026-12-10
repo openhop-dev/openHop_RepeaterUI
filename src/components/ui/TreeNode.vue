@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+const { t, locale } = useI18n();
 import { computed, ref } from 'vue';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
 import CopyLabel from '@/components/ui/CopyLabel.vue';
 import { useTreeStateStore } from '@/stores/treeState';
 import type { TreeNodeData } from '@/types/tree';
-import { formatTimeAgo, getTruncatedKey } from '@/utils/formatters';
+import { useNeighborLocale } from '@/composables/useNeighborLocale';
+const { formatTimeAgo } = useNeighborLocale();
+import { getTruncatedKey } from '@/utils/formatters';
 
 interface Props {
   node: TreeNodeData;
@@ -192,8 +196,8 @@ function copyToClipboard(event: Event) {
               <div class="relative group">
                 <button
                   @click="toggleShowFullKey"
-                  class="p-1 rounded hover:bg-stroke-subtle dark:hover:bg-white/opacity-light transition-colors"
-                  :title="showFullKey ? 'Hide full key' : 'Show full key'"
+                  class="min-h-11 min-w-11 p-1 rounded hover:bg-stroke-subtle dark:hover:bg-white/opacity-light transition-colors"
+                  :title="showFullKey ? t('interface.hideKey') : t('interface.showKey')"
                 >
                   <svg
                     class="w-3 h-3 text-content-muted dark:text-on-dark-secondary hover:text-content-secondary"
@@ -229,14 +233,14 @@ function copyToClipboard(event: Event) {
                   @click="showFullKey = false"
                 >
                   <div
-                    class="bg-black/opacity-medium border border-white/opacity-medium rounded-lg shadow-lg p-6 max-w-2xl w-full mx-4"
+                    class="bg-black/opacity-medium border border-white/opacity-medium rounded-lg shadow-lg p-6 max-w-2xl w-full mx-4 max-h-[90dvh] overflow-y-auto"
                     @click.stop
                   >
                     <div class="flex justify-between items-start mb-4">
-                      <h3 class="text-lg font-semibold text-white">Transport Key</h3>
+                      <h3 class="text-lg font-semibold text-white">{{ t('interface.transportKey') }}</h3>
                       <button
                         @click="showFullKey = false"
-                        class="text-white/60 hover:text-white transition-colors"
+                        class="min-h-11 min-w-11 text-white/60 hover:text-white transition-colors" :aria-label="t('interface.close')"
                       >
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path
@@ -258,7 +262,7 @@ function copyToClipboard(event: Event) {
                     <div class="flex justify-end">
                       <button
                         @click="copyToClipboard"
-                        :class="['flex items-center gap-2 transition-colors', keyCopied ? 'btn-primary' : 'btn-success']"
+                        :class="['min-h-11 flex items-center gap-2 transition-colors', keyCopied ? 'btn-primary' : 'btn-success']"
                       >
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path
@@ -268,7 +272,7 @@ function copyToClipboard(event: Event) {
                             d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
                           />
                         </svg>
-                        <CopyLabel :copied="keyCopied" label="Copy Key" />
+                        <CopyLabel :copied="keyCopied" :label="t('interface.copyKey')" />
                       </button>
                     </div>
                   </div>
@@ -281,12 +285,12 @@ function copyToClipboard(event: Event) {
           <div
             v-if="node.last_used"
             class="text-content-muted text-[10px] sm:text-xs truncate"
-            :title="node.last_used.toLocaleString()"
+            :title="node.last_used.toLocaleString(locale)"
           >
-            Last Heard: {{ formatTimeAgo(node.last_used) }}
+            {{ t('interface.lastHeard') }} {{ formatTimeAgo(node.last_used) }}
           </div>
           <div v-else class="text-content-muted/opacity-heavy text-[10px] sm:text-xs italic truncate">
-            Last Heard: Never
+            {{ t('interface.neverHeard') }}
           </div>
         </div>
       </div>
@@ -296,14 +300,14 @@ function copyToClipboard(event: Event) {
         <template v-if="props.unlocked">
           <button
             @click.stop="emit('edit', node.id)"
-            class="px-2 py-0.5 text-[10px] sm:text-xs bg-primary/opacity-light hover:bg-primary/opacity-medium text-content-secondary dark:text-content-muted rounded border border-primary/opacity-medium transition-colors whitespace-nowrap"
+            class="min-h-11 px-2 py-0.5 text-[10px] sm:text-xs bg-primary/opacity-light hover:bg-primary/opacity-medium text-content-secondary dark:text-content-muted rounded border border-primary/opacity-medium transition-colors whitespace-nowrap"
           >
-            Edit
+            {{ t('interface.edit') }}
           </button>
           <button
             @click.stop="emit('delete', node.id)"
-            class="p-1 text-accent-red/opacity-heavy hover:text-accent-red transition-colors"
-            title="Delete"
+            class="min-h-11 min-w-11 p-1 text-accent-red/opacity-heavy hover:text-accent-red transition-colors"
+            :title="t('interface.delete')"
           >
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />

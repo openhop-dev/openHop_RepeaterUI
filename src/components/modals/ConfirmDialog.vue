@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, toRef, useId } from 'vue';
 import { useDialogFocus } from '@/composables/useDialogFocus';
+import { useI18n } from 'vue-i18n';
+const { t } = useI18n();
 
 interface Props {
   show: boolean;
@@ -19,9 +21,6 @@ interface Emits {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  title: 'Confirm Action',
-  confirmText: 'Confirm',
-  cancelText: 'Cancel',
   variant: 'warning',
 });
 
@@ -67,22 +66,22 @@ useDialogFocus(
     <!-- Modal Content -->
     <div
       ref="dialog"
-      class="modal-card max-w-md"
+      class="modal-card max-w-md max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]"
       role="alertdialog"
       aria-modal="true"
       :aria-labelledby="titleId"
       :aria-describedby="messageId"
     >
       <!-- Header -->
-      <div class="flex items-center justify-between mb-4">
+      <div class="flex items-start justify-between gap-3 mb-4">
         <h3 :id="titleId" class="text-xl font-semibold text-content-primary">
-          {{ props.title }}
+          {{ props.title ?? t('interface.confirmTitle') }}
         </h3>
         <button
           type="button"
-          aria-label="Close"
+          :aria-label="t('common.close')"
           @click="emit('close')"
-          class="text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors"
+          class="min-h-11 min-w-11 shrink-0 text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors"
         >
           <svg class="w-6 h-6" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
@@ -146,12 +145,12 @@ useDialogFocus(
       </div>
 
       <!-- Actions -->
-      <div class="modal-actions">
-        <button ref="cancelButton" type="button" class="modal-btn-cancel" @click="emit('close')">
-          {{ props.cancelText }}
+      <div class="modal-actions flex-col sm:flex-row">
+        <button ref="cancelButton" type="button" class="modal-btn-cancel min-h-11" @click="emit('close')">
+          {{ props.cancelText ?? t('interface.cancel') }}
         </button>
         <button type="button" :class="buttonClasses[props.variant]" @click="emit('confirm')">
-          {{ props.confirmText }}
+          {{ props.confirmText ?? t('interface.confirm') }}
         </button>
       </div>
     </div>

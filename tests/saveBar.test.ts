@@ -84,7 +84,7 @@ describe('SaveBar', () => {
     expect(wrapper.emitted('save')).toHaveLength(1);
 
     await wrapper.setProps({ saving: true });
-    expect(button('Saving...').attributes('disabled')).toBeDefined();
+    expect(button('Saving…').attributes('disabled')).toBeDefined();
     expect(button('Discard').attributes('disabled')).toBeDefined();
   });
 });

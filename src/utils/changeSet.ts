@@ -1,3 +1,5 @@
+import { i18n } from '@/i18n';
+
 /**
  * Field-level differences between two plain JSON-like values.
  *
@@ -52,6 +54,6 @@ export function diffChanges(before: unknown, after: unknown, prefix = ''): Field
 export function formatChangeValue(value: unknown): string {
   if (value === undefined || value === null || value === '') return '—';
   if (Array.isArray(value)) return value.length ? value.join(', ') : '—';
-  if (typeof value === 'boolean') return value ? 'on' : 'off';
+  if (typeof value === 'boolean') return i18n.global.t(value ? 'interface.on' : 'interface.off');
   return String(value);
 }

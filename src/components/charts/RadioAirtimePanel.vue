@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 /**
  * RadioAirtimePanel.vue
  *
@@ -12,6 +13,7 @@ import ChartCard from '@/components/ui/ChartCard.vue';
 import { axisLabelDecimals, type UtilSample } from '@/composables/useAirtimeSeries';
 
 defineOptions({ name: 'RadioAirtimePanel' });
+const { t, locale } = useI18n();
 
 const props = defineProps<{
   /** Radio id, shown as the heading when the node has more than one radio */
@@ -28,6 +30,7 @@ const props = defineProps<{
   isLoading: boolean;
   isUpdating?: boolean;
   error?: string | null;
+  errorKey?: string | null;
   status?: string;
   /** Shown inside the chart frame when this radio carried nothing */
   emptyMessage?: string;
@@ -78,7 +81,7 @@ const hoveredSample = computed(() =>
 
 const hoveredTime = computed(() => {
   if (!hoveredSample.value) return '';
-  return new Date(hoveredSample.value.timestamp * 1000).toLocaleTimeString([], {
+  return new Date(hoveredSample.value.timestamp * 1000).toLocaleTimeString(locale.value, {
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
@@ -122,8 +125,8 @@ const hasHeading = computed(() => Boolean(props.radioId));
 const hasActivity = computed(() => props.samples.some((s) => s.rxUtil > 0 || s.txUtil > 0));
 const canvasLabel = computed(() =>
   props.radioId
-    ? `Airtime utilization for radio ${props.radioId}`
-    : 'Airtime utilization over the last 24 hours',
+    ? t('airtime.canvasRadio', { radio: props.radioId })
+    : t('airtime.canvas'),
 );
 
 const drawChart = () => {
@@ -158,7 +161,7 @@ const drawChart = () => {
     ctx.fillStyle = chrome.axisLabel;
     ctx.font = '16px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText('Loading chart data...', width / 2, height / 2);
+    ctx.fillText(t('charts.loading'), width / 2, height / 2);
     return;
   }
 
@@ -244,7 +247,7 @@ const drawChart = () => {
 };
 
 watch(
-  () => [props.samples, props.yAxisMax, props.isLoading] as const,
+  () => [props.samples, props.yAxisMax, props.isLoading, locale.value] as const,
   () => nextTick(() => drawChart()),
 );
 
@@ -290,7 +293,7 @@ defineExpose({ drawChart });
         {{ modulation }}
       </p>
       <p v-else class="text-content-secondary dark:text-content-muted text-xs">
-        Radio airtime profile unavailable
+        {{ t('airtime.profileUnavailable') }}
       </p>
     </header>
 
@@ -298,13 +301,13 @@ defineExpose({ drawChart });
       <div class="flex items-center gap-2">
         <div class="w-5 lg:w-7 h-2 rounded bg-accent-purple"></div>
         <span class="text-content-secondary dark:text-content-primary text-xs lg:text-sm"
-          >Rx Util</span
+          >{{ t('airtime.rxUtil') }}</span
         >
       </div>
       <div class="flex items-center gap-2">
         <div class="w-5 lg:w-7 h-2 rounded bg-accent-red"></div>
         <span class="text-content-secondary dark:text-content-primary text-xs lg:text-sm"
-          >Tx Util</span
+          >{{ t('airtime.txUtil') }}</span
         >
       </div>
     </div>
@@ -314,6 +317,7 @@ defineExpose({ drawChart });
       :is-loading="isLoading"
       :is-updating="isUpdating"
       :error="error"
+      :error-key="errorKey"
       :status="status"
       @retry="emit('retry')"
     >
@@ -332,7 +336,7 @@ defineExpose({ drawChart });
         v-if="!isLoading && !error && !hasActivity"
         class="absolute inset-0 flex items-center justify-center px-4 text-center text-xs text-content-muted pointer-events-none"
       >
-        {{ emptyMessage ?? 'No activity in the last 24 hours.' }}
+        {{ emptyMessage ?? t('airtime.empty') }}
       </p>
     </ChartCard>
 

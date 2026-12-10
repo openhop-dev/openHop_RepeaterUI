@@ -41,6 +41,7 @@ vi.mock('@/composables/useUnsavedChanges', () => ({
 
 import ApiService from '@/utils/api';
 import LetsMeshSettings from '@/components/configuration/LetsMeshSettings.vue';
+import BrokerEditModal from '@/components/modals/BrokerEditModal.vue';
 
 // Exact shapes from real device responses.
 const MQTT_STATUS_RESPONSE = {
@@ -105,12 +106,73 @@ describe('LetsMeshSettings — response parsing', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
+    saved.mqtt_brokers = {};
     vi.useFakeTimers();
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('keeps saved packet exclusions through a broker edit, save and reload', async () => {
+    saved.mqtt_brokers = {
+      brokers: [{
+        name: 'Test broker', host: 'mqtt.example', port: 443,
+        disallowed_packet_types: ['ADVERT', 'TRACE'],
+      }],
+    };
+    vi.mocked(ApiService.post).mockResolvedValue(MQTT_SAVE_RESPONSE);
+
+    const wrapper = mountComponent();
+    await flushPromises();
+    await wrapper.findAll('button').find(b => b.text().trim() === 'Edit')!.trigger('click');
+    const modal = wrapper.getComponent(BrokerEditModal);
+    for (const type of ['ADVERT', 'TRACE']) {
+      const button = modal.findAll('button').find(b => b.text().trim() === type)!;
+      expect(button.classes()).toContain('text-accent-red');
+    }
+
+    await modal.get('input[placeholder="Broker Name"]').setValue('Renamed broker');
+    await modal.get('form').trigger('submit');
+    await wrapper.findAll('button').find(b => b.text().trim() === 'Save Changes')!.trigger('click');
+    await flushPromises();
+    const posted = vi.mocked(ApiService.post).mock.calls.find(([url]) => url === '/update_mqtt_config')![1] as {
+      brokers: { name: string; disallowed_packet_types: string[] }[];
+    };
+    expect(posted.brokers[0].name).toBe('Renamed broker');
+    expect(posted.brokers[0].disallowed_packet_types).toEqual(['ADVERT', 'TRACE']);
+    wrapper.unmount();
+
+    saved.mqtt_brokers = posted;
+    const reloaded = mountComponent();
+    await flushPromises();
+    await reloaded.findAll('button').find(b => b.text().trim() === 'Edit')!.trigger('click');
+    expect(reloaded.getComponent(BrokerEditModal).props('broker')?.disallowedInput)
+      .toEqual(['ADVERT', 'TRACE']);
+    reloaded.unmount();
+  });
+
+  it.each(['CONTROL', 'MULTIPART'])('allows excluding %s packets and saves the selection', async (type) => {
+    saved.mqtt_brokers = {
+      brokers: [{ name: 'Test broker', host: 'mqtt.example', port: 443 }],
+    };
+    vi.mocked(ApiService.post).mockResolvedValue(MQTT_SAVE_RESPONSE);
+    const wrapper = mountComponent();
+    await flushPromises();
+    await wrapper.findAll('button').find(b => b.text().trim() === 'Edit')!.trigger('click');
+    const modal = wrapper.getComponent(BrokerEditModal);
+    const button = modal.findAll('button').find(b => b.text().trim() === type);
+    expect(button).toBeDefined();
+    await button!.trigger('click');
+    await modal.get('form').trigger('submit');
+    await wrapper.findAll('button').find(b => b.text().trim() === 'Save Changes')!.trigger('click');
+    await flushPromises();
+    const posted = vi.mocked(ApiService.post).mock.calls.find(([url]) => url === '/update_mqtt_config')![1] as {
+      brokers: { disallowed_packet_types: string[] }[];
+    };
+    expect(posted.brokers[0].disallowed_packet_types).toEqual([type]);
+    wrapper.unmount();
   });
 
   it('populates broker templates when GET /broker_presets returns data as a top-level array', async () => {
@@ -194,7 +256,7 @@ describe('LetsMeshSettings without an edit mode', () => {
     await flushPromises();
     await iata(wrapper).setValue('SEA');
     await flushPromises();
-    expect(changes(wrapper)).toEqual(['IATA code — → SEA']);
+    expect(changes(wrapper)).toEqual(['IATA Code — → SEA']);
 
     await button(wrapper, 'Save Changes')!.trigger('click');
     await flushPromises();

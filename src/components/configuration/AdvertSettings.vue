@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useUiMessageRef, uiMessage } from '@/composables/useScreenMessages';
 import { computed, ref, onMounted } from 'vue';
 import { useSystemStore } from '@/stores/system';
 import ApiService from '@/utils/api';
@@ -7,6 +9,8 @@ import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
 import SaveBar from '@/components/ui/SaveBar.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { useSettingsDraft } from '@/composables/useSettingsDraft';
+
+const { t } = useI18n();
 
 const systemStore = useSystemStore();
 
@@ -18,8 +22,8 @@ const adaptiveConfig = computed(() => repeaterConfig.value.advert_adaptive || {}
 const thresholds = computed(() => adaptiveConfig.value.thresholds || {});
 
 const isSaving = ref(false);
-const successMessage = ref('');
-const errorMessage = ref('');
+const successMessage = useUiMessageRef(t, '');
+const errorMessage = useUiMessageRef(t, '');
 const showHelp = ref(false);
 
 // Stats from API
@@ -97,25 +101,28 @@ function loadForm() {
   busyMax.value = thresholds.value.busy_max ?? 0.5;
 }
 
-const LABELS: Record<string, string> = {
-  rate_limit_enabled: 'Rate limiting',
-  bucket_capacity: 'Bucket capacity',
-  refill_tokens: 'Refill tokens',
-  refill_interval_hours: 'Refill interval',
-  min_interval_minutes: 'Minimum interval',
-  penalty_enabled: 'Penalty box',
-  violation_threshold: 'Violation threshold',
-  violation_decay_hours: 'Violation decay',
-  base_penalty_hours: 'Base penalty',
-  penalty_multiplier: 'Penalty multiplier',
-  max_penalty_hours: 'Max penalty',
-  adaptive_enabled: 'Adaptive limiting',
-  ewma_alpha: 'EWMA alpha',
-  hysteresis_minutes: 'Hysteresis',
-  quiet_max: 'Quiet max',
-  normal_max: 'Normal max',
-  busy_max: 'Busy max',
-};
+const LABELS = () =>
+  Object.fromEntries(
+    [
+      'rate_limit_enabled',
+      'bucket_capacity',
+      'refill_tokens',
+      'refill_interval_hours',
+      'min_interval_minutes',
+      'penalty_enabled',
+      'violation_threshold',
+      'violation_decay_hours',
+      'base_penalty_hours',
+      'penalty_multiplier',
+      'max_penalty_hours',
+      'adaptive_enabled',
+      'ewma_alpha',
+      'hysteresis_minutes',
+      'quiet_max',
+      'normal_max',
+      'busy_max',
+    ].map((path) => [path, t(`settings.AdvertSettings.changes.${path}`)]),
+  );
 
 const { isDirty, changes, reset } = useSettingsDraft({
   state: () => ({
@@ -141,7 +148,7 @@ const { isDirty, changes, reset } = useSettingsDraft({
   source: () => [rateLimitConfig.value, penaltyConfig.value, adaptiveConfig.value],
   labels: LABELS,
   format: (path, value) => {
-    if (typeof value === 'boolean') return value ? 'Enabled' : 'Disabled';
+    if (typeof value === 'boolean') return value ? t('settings.AdvertSettings.enabled') : t('settings.AdvertSettings.disabled');
     if (path.endsWith('_hours')) return `${value} h`;
     if (path.endsWith('_minutes')) return `${value} min`;
     return String(value);
@@ -187,7 +194,8 @@ const saveChanges = async (): Promise<boolean> => {
     const data = response.data as { message?: string; error?: string } | undefined;
 
     if (response.success) {
-      successMessage.value = data?.message || 'Settings saved successfully';
+      successMessage.value =
+        data?.message || uiMessage('settings.AdvertSettings.settingsSavedSuccessfully');
       await systemStore.fetchStats({ fresh: true });
       await fetchStats();
       // The saved config is the new baseline.
@@ -197,13 +205,14 @@ const saveChanges = async (): Promise<boolean> => {
       }, 3000);
       return true;
     }
-    errorMessage.value = data?.error || 'Failed to save settings';
+    errorMessage.value = data?.error || uiMessage('settings.AdvertSettings.failedToSaveSettings');
     console.error('[AdvertSettings] Save failed:', data?.error);
     return false;
   } catch (error: unknown) {
     const e = error as { response?: { data?: { error?: string } } };
     console.error('Failed to save advert settings:', error);
-    errorMessage.value = e.response?.data?.error || 'Failed to save settings';
+    errorMessage.value =
+      e.response?.data?.error || uiMessage('settings.AdvertSettings.failedToSaveSettings');
     return false;
   } finally {
     isSaving.value = false;
@@ -221,6 +230,10 @@ defineExpose({ requestLeave, isEditing: isDirty });
 
 // Computed display values
 const currentTier = computed(() => rateLimitStats.value?.adaptive?.current_tier || 'unknown');
+const currentTierLabel = computed(() => {
+  const keys: Record<string, string> = { quiet: 'settings.AdvertSettings.quiet2', normal: 'settings.AdvertSettings.normal2', busy: 'settings.AdvertSettings.busy2', congested: 'settings.AdvertSettings.congested2', unknown: 'settings.AdvertSettings.unknown' };
+  return keys[currentTier.value] ? t(keys[currentTier.value]) : currentTier.value;
+});
 const tierBadgeClass = computed(() => {
   switch (currentTier.value) {
     case 'quiet':
@@ -241,24 +254,24 @@ const tierBadgeClass = computed(() => {
   <UnsavedChangesModal
     :show="showUnsavedModal"
     :is-saving="isSaving"
-    label="Advert Limit settings"
+    :label="t('settings.AdvertSettings.advertLimitSettings')"
     @discard="handleDiscard"
     @save="handleSave"
     @cancel="handleCancel"
   />
 
-  <div ref="rootEl" class="space-y-12">
+  <div ref="rootEl" class="min-w-0 max-w-full space-y-12">
     <!-- Page Heading -->
     <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div>
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">Advert Limits</h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Configure advertisement rate limiting and adaptive controls</p>
+      <div class="min-w-0">
+        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.AdvertSettings.advertLimits') }}</h3>
+        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.AdvertSettings.configureAdvertisementRateLimitingAndAdaptiveControls') }}</p>
       </div>
-      <div class="flex items-center gap-2 flex-shrink-0">
+      <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0">
         <button
           @click="showHelp = true"
-          class="self-stretch flex items-center justify-center px-3 text-xs bg-primary/opacity-light hover:bg-primary/opacity-medium text-primary rounded-lg border border-primary/opacity-medium transition-colors"
-          title="How rate limiting works"
+          class="min-h-11 min-w-11 max-w-full self-stretch flex items-center justify-center px-3 text-xs bg-primary/opacity-light hover:bg-primary/opacity-medium text-primary rounded-lg border border-primary/opacity-medium transition-colors"
+          :title="t('settings.AdvertSettings.howRateLimitingWorks')"
         >
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
@@ -287,21 +300,21 @@ const tierBadgeClass = computed(() => {
     </div>
 
     <!-- Current Status Card -->
-    <div class="cfg-section space-y-3">
+    <div class="cfg-section min-w-0 max-w-full space-y-3">
       <h3 class="text-lg font-semibold text-content-primary">
-        Current Status
+        {{ t('settings.AdvertSettings.currentStatus') }}
       </h3>
 
       <!-- Loading State -->
       <div v-if="statsLoading && !rateLimitStats" class="flex items-center justify-center py-4">
         <Spinner size="sm" />
-        <span class="ml-2 text-sm text-content-muted">Loading stats...</span>
+        <span class="ml-2 text-sm text-content-muted">{{ t('settings.AdvertSettings.loadingStats') }}</span>
       </div>
 
       <!-- No Stats Available -->
       <div v-else-if="!rateLimitStats" class="text-center py-4">
         <p class="text-xs text-content-muted">
-          Stats not available. Click "Refresh Stats" to load.
+          {{ t('settings.AdvertSettings.statsNotAvailableClickRefreshStatsToLoad') }}
         </p>
       </div>
 
@@ -309,30 +322,30 @@ const tierBadgeClass = computed(() => {
       <template v-else>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div class="text-center p-2 bg-white dark:bg-white/opacity-subtle rounded-lg border border-stroke-subtle dark:border-white/opacity-light">
-            <div class="text-xs text-content-muted">Mesh Tier</div>
+            <div class="text-xs text-content-muted">{{ t('settings.AdvertSettings.meshTier') }}</div>
             <div
               :class="[
                 'mt-1 px-2 py-0.5 rounded border text-xs font-medium inline-block',
                 tierBadgeClass,
               ]"
             >
-              {{ currentTier.toUpperCase() }}
+              {{ currentTierLabel }}
             </div>
           </div>
           <div class="text-center p-2 bg-white dark:bg-white/opacity-subtle rounded-lg border border-stroke-subtle dark:border-white/opacity-light">
-            <div class="text-xs text-content-muted">Adverts/min</div>
+            <div class="text-xs text-content-muted">{{ t('settings.AdvertSettings.advertsMin') }}</div>
             <div class="text-lg font-mono text-content-primary">
               {{ rateLimitStats.metrics?.adverts_per_min_ewma?.toFixed(2) || '0.00' }}
             </div>
           </div>
           <div class="text-center p-2 bg-white dark:bg-white/opacity-subtle rounded-lg border border-stroke-subtle dark:border-white/opacity-light">
-            <div class="text-xs text-content-muted">Allowed</div>
+            <div class="text-xs text-content-muted">{{ t('settings.AdvertSettings.allowed') }}</div>
             <div class="text-lg font-mono text-accent-green">
               {{ rateLimitStats.stats?.adverts_allowed || 0 }}
             </div>
           </div>
           <div class="text-center p-2 bg-white dark:bg-white/opacity-subtle rounded-lg border border-stroke-subtle dark:border-white/opacity-light">
-            <div class="text-xs text-content-muted">Dropped</div>
+            <div class="text-xs text-content-muted">{{ t('settings.AdvertSettings.dropped') }}</div>
             <div class="text-lg font-mono text-accent-red">
               {{ rateLimitStats.stats?.adverts_dropped || 0 }}
             </div>
@@ -344,14 +357,14 @@ const tierBadgeClass = computed(() => {
           class="mt-2 p-2 bg-accent-red/opacity-light rounded-lg border border-accent-red/opacity-medium"
         >
           <div class="text-xs font-medium text-accent-red mb-1">
-            Active Penalties
+            {{ t('settings.AdvertSettings.activePenalties') }}
           </div>
           <div
             v-for="(remaining, pubkey) in rateLimitStats.active_penalties"
             :key="pubkey"
             class="text-xs font-mono text-accent-red"
           >
-            {{ pubkey }}... - {{ Math.round(remaining) }}s remaining
+            {{ pubkey }}... - {{ Math.round(remaining) }}{{ t('settings.AdvertSettings.sRemaining') }}
           </div>
         </div>
 
@@ -360,7 +373,7 @@ const tierBadgeClass = computed(() => {
           class="mt-2 p-2 bg-secondary/opacity-light rounded-lg border border-secondary/opacity-medium"
         >
           <div class="text-xs font-medium text-secondary mb-1">
-            Recently Dropped Adverts
+            {{ t('settings.AdvertSettings.recentlyDroppedAdverts') }}
           </div>
           <div
             v-for="(drop, idx) in rateLimitStats.recent_drops"
@@ -369,7 +382,7 @@ const tierBadgeClass = computed(() => {
           >
             <span class="font-medium">{{ drop.name }}</span>
             <span class="font-mono text-[10px] opacity-70">({{ drop.pubkey }}...)</span>
-            <span class="text-[10px]"> - {{ drop.reason }} ({{ drop.seconds_ago }}s ago)</span>
+            <span class="text-[10px]"> - {{ drop.reason }} ({{ drop.seconds_ago }}{{ t('settings.AdvertSettings.sAgo') }}</span>
           </div>
         </div>
       </template>
@@ -379,46 +392,37 @@ const tierBadgeClass = computed(() => {
         class="mt-3 p-3 bg-primary/opacity-light border border-primary/opacity-medium rounded-lg"
       >
         <p class="text-xs text-primary leading-relaxed">
-          <strong>There are three layers of advert rate limit control:</strong> Each layer can be enabled/disabled
-          independently and the others will still function.
+          <strong>{{ t('settings.AdvertSettings.thereAreThreeLayersOfAdvertRateLimit') }}</strong> {{ t('settings.AdvertSettings.eachLayerCanBeEnabledDisabledIndependentlyAnd') }}
         </p>
         <ul class="text-xs text-primary mt-2 space-y-1 ml-4 list-disc">
           <li>
-            <strong>Rate Limiting OFF:</strong> All limiting disabled — adverts pass through freely
+            <strong>{{ t('settings.AdvertSettings.rateLimitingOff') }}</strong> {{ t('settings.AdvertSettings.allLimitingDisabledAdvertsPassThroughFreely') }}
           </li>
           <li>
-            <strong>Adaptive OFF:</strong> Token bucket uses fixed limits (no tier scaling), penalty
-            box still works
+            <strong>{{ t('settings.AdvertSettings.adaptiveOff') }}</strong> {{ t('settings.AdvertSettings.tokenBucketUsesFixedLimitsNoTierScaling') }}
           </li>
           <li>
-            <strong>Penalty Box OFF:</strong> Token bucket still applies, but no escalating
-            cooldowns for repeat offenders
+            <strong>{{ t('settings.AdvertSettings.penaltyBoxOff') }}</strong> {{ t('settings.AdvertSettings.tokenBucketStillAppliesButNoEscalatingCooldowns') }}
           </li>
         </ul>
         <p class="text-xs text-primary mt-2">
-          <strong>Decision flow when all enabled:</strong> Adaptive tier check → Penalty box check →
-          Token bucket check → Violation recording (triggers penalty box)
+          <strong>{{ t('settings.AdvertSettings.decisionFlowWhenAllEnabled') }}</strong> {{ t('settings.AdvertSettings.adaptiveTierCheckPenaltyBoxCheckTokenBucket') }}
         </p>
         <p class="text-xs text-primary mt-1">
-          <strong>Activity tiers:</strong>
-          <span class="text-accent-green font-medium">Quiet</span> (bypass
-          limiting) →
-          <span class="text-accent-cyan font-medium">Normal</span> (lighter: 0.5x
-          intervals) →
-          <span class="text-secondary font-medium">Busy</span> (base: 1.0x
-          intervals) →
-          <span class="text-accent-red font-medium">Congested</span> (stricter: 2.0x
-          intervals)
+          <strong>{{ t('settings.AdvertSettings.activityTiers') }}</strong>
+          <span class="text-accent-green font-medium">{{ t('settings.AdvertSettings.quiet') }}</span> {{ t('settings.AdvertSettings.bypassLimiting') }}
+          <span class="text-accent-cyan font-medium">{{ t('settings.AdvertSettings.normal') }}</span> {{ t('settings.AdvertSettings.lighter05xIntervals') }}
+          <span class="text-secondary font-medium">{{ t('settings.AdvertSettings.busy') }}</span> {{ t('settings.AdvertSettings.base10xIntervals') }}
+          <span class="text-accent-red font-medium">{{ t('settings.AdvertSettings.congested') }}</span> {{ t('settings.AdvertSettings.stricter20xIntervals') }}
         </p>
         <p class="text-xs text-primary mt-1">
-          <strong>Note:</strong> Adaptive mode scales refill/min-interval timing; bucket capacity
-          stays at the configured base value.
+          <strong>{{ t('settings.AdvertSettings.note') }}</strong> {{ t('settings.AdvertSettings.adaptiveModeScalesRefillMinIntervalTimingBucket') }}
         </p>
       </div>
     </div>
 
     <!-- Rate Limit Settings -->
-    <div class="cfg-section space-y-3">
+    <div class="cfg-section min-w-0 max-w-full space-y-3">
       <h3
         class="text-lg font-semibold text-content-primary flex items-center gap-2"
       >
@@ -430,10 +434,10 @@ const tierBadgeClass = computed(() => {
             d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
           />
         </svg>
-        Token Bucket Rate Limiting
+        {{ t('settings.AdvertSettings.tokenBucketRateLimiting') }}
       </h3>
       <p class="text-xs text-content-muted">
-        Controls how many adverts each pubkey can send in a given time period.
+        {{ t('settings.AdvertSettings.controlsHowManyAdvertsEachPubkeyCanSend') }}
       </p>
 
       <!-- Enabled Toggle -->
@@ -441,14 +445,14 @@ const tierBadgeClass = computed(() => {
         class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1"
       >
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-          >Rate Limiting</span
+          >{{ t('settings.AdvertSettings.rateLimiting') }}</span
         >
         <select
           v-model="rateLimitEnabled"
-          class="cfg-select w-full sm:w-32"
+          class="cfg-select min-h-11 w-full sm:w-32"
         >
-          <option :value="true">Enabled</option>
-          <option :value="false">Disabled</option>
+          <option :value="true">{{ t('settings.AdvertSettings.enabled') }}</option>
+          <option :value="false">{{ t('settings.AdvertSettings.disabled') }}</option>
         </select>
       </div>
 
@@ -458,16 +462,16 @@ const tierBadgeClass = computed(() => {
       >
         <div>
           <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-            >Bucket Capacity</span
+            >{{ t('settings.AdvertSettings.bucketCapacity') }}</span
           >
-          <p class="text-xs text-content-muted">Max burst size (adverts)</p>
+          <p class="text-xs text-content-muted">{{ t('settings.AdvertSettings.maxBurstSizeAdverts') }}</p>
         </div>
         <input
           v-model.number="bucketCapacity"
           type="number"
           min="1"
           max="10"
-          class="cfg-input w-full sm:w-24"
+          class="cfg-input min-h-11 w-full sm:w-24"
         />
       </div>
 
@@ -477,21 +481,21 @@ const tierBadgeClass = computed(() => {
       >
         <div>
           <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-            >Refill Interval</span
+            >{{ t('settings.AdvertSettings.refillInterval') }}</span
           >
           <p class="text-xs text-content-muted">
-            Time between token refills
+            {{ t('settings.AdvertSettings.timeBetweenTokenRefills') }}
           </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input
             v-model.number="refillIntervalHours"
             type="number"
             min="1"
             max="48"
-            class="cfg-input w-20"
+            class="cfg-input min-h-11 w-20"
           />
-          <span class="text-content-muted text-sm">hours</span>
+          <span class="text-content-muted text-sm">{{ t('settings.AdvertSettings.hours') }}</span>
         </div>
       </div>
 
@@ -499,19 +503,19 @@ const tierBadgeClass = computed(() => {
       <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 gap-1">
         <div>
           <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-            >Minimum Interval</span
+            >{{ t('settings.AdvertSettings.minimumInterval') }}</span
           >
           <p class="text-xs text-content-muted">
-            Hard minimum between adverts
+            {{ t('settings.AdvertSettings.hardMinimumBetweenAdverts') }}
           </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input
             v-model.number="minIntervalMinutes"
             type="number"
             min="0"
             max="1440"
-            class="cfg-input w-20"
+            class="cfg-input min-h-11 w-20"
           />
           <span class="text-content-muted text-sm">min</span>
         </div>
@@ -519,7 +523,7 @@ const tierBadgeClass = computed(() => {
     </div>
 
     <!-- Penalty Box Settings -->
-    <div class="cfg-section space-y-3">
+    <div class="cfg-section min-w-0 max-w-full space-y-3">
       <h3
         class="text-lg font-semibold text-content-primary flex items-center gap-2"
       >
@@ -531,10 +535,10 @@ const tierBadgeClass = computed(() => {
             d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"
           />
         </svg>
-        Penalty Box (Repeat Offenders)
+        {{ t('settings.AdvertSettings.penaltyBoxRepeatOffenders') }}
       </h3>
       <p class="text-xs text-content-muted">
-        Applies escalating cooldowns to pubkeys that repeatedly violate limits.
+        {{ t('settings.AdvertSettings.appliesEscalatingCooldownsToPubkeysThatRepeatedlyViolate') }}
       </p>
 
       <!-- Enabled Toggle -->
@@ -542,14 +546,14 @@ const tierBadgeClass = computed(() => {
         class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1"
       >
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-          >Penalty Box</span
+          >{{ t('settings.AdvertSettings.penaltyBox') }}</span
         >
         <select
           v-model="penaltyEnabled"
-          class="cfg-select w-full sm:w-32"
+          class="cfg-select min-h-11 w-full sm:w-32"
         >
-          <option :value="true">Enabled</option>
-          <option :value="false">Disabled</option>
+          <option :value="true">{{ t('settings.AdvertSettings.enabled') }}</option>
+          <option :value="false">{{ t('settings.AdvertSettings.disabled') }}</option>
         </select>
       </div>
 
@@ -559,10 +563,10 @@ const tierBadgeClass = computed(() => {
       >
         <div>
           <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-            >Violation Threshold</span
+            >{{ t('settings.AdvertSettings.violationThreshold') }}</span
           >
           <p class="text-xs text-content-muted">
-            Violations before penalty
+            {{ t('settings.AdvertSettings.violationsBeforePenalty') }}
           </p>
         </div>
         <input
@@ -570,7 +574,7 @@ const tierBadgeClass = computed(() => {
           type="number"
           min="1"
           max="10"
-          class="cfg-input w-full sm:w-24"
+          class="cfg-input min-h-11 w-full sm:w-24"
         />
       </div>
 
@@ -580,19 +584,19 @@ const tierBadgeClass = computed(() => {
       >
         <div>
           <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-            >Base Penalty Duration</span
+            >{{ t('settings.AdvertSettings.basePenaltyDuration') }}</span
           >
-          <p class="text-xs text-content-muted">First penalty duration</p>
+          <p class="text-xs text-content-muted">{{ t('settings.AdvertSettings.firstPenaltyDuration') }}</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input
             v-model.number="basePenaltyHours"
             type="number"
             min="1"
             max="48"
-            class="cfg-input w-20"
+            class="cfg-input min-h-11 w-20"
           />
-          <span class="text-content-muted text-sm">hours</span>
+          <span class="text-content-muted text-sm">{{ t('settings.AdvertSettings.hours') }}</span>
         </div>
       </div>
 
@@ -602,18 +606,18 @@ const tierBadgeClass = computed(() => {
       >
         <div>
           <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-            >Penalty Multiplier</span
+            >{{ t('settings.AdvertSettings.penaltyMultiplier') }}</span
           >
-          <p class="text-xs text-content-muted">Escalation factor</p>
+          <p class="text-xs text-content-muted">{{ t('settings.AdvertSettings.escalationFactor') }}</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input
             v-model.number="penaltyMultiplier"
             type="number"
             min="1"
             max="5"
             step="0.5"
-            class="cfg-input w-20"
+            class="cfg-input min-h-11 w-20"
           />
           <span class="text-content-muted text-sm">x</span>
         </div>
@@ -623,25 +627,25 @@ const tierBadgeClass = computed(() => {
       <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 gap-1">
         <div>
           <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-            >Max Penalty Duration</span
+            >{{ t('settings.AdvertSettings.maxPenaltyDuration') }}</span
           >
-          <p class="text-xs text-content-muted">Maximum cooldown cap</p>
+          <p class="text-xs text-content-muted">{{ t('settings.AdvertSettings.maximumCooldownCap') }}</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input
             v-model.number="maxPenaltyHours"
             type="number"
             min="1"
             max="168"
-            class="cfg-input w-20"
+            class="cfg-input min-h-11 w-20"
           />
-          <span class="text-content-muted text-sm">hours</span>
+          <span class="text-content-muted text-sm">{{ t('settings.AdvertSettings.hours') }}</span>
         </div>
       </div>
     </div>
 
     <!-- Adaptive Settings -->
-    <div class="cfg-section space-y-3">
+    <div class="cfg-section min-w-0 max-w-full space-y-3">
       <h3
         class="text-lg font-semibold text-content-primary flex items-center gap-2"
       >
@@ -653,7 +657,7 @@ const tierBadgeClass = computed(() => {
             d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
           />
         </svg>
-        Adaptive Rate Limiting
+        {{ t('settings.AdvertSettings.adaptiveRateLimiting') }}
       </h3>
 
       <!-- Enabled Toggle -->
@@ -661,14 +665,14 @@ const tierBadgeClass = computed(() => {
         class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1"
       >
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-          >Adaptive Mode</span
+          >{{ t('settings.AdvertSettings.adaptiveMode') }}</span
         >
         <select
           v-model="adaptiveEnabled"
-          class="cfg-select w-full sm:w-32"
+          class="cfg-select min-h-11 w-full sm:w-32"
         >
-          <option :value="true">Enabled</option>
-          <option :value="false">Disabled</option>
+          <option :value="true">{{ t('settings.AdvertSettings.enabled') }}</option>
+          <option :value="false">{{ t('settings.AdvertSettings.disabled') }}</option>
         </select>
       </div>
 
@@ -678,17 +682,17 @@ const tierBadgeClass = computed(() => {
       >
         <div>
           <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-            >Tier Change Delay</span
+            >{{ t('settings.AdvertSettings.tierChangeDelay') }}</span
           >
-          <p class="text-xs text-content-muted">Prevents tier flapping</p>
+          <p class="text-xs text-content-muted">{{ t('settings.AdvertSettings.preventsTierFlapping') }}</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input
             v-model.number="hysteresisMinutes"
             type="number"
             min="0"
             max="60"
-            class="cfg-input w-20"
+            class="cfg-input min-h-11 w-20"
           />
           <span class="text-content-muted text-sm">min</span>
         </div>
@@ -697,45 +701,45 @@ const tierBadgeClass = computed(() => {
       <!-- Tier Thresholds -->
       <div class="py-2">
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm mb-2 block"
-          >Activity Tier Thresholds (adverts/min)</span
+          >{{ t('settings.AdvertSettings.activityTierThresholdsAdvertsMin') }}</span
         >
-        <div class="grid grid-cols-3 gap-2 mt-2">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">
           <div class="text-center p-2 bg-white dark:bg-white/opacity-subtle rounded-lg border border-stroke-subtle dark:border-white/opacity-light">
-            <div class="text-xs text-accent-green mb-1">Quiet Max</div>
+            <div class="text-xs text-accent-green mb-1">{{ t('settings.AdvertSettings.quietMax') }}</div>
             <input
               v-model.number="quietMax"
               type="number"
               min="0"
               max="1"
               step="0.01"
-              class="cfg-input w-full py-1 text-center"
+              class="cfg-input min-h-11 w-full py-1 text-center"
             />
           </div>
           <div class="text-center p-2 bg-white dark:bg-white/opacity-subtle rounded-lg border border-stroke-subtle dark:border-white/opacity-light">
-            <div class="text-xs text-accent-cyan mb-1">Normal Max</div>
+            <div class="text-xs text-accent-cyan mb-1">{{ t('settings.AdvertSettings.normalMax') }}</div>
             <input
               v-model.number="normalMax"
               type="number"
               min="0"
               max="5"
               step="0.01"
-              class="cfg-input w-full py-1 text-center"
+              class="cfg-input min-h-11 w-full py-1 text-center"
             />
           </div>
           <div class="text-center p-2 bg-white dark:bg-white/opacity-subtle rounded-lg border border-stroke-subtle dark:border-white/opacity-light">
-            <div class="text-xs text-secondary mb-1">Busy Max</div>
+            <div class="text-xs text-secondary mb-1">{{ t('settings.AdvertSettings.busyMax') }}</div>
             <input
               v-model.number="busyMax"
               type="number"
               min="0"
               max="10"
               step="0.01"
-              class="cfg-input w-full py-1 text-center"
+              class="cfg-input min-h-11 w-full py-1 text-center"
             />
           </div>
         </div>
         <p class="text-xs text-content-muted mt-2">
-          Above Busy Max = Congested tier (strictest limiting)
+          {{ t('settings.AdvertSettings.aboveBusyMaxCongestedTierStrictestLimiting') }}
         </p>
       </div>
     </div>
@@ -754,18 +758,18 @@ const tierBadgeClass = computed(() => {
       @click.self="showHelp = false"
     >
       <div
-        class="bg-background dark:bg-background-dark rounded-lg shadow-xl max-w-3xl w-full my-8"
+        class="bg-background dark:bg-background-dark rounded-lg shadow-xl max-w-3xl w-full my-0 sm:my-8 max-h-[calc(100dvh-2rem)] overflow-y-auto"
         @click.stop
       >
         <div class="p-6 space-y-4">
           <!-- Header -->
           <div class="flex justify-between items-start">
             <h2 class="text-xl font-semibold text-content-primary">
-              How Advert Rate Limiting Works
+              {{ t('settings.AdvertSettings.howAdvertRateLimitingWorks') }}
             </h2>
             <button
               @click="showHelp = false"
-              class="text-content-muted hover:text-content-primary dark:text-content-muted dark:hover:text-content-primary"
+              class="min-h-11 min-w-11 max-w-full text-content-muted hover:text-content-primary dark:text-content-muted dark:hover:text-content-primary"
             >
               <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
@@ -783,22 +787,20 @@ const tierBadgeClass = computed(() => {
             class="bg-primary/opacity-light rounded-lg p-4 border border-primary/opacity-medium"
           >
             <h3 class="font-semibold text-primary mb-2">
-              Why you may see the same advert more than once
+              {{ t('settings.AdvertSettings.whyYouMaySeeTheSameAdvertMore') }}
             </h3>
             <p class="text-sm text-primary leading-relaxed">
-              Mesh traffic can reach your repeater through different paths, so duplicate advert
-              packets are expected.
+              {{ t('settings.AdvertSettings.meshTrafficCanReachYourRepeaterThroughDifferent') }}
             </p>
             <ul
               class="text-sm text-primary mt-2 space-y-1 list-disc list-inside"
             >
-              <li>First copy arrives and is forwarded</li>
-              <li>Second copy arrives through another repeater path</li>
-              <li>Later copies may be dropped once limits are hit</li>
+              <li>{{ t('settings.AdvertSettings.firstCopyArrivesAndIsForwarded') }}</li>
+              <li>{{ t('settings.AdvertSettings.secondCopyArrivesThroughAnotherRepeaterPath') }}</li>
+              <li>{{ t('settings.AdvertSettings.laterCopiesMayBeDroppedOnceLimitsAre') }}</li>
             </ul>
             <p class="text-sm text-primary mt-2">
-              This is normal behavior and helps prevent repeated rebroadcasts from flooding the
-              mesh.
+              {{ t('settings.AdvertSettings.thisIsNormalBehaviorAndHelpsPreventRepeated') }}
             </p>
           </div>
 
@@ -815,28 +817,27 @@ const tierBadgeClass = computed(() => {
                   d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
                 />
               </svg>
-              Token Bucket Rate Limiting
+              {{ t('settings.AdvertSettings.tokenBucketRateLimiting') }}
             </h3>
             <p class="text-sm text-content-secondary dark:text-content-muted leading-relaxed">
-              Each sender has a token bucket. Every forwarded advert uses one token.
+              {{ t('settings.AdvertSettings.eachSenderHasATokenBucketEveryForwarded') }}
             </p>
             <ul
               class="text-sm text-content-secondary dark:text-content-muted space-y-1 list-disc list-inside ml-4"
             >
-              <li><strong>Bucket Capacity:</strong> How many adverts can pass in a burst.</li>
-              <li><strong>Refill Rate:</strong> How quickly tokens come back over time.</li>
+              <li><strong>{{ t('settings.AdvertSettings.bucketCapacity2') }}</strong> {{ t('settings.AdvertSettings.howManyAdvertsCanPassInABurst') }}</li>
+              <li><strong>{{ t('settings.AdvertSettings.refillRate') }}</strong> {{ t('settings.AdvertSettings.howQuicklyTokensComeBackOverTime') }}</li>
               <li>
-                <strong>Min Interval:</strong> Optional gap between adverts from the same sender
-                (usually set to 0).
+                <strong>{{ t('settings.AdvertSettings.minInterval') }}</strong> {{ t('settings.AdvertSettings.optionalGapBetweenAdvertsFromTheSameSender') }}
               </li>
             </ul>
             <div
               class="mt-2 p-3 bg-background-mute dark:bg-white/opacity-subtle rounded text-xs font-mono text-content-muted"
             >
-              Example (capacity 2):<br />
-              - Copy 1 forwarded (2 → 1 tokens)<br />
-              - Copy 2 forwarded (1 → 0 tokens)<br />
-              - Copy 3 dropped (no tokens left)
+              {{ t('settings.AdvertSettings.exampleCapacity2') }}<br />
+              {{ t('settings.AdvertSettings.copy1Forwarded21Tokens') }}<br />
+              {{ t('settings.AdvertSettings.copy2Forwarded10Tokens') }}<br />
+              {{ t('settings.AdvertSettings.copy3DroppedNoTokensLeft') }}
             </div>
           </div>
 
@@ -853,18 +854,18 @@ const tierBadgeClass = computed(() => {
                   d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
                 />
               </svg>
-              Penalty Box (Repeat Offenders)
+              {{ t('settings.AdvertSettings.penaltyBoxRepeatOffenders') }}
             </h3>
             <p class="text-sm text-content-secondary dark:text-content-muted leading-relaxed">
-              If a sender keeps hitting the limit, it is temporarily blocked.
+              {{ t('settings.AdvertSettings.ifASenderKeepsHittingTheLimitIt') }}
             </p>
             <ul
               class="text-sm text-content-secondary dark:text-content-muted space-y-1 list-disc list-inside ml-4"
             >
-              <li><strong>Violation Threshold:</strong> How many hits before penalty starts.</li>
-              <li><strong>Base Penalty:</strong> First block duration.</li>
-              <li><strong>Multiplier:</strong> Repeated penalties get longer.</li>
-              <li><strong>Decay Time:</strong> Violations age out after stable behavior.</li>
+              <li><strong>{{ t('settings.AdvertSettings.violationThreshold2') }}</strong> {{ t('settings.AdvertSettings.howManyHitsBeforePenaltyStarts') }}</li>
+              <li><strong>{{ t('settings.AdvertSettings.basePenalty') }}</strong> {{ t('settings.AdvertSettings.firstBlockDuration') }}</li>
+              <li><strong>{{ t('settings.AdvertSettings.multiplier') }}</strong> {{ t('settings.AdvertSettings.repeatedPenaltiesGetLonger') }}</li>
+              <li><strong>{{ t('settings.AdvertSettings.decayTime') }}</strong> {{ t('settings.AdvertSettings.violationsAgeOutAfterStableBehavior') }}</li>
             </ul>
           </div>
 
@@ -881,71 +882,69 @@ const tierBadgeClass = computed(() => {
                   d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
                 />
               </svg>
-              Adaptive Mesh Activity Tiers
+              {{ t('settings.AdvertSettings.adaptiveMeshActivityTiers') }}
             </h3>
             <p class="text-sm text-content-secondary dark:text-content-muted leading-relaxed">
-              Adaptive mode adjusts limits based on recent advert activity.
+              {{ t('settings.AdvertSettings.adaptiveModeAdjustsLimitsBasedOnRecentAdvert') }}
             </p>
             <div
               class="mt-2 p-3 bg-background-mute dark:bg-white/opacity-subtle rounded-lg text-sm text-content-secondary dark:text-content-muted"
             >
-              <span class="font-semibold">How Congestion is Measured:</span>
+              <span class="font-semibold">{{ t('settings.AdvertSettings.howCongestionIsMeasured') }}</span>
               <ul class="mt-1 space-y-1 list-disc list-inside ml-2">
                 <li>
-                  <strong>What is counted:</strong> Advert packets only (not chat/data traffic)
+                  <strong>{{ t('settings.AdvertSettings.whatIsCounted') }}</strong> {{ t('settings.AdvertSettings.advertPacketsOnlyNotChatDataTraffic') }}
                 </li>
                 <li>
-                  <strong>Smoothing:</strong> 60-second EWMA to avoid reacting to short spikes
+                  <strong>{{ t('settings.AdvertSettings.smoothing') }}</strong> {{ t('settings.AdvertSettings.label60SecondEwmaToAvoidReactingToShort') }}
                 </li>
-                <li><strong>Score:</strong> Tier is based on adverts per minute</li>
-                <li><strong>Hysteresis:</strong> Tier changes must hold for 5 minutes</li>
+                <li><strong>{{ t('settings.AdvertSettings.score') }}</strong> {{ t('settings.AdvertSettings.tierIsBasedOnAdvertsPerMinute') }}</li>
+                <li><strong>{{ t('settings.AdvertSettings.hysteresis') }}</strong> {{ t('settings.AdvertSettings.tierChangesMustHoldFor5Minutes') }}</li>
               </ul>
             </div>
             <div class="grid grid-cols-2 gap-2 mt-2">
               <div class="p-2 bg-accent-green/opacity-light rounded border border-accent-green/opacity-medium">
-                <div class="text-xs font-semibold text-accent-green">QUIET</div>
-                <div class="text-xs text-accent-green/opacity-heavy">Activity &lt; 0.05/min</div>
+                <div class="text-xs font-semibold text-accent-green">{{ t('settings.AdvertSettings.quiet2') }}</div>
+                <div class="text-xs text-accent-green/opacity-heavy">{{ t('settings.AdvertSettings.activity005Min') }}</div>
                 <div class="text-xs text-accent-green font-medium mt-1">
-                  No rate limiting
+                  {{ t('settings.AdvertSettings.noRateLimiting') }}
                 </div>
               </div>
               <div class="p-2 bg-accent-cyan/opacity-light rounded border border-accent-cyan/opacity-medium">
-                <div class="text-xs font-semibold text-accent-cyan">NORMAL</div>
-                <div class="text-xs text-accent-cyan/opacity-heavy">Activity 0.05-0.20/min</div>
+                <div class="text-xs font-semibold text-accent-cyan">{{ t('settings.AdvertSettings.normal2') }}</div>
+                <div class="text-xs text-accent-cyan/opacity-heavy">{{ t('settings.AdvertSettings.activity005020Min') }}</div>
                 <div class="text-xs text-accent-cyan font-medium mt-1">
-                  Light limiting (50%)
+                  {{ t('settings.AdvertSettings.lightLimiting50') }}
                 </div>
               </div>
               <div class="p-2 bg-secondary/opacity-light rounded border border-secondary/opacity-medium">
-                <div class="text-xs font-semibold text-secondary">BUSY</div>
+                <div class="text-xs font-semibold text-secondary">{{ t('settings.AdvertSettings.busy2') }}</div>
                 <div class="text-xs text-secondary/opacity-heavy">
-                  Activity 0.20-0.50/min
+                  {{ t('settings.AdvertSettings.activity020050Min') }}
                 </div>
                 <div class="text-xs text-secondary font-medium mt-1">
-                  Standard limiting (100%)
+                  {{ t('settings.AdvertSettings.standardLimiting100') }}
                 </div>
               </div>
               <div class="p-2 bg-accent-red/opacity-light rounded border border-accent-red/opacity-medium">
-                <div class="text-xs font-semibold text-accent-red">CONGESTED</div>
-                <div class="text-xs text-accent-red/opacity-heavy">Activity &gt; 0.50/min</div>
+                <div class="text-xs font-semibold text-accent-red">{{ t('settings.AdvertSettings.congested2') }}</div>
+                <div class="text-xs text-accent-red/opacity-heavy">{{ t('settings.AdvertSettings.activity050Min') }}</div>
                 <div class="text-xs text-accent-red font-medium mt-1">
-                  Aggressive (200%)
+                  {{ t('settings.AdvertSettings.aggressive200') }}
                 </div>
               </div>
             </div>
             <div
               class="mt-2 p-3 bg-background-mute dark:bg-white/opacity-subtle rounded text-xs font-mono text-content-muted"
             >
-              Quick examples:<br />
-              - 0.02 adverts/min →
-              <span class="text-accent-green font-semibold">QUIET</span>
-              (bypass)<br />
-              - 0.35 adverts/min →
-              <span class="text-secondary font-semibold">BUSY</span> (tighter
-              limits)<br />
-              - 0.68 adverts/min →
-              <span class="text-accent-red font-semibold">CONGESTED</span> (strict
-              limits)
+              {{ t('settings.AdvertSettings.quickExamples') }}<br />
+              {{ t('settings.AdvertSettings.label002AdvertsMin') }}
+              <span class="text-accent-green font-semibold">{{ t('settings.AdvertSettings.quiet2') }}</span>
+              {{ t('settings.AdvertSettings.bypass') }}<br />
+              {{ t('settings.AdvertSettings.label035AdvertsMin') }}
+              <span class="text-secondary font-semibold">{{ t('settings.AdvertSettings.busy2') }}</span> {{ t('settings.AdvertSettings.tighterLimits') }}<br />
+              {{ t('settings.AdvertSettings.label068AdvertsMin') }}
+              <span class="text-accent-red font-semibold">{{ t('settings.AdvertSettings.congested2') }}</span> {{ t('settings.AdvertSettings.strictLimits') }}
             </div>
           </div>
 
@@ -954,13 +953,13 @@ const tierBadgeClass = computed(() => {
             class="bg-accent-green/opacity-light rounded-lg p-4 border border-accent-green/opacity-medium"
           >
             <h3 class="font-semibold text-accent-green mb-2">
-              Recommended starting settings
+              {{ t('settings.AdvertSettings.recommendedStartingSettings') }}
             </h3>
             <ul class="text-sm text-accent-green space-y-1 list-disc list-inside">
-              <li><strong>Min Interval:</strong> 0 (disabled), let adaptive mode do the work</li>
-              <li><strong>Bucket Capacity:</strong> 2-3 tokens for normal mesh propagation</li>
-              <li><strong>Adaptive Mode:</strong> On</li>
-              <li><strong>Penalty Box:</strong> On</li>
+              <li><strong>{{ t('settings.AdvertSettings.minInterval') }}</strong> {{ t('settings.AdvertSettings.label0DisabledLetAdaptiveModeDoTheWork') }}</li>
+              <li><strong>{{ t('settings.AdvertSettings.bucketCapacity2') }}</strong> {{ t('settings.AdvertSettings.label23TokensForNormalMeshPropagation') }}</li>
+              <li><strong>{{ t('settings.AdvertSettings.adaptiveMode2') }}</strong> {{ t('settings.AdvertSettings.on') }}</li>
+              <li><strong>{{ t('settings.AdvertSettings.penaltyBox2') }}</strong> {{ t('settings.AdvertSettings.on') }}</li>
             </ul>
           </div>
 
@@ -968,9 +967,9 @@ const tierBadgeClass = computed(() => {
           <div class="flex justify-end pt-4 border-t border-stroke-subtle dark:border-stroke/opacity-medium">
             <button
               @click="showHelp = false"
-              class="cfg-btn-primary"
+              class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
             >
-              Got it!
+              {{ t('settings.AdvertSettings.gotIt') }}
             </button>
           </div>
         </div>

@@ -17,8 +17,11 @@ export interface SettingsDraftOptions<T extends object> {
   load: () => void;
   /** The saved config the form is loaded from; a change reloads a clean form. */
   source: WatchSource<unknown>;
-  /** Display names by dotted path, e.g. { max_airtime_percent: 'Max airtime' }. */
-  labels?: Record<string, string>;
+  /**
+   * Display names by dotted path, e.g. { max_airtime_percent: 'Max airtime' }. A
+   * function is read each time the list is built, so translated names follow the locale.
+   */
+  labels?: Record<string, string> | (() => Record<string, string>);
   /** Display form of a value at a path; defaults to formatChangeValue. */
   format?: (path: string, value: unknown) => string;
 }
@@ -49,8 +52,10 @@ export function useSettingsDraft<T extends object>(options: SettingsDraftOptions
 
   const changes = computed<SaveBarChange[]>(() => {
     if (!isDirty.value) return [];
+    const labels =
+      typeof options.labels === 'function' ? options.labels() : (options.labels ?? {});
     return diffChanges(JSON.parse(baseline.value), current.value).map((change) => ({
-      label: options.labels?.[change.path] ?? change.path,
+      label: labels[change.path] ?? change.path,
       detail: `${format(change.path, change.from)} → ${format(change.path, change.to)}`,
     }));
   });

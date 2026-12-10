@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useUiMessageRef, uiMessage } from '@/composables/useScreenMessages';
 import { ref, computed, onBeforeUnmount } from 'vue';
 import Spinner from '@/components/ui/Spinner.vue';
 import { useSystemStore } from '@/stores/system';
@@ -11,6 +13,8 @@ import SaveBar from '@/components/ui/SaveBar.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { useSettingsDraft } from '@/composables/useSettingsDraft';
 
+const { t } = useI18n();
+
 const systemStore = useSystemStore();
 
 const config = computed(() => systemStore.stats?.config || {});
@@ -18,8 +22,8 @@ const repeaterConfig = computed(() => config.value.repeater || {});
 const stats = computed(() => systemStore.stats as SystemStats | null);
 
 const isSaving = ref(false);
-const error = ref<string | null>(null);
-const successMessage = ref<string | null>(null);
+const error = useUiMessageRef(t, null);
+const successMessage = useUiMessageRef(t, null);
 const showMapPicker = ref(false);
 
 const nodeNameInput = ref('');
@@ -62,7 +66,9 @@ function loadForm() {
 }
 
 const hours = (value: unknown) =>
-  Number(value) === 0 ? 'disabled' : `${value} hour${Number(value) === 1 ? '' : 's'}`;
+  Number(value) === 0
+    ? t('settings.RepeaterSettings.disabled')
+    : t('settings.RepeaterSettings.hourCount', { count: value }, Number(value));
 
 const { isDirty, changes, reset } = useSettingsDraft({
   state: () => ({
@@ -75,16 +81,20 @@ const { isDirty, changes, reset } = useSettingsDraft({
   }),
   load: loadForm,
   source: config,
-  labels: {
-    node_name: 'Node name',
-    path_hash_bytes: 'Path hash length',
-    flood_advert_interval_hours: 'Advert interval',
-    direct_advert_interval_hours: 'Direct advert interval',
-    latitude: 'Latitude',
-    longitude: 'Longitude',
-  },
+  labels: () =>
+    Object.fromEntries(
+      [
+        'node_name',
+        'path_hash_bytes',
+        'flood_advert_interval_hours',
+        'direct_advert_interval_hours',
+        'latitude',
+        'longitude',
+      ].map((path) => [path, t(`settings.RepeaterSettings.changes.${path}`)]),
+    ),
   format: (path, value) => {
-    if (path === 'path_hash_bytes') return `${value} byte${Number(value) === 1 ? '' : 's'}`;
+    if (path === 'path_hash_bytes')
+      return t('settings.RepeaterSettings.byteCount', { count: value }, Number(value));
     if (path.endsWith('_interval_hours')) return hours(value);
     if (value === '' || value === undefined) return '—';
     return String(value);
@@ -92,20 +102,22 @@ const { isDirty, changes, reset } = useSettingsDraft({
 });
 
 const localHash = computed(() => {
-  return (stats.value as SystemStats & { local_hash?: string })?.local_hash || 'Not available';
+  return (stats.value as SystemStats & { local_hash?: string })?.local_hash || t('settings.RepeaterSettings.notAvailable');
 });
 
 const publicKey = computed(() => {
   const key = stats.value?.public_key;
-  if (!key || key === 'Not set') return 'Not set';
+  if (!key || key === 'Not set') return t('settings.RepeaterSettings.notSet');
   return key;
 });
 
 const mode = computed(() => {
   const m = repeaterConfig.value.mode;
-  if (!m) return 'Not set';
-  if (m === 'no_tx') return 'No TX';
-  return m.charAt(0).toUpperCase() + m.slice(1);
+  if (!m) return t('settings.RepeaterSettings.notSet');
+  if (m === 'no_tx') return t('settings.RepeaterSettings.noTx');
+  if (m === 'forward') return t('settings.RepeaterSettings.forward');
+  if (m === 'monitor') return t('settings.RepeaterSettings.monitor');
+  return m;
 });
 
 const cancelEditing = () => {
@@ -134,7 +146,8 @@ const saveChanges = async (): Promise<boolean> => {
     if (data.message || data.persisted) {
       await systemStore.fetchStats({ fresh: true });
       reset();
-      successMessage.value = data.message || 'Settings saved successfully';
+      successMessage.value =
+        data.message || uiMessage('settings.RepeaterSettings.settingsSavedSuccessfully');
       setTimeout(() => {
         successMessage.value = null;
       }, 3000);
@@ -142,12 +155,12 @@ const saveChanges = async (): Promise<boolean> => {
     } else if (data.error) {
       error.value = data.error;
     } else {
-      error.value = 'Unknown response from server';
+      error.value = uiMessage('settings.RepeaterSettings.unknownResponseFromServer');
     }
   } catch (err: unknown) {
     console.error('Failed to update repeater settings:', err);
     const e = err as { response?: { data?: { error?: string } } };
-    error.value = e.response?.data?.error || 'Failed to update settings';
+    error.value = e.response?.data?.error || uiMessage('settings.RepeaterSettings.failedToUpdateSettings');
   } finally {
     isSaving.value = false;
   }
@@ -170,7 +183,7 @@ const keygenGenerating = ref(false);
 const keygenResult = ref<{ public_hex: string; private_hex: string; attempts: number } | null>(
   null,
 );
-const keygenError = ref<string | null>(null);
+const keygenError = useUiMessageRef(t, null);
 const showApplyConfirm = ref(false);
 const keygenApplying = ref(false);
 const keygenAdvanced = ref(false);
@@ -189,14 +202,14 @@ const isValidPrefix = computed(() => {
 const difficultyHint = computed(() => {
   const len = keygenPrefix.value.trim().length;
   if (len === 0) return '';
-  if (len === 1) return 'Very fast — ~16 attempts on average';
-  if (len === 2) return 'Fast — ~256 attempts on average';
-  if (len === 3) return 'Moderate — ~4,096 attempts, a few seconds';
-  if (len === 4) return 'Slow — ~65,536 attempts, may take 10-30 seconds';
-  if (len === 5) return 'Very slow — ~1 million attempts, could take minutes';
-  if (len === 6) return 'Extremely slow — ~16 million attempts, could take a very long time';
-  if (len === 7) return 'Extreme — ~268 million attempts, may not complete';
-  return 'Extreme — ~4 billion attempts, extremely unlikely to complete';
+  if (len === 1) return t('settings.RepeaterSettings.veryFast16AttemptsOnAverage');
+  if (len === 2) return t('settings.RepeaterSettings.fast256AttemptsOnAverage');
+  if (len === 3) return t('settings.RepeaterSettings.moderate4096AttemptsAFewSeconds');
+  if (len === 4) return t('settings.RepeaterSettings.slow65536AttemptsMayTake1030');
+  if (len === 5) return t('settings.RepeaterSettings.verySlow1MillionAttemptsCouldTakeMinutes');
+  if (len === 6) return t('settings.RepeaterSettings.extremelySlow16MillionAttemptsCouldTakeA');
+  if (len === 7) return t('settings.RepeaterSettings.extreme268MillionAttemptsMayNotComplete');
+  return t('settings.RepeaterSettings.extreme4BillionAttemptsExtremelyUnlikelyToComplete');
 });
 
 const startTimer = () => {
@@ -234,11 +247,11 @@ const generateKey = async () => {
     if (resp.success && resp.data) {
       keygenResult.value = resp.data;
     } else {
-      keygenError.value = resp.error || 'Generation failed';
+      keygenError.value = resp.error || uiMessage('settings.RepeaterSettings.generationFailed');
     }
   } catch (err: unknown) {
     const e = err as { response?: { data?: { error?: string } }; message?: string };
-    keygenError.value = e.response?.data?.error || e.message || 'Generation failed';
+    keygenError.value = e.response?.data?.error || e.message || uiMessage('settings.RepeaterSettings.generationFailed');
   } finally {
     stopTimer();
     keygenGenerating.value = false;
@@ -256,17 +269,17 @@ const applyGeneratedKey = async () => {
       showApplyConfirm.value = false;
       showKeygenDialog.value = false;
       successMessage.value =
-        'New identity key applied. Restart the repeater for the change to take effect.';
+        uiMessage('settings.RepeaterSettings.newIdentityKeyAppliedRestartTheRepeaterFor');
       await systemStore.fetchStats({ fresh: true });
       setTimeout(() => {
         successMessage.value = null;
       }, 8000);
     } else {
-      keygenError.value = resp.error || 'Failed to apply key';
+      keygenError.value = resp.error || uiMessage('settings.RepeaterSettings.failedToApplyKey');
     }
   } catch (err: unknown) {
     const e = err as { response?: { data?: { error?: string } }; message?: string };
-    keygenError.value = e.response?.data?.error || e.message || 'Failed to apply key';
+    keygenError.value = e.response?.data?.error || e.message || uiMessage('settings.RepeaterSettings.failedToApplyKey');
   } finally {
     keygenApplying.value = false;
   }
@@ -286,18 +299,18 @@ defineExpose({ requestLeave, isEditing: isDirty });
   <UnsavedChangesModal
     :show="showUnsavedModal"
     :is-saving="isSaving"
-    label="Repeater Settings"
+    :label="t('settings.RepeaterSettings.repeaterSettings')"
     @discard="handleDiscard"
     @save="handleSave"
     @cancel="handleCancel"
   />
 
-  <div class="space-y-12">
+  <div class="min-w-0 max-w-full space-y-12">
     <!-- Page Heading -->
     <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div>
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">Repeater Settings</h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Configure repeater identity, location, and network settings</p>
+      <div class="min-w-0">
+        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.RepeaterSettings.repeaterSettings') }}</h3>
+        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RepeaterSettings.configureRepeaterIdentityLocationAndNetworkSettings') }}</p>
       </div>
     </div>
 
@@ -318,22 +331,22 @@ defineExpose({ requestLeave, isEditing: isDirty });
     </div>
 
     <!-- General Settings -->
-    <div class="cfg-section space-y-3">
-      <h3 class="text-lg font-semibold text-content-primary pb-2">General Settings</h3>
+    <div class="cfg-section min-w-0 max-w-full space-y-3">
+      <h3 class="text-lg font-semibold text-content-primary pb-2">{{ t('settings.RepeaterSettings.generalSettings') }}</h3>
 
       <!-- Node Name -->
       <div
         class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1"
       >
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-          >Node Name</span
+          >{{ t('settings.RepeaterSettings.nodeName') }}</span
         >
         <input
           v-model="nodeNameInput"
           type="text"
           maxlength="50"
-          class="cfg-input w-full sm:w-64"
-          placeholder="Enter node name"
+          class="cfg-input min-h-11 w-full sm:w-64"
+          :placeholder="t('settings.RepeaterSettings.enterNodeName')"
         />
       </div>
 
@@ -342,7 +355,7 @@ defineExpose({ requestLeave, isEditing: isDirty });
         class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1"
       >
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-          >Local Hash</span
+          >{{ t('settings.RepeaterSettings.localHash') }}</span
         >
         <span class="text-content-primary font-mono text-xs break-all">{{
           localHash
@@ -355,7 +368,7 @@ defineExpose({ requestLeave, isEditing: isDirty });
       >
         <span
           class="text-content-secondary dark:text-content-muted text-xs sm:text-sm flex-shrink-0"
-          >Public Key</span
+          >{{ t('settings.RepeaterSettings.publicKey') }}</span
         >
         <div class="flex items-center gap-2 min-w-0 sm:justify-end">
           <span
@@ -364,9 +377,9 @@ defineExpose({ requestLeave, isEditing: isDirty });
           >
           <button
             @click="openKeygenDialog"
-            class="cfg-btn-secondary cfg-btn-sm flex-shrink-0 whitespace-nowrap"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm flex-shrink-0 whitespace-nowrap"
           >
-            Generate New Key
+            {{ t('settings.RepeaterSettings.generateNewKey') }}
           </button>
         </div>
       </div>
@@ -375,7 +388,7 @@ defineExpose({ requestLeave, isEditing: isDirty });
       <div
         class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1"
       >
-        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Mode</span>
+        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RepeaterSettings.mode') }}</span>
         <span class="text-content-primary font-mono text-sm">{{
           mode
         }}</span>
@@ -386,15 +399,15 @@ defineExpose({ requestLeave, isEditing: isDirty });
         class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1"
       >
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-          >Path hash length</span
+          >{{ t('settings.RepeaterSettings.pathHashLength') }}</span
         >
         <select
           v-model.number="pathHashModeInput"
-          class="cfg-select w-full sm:w-32"
+          class="cfg-select min-h-11 w-full sm:w-32"
         >
-          <option :value="1">1 byte</option>
-          <option :value="2">2 bytes</option>
-          <option :value="3">3 bytes</option>
+          <option :value="1">{{ t('settings.RepeaterSettings.label1Byte') }}</option>
+          <option :value="2">{{ t('settings.RepeaterSettings.label2Bytes') }}</option>
+          <option :value="3">{{ t('settings.RepeaterSettings.label3Bytes') }}</option>
         </select>
       </div>
 
@@ -402,21 +415,21 @@ defineExpose({ requestLeave, isEditing: isDirty });
       <div class="flex flex-col py-2 gap-2">
         <div class="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1">
           <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-            >Periodic Advertisement Interval</span
+            >{{ t('settings.RepeaterSettings.periodicAdvertisementInterval') }}</span
           >
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <input
               v-model.number="advertIntervalInput"
               type="number"
               min="0"
               max="168"
-              class="cfg-input w-20"
+              class="cfg-input min-h-11 w-20"
             />
-            <span class="text-content-muted text-sm">hours</span>
+            <span class="text-content-muted text-sm">{{ t('settings.RepeaterSettings.hours') }}</span>
           </div>
         </div>
         <span class="text-content-muted text-xs"
-          >How often the repeater sends an advertisement packet (0 = disabled, 3-168 hours)</span
+          >{{ t('settings.RepeaterSettings.howOftenTheRepeaterSendsAnAdvertisementPacket') }}</span
         >
       </div>
 
@@ -424,66 +437,70 @@ defineExpose({ requestLeave, isEditing: isDirty });
       <div class="flex flex-col py-2 gap-2 border-t border-stroke-subtle dark:border-stroke/opacity-light">
         <div class="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1">
           <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-            >Additional Direct Advert Interval</span
+            >{{ t('settings.RepeaterSettings.additionalDirectAdvertInterval') }}</span
           >
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <input
               v-model.number="directAdvertIntervalInput"
               type="number"
               step="0.5"
               min="0"
               max="168"
-              class="cfg-input w-20"
+              class="cfg-input min-h-11 w-20"
             />
-            <span class="text-content-muted text-sm">hours</span>
+            <span class="text-content-muted text-sm">{{ t('settings.RepeaterSettings.hours') }}</span>
           </div>
         </div>
         <span class="text-content-muted text-xs"
-          >Second advert cadence for repeater-originated adverts (0 = disabled, 1-168 hours)</span
+          >{{ t('settings.RepeaterSettings.secondAdvertCadenceForRepeaterOriginatedAdverts0') }}</span
         >
       </div>
     </div>
 
     <!-- Location Settings -->
-    <div class="cfg-section space-y-3">
+    <div class="cfg-section min-w-0 max-w-full space-y-3">
       <div class="pb-2">
-        <h3 class="text-lg font-semibold text-content-primary mb-3">Location Settings</h3>
+        <h3 class="text-lg font-semibold text-content-primary mb-3">{{ t('settings.RepeaterSettings.locationSettings') }}</h3>
         <button
           @click="openMapPicker"
-          class="cfg-btn-primary flex items-center gap-2"
-          title="Pick location on map"
+          class="min-h-11 min-w-11 max-w-full cfg-btn-primary flex items-center gap-2"
+          :title="t('settings.RepeaterSettings.pickLocationOnMap')"
         >
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
-          Pick Location on Map
+          {{ t('settings.RepeaterSettings.pickLocationOnMap2') }}
         </button>
       </div>
 
       <!-- Manual Latitude -->
       <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1">
-        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Manual Latitude</span>
+        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{
+          t('settings.RepeaterSettings.manualLatitude')
+        }}</span>
         <input
           v-model.number="latitudeInput"
           type="number"
           step="0.000001"
           min="-90"
           max="90"
-          class="cfg-input w-full sm:w-48"
+          class="cfg-input min-h-11 w-full sm:w-48"
         />
       </div>
 
       <!-- Manual Longitude -->
       <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 gap-1">
-        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Manual Longitude</span>
+        <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{
+          t('settings.RepeaterSettings.manualLongitude')
+        }}</span>
         <input
           v-model.number="longitudeInput"
           type="number"
           step="0.000001"
           min="-180"
           max="180"
-          class="cfg-input w-full sm:w-48"
+          class="cfg-input min-h-11 w-full sm:w-48"
         />
       </div>
     </div>
@@ -512,32 +529,31 @@ defineExpose({ requestLeave, isEditing: isDirty });
         @click.self="showKeygenDialog = false"
       >
         <div
-          class="bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] shadow-2xl w-full max-w-md p-6 space-y-4"
+          class="bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] shadow-2xl w-full max-w-md p-6 space-y-4 max-h-[calc(100dvh-2rem)] overflow-y-auto"
         >
           <h3 class="text-xl font-semibold text-content-primary">
-            Generate Vanity Identity Key
+            {{ t('settings.RepeaterSettings.generateVanityIdentityKey') }}
           </h3>
           <p class="text-xs text-content-muted">
-            Generate a new Ed25519 identity key whose public key starts with your chosen hex prefix
-            (0-9, A-F). Longer prefixes take more time to find.
+            {{ t('settings.RepeaterSettings.generateANewEd25519IdentityKeyWhosePublic') }}
           </p>
 
           <!-- Prefix Input -->
           <div>
             <label
               class="block text-sm font-medium text-content-secondary dark:text-content-muted mb-2"
-              >Hex Prefix (1-{{ maxPrefixLength }} characters)</label
+              >{{ t('settings.RepeaterSettings.prefixLabel', { max: maxPrefixLength }) }}</label
             >
             <input
               v-model="keygenPrefix"
               type="text"
               :maxlength="maxPrefixLength"
-              placeholder="e.g. F8A1"
+              :placeholder="t('settings.RepeaterSettings.eGF8a1')"
               :disabled="keygenGenerating"
-              class="cfg-input py-2 placeholder-content-muted dark:placeholder-content-muted font-mono uppercase disabled:opacity-50"
+              class="cfg-input min-h-11 py-2 placeholder-content-muted dark:placeholder-content-muted font-mono uppercase disabled:opacity-50"
             />
             <p v-if="keygenPrefix && !isValidPrefix" class="text-accent-red text-xs mt-1">
-              Enter 1-{{ maxPrefixLength }} valid hex characters (0-9, A-F)
+              {{ t('settings.RepeaterSettings.invalidPrefix', { max: maxPrefixLength }) }}
             </p>
             <p
               v-else-if="difficultyHint"
@@ -552,7 +568,7 @@ defineExpose({ requestLeave, isEditing: isDirty });
             <button
               @click="keygenAdvanced = !keygenAdvanced"
               :disabled="keygenGenerating"
-              class="text-xs text-content-muted hover:text-content-secondary dark:hover:text-content-secondary transition-colors disabled:opacity-50 flex items-center gap-1"
+              class="min-h-11 min-w-11 max-w-full text-xs text-content-muted hover:text-content-secondary dark:hover:text-content-secondary transition-colors disabled:opacity-50 flex items-center gap-1"
             >
               <svg
                 class="w-3 h-3 transition-transform"
@@ -568,18 +584,17 @@ defineExpose({ requestLeave, isEditing: isDirty });
                   d="M9 5l7 7-7 7"
                 />
               </svg>
-              Advanced
+              {{ t('settings.RepeaterSettings.advanced') }}
             </button>
             <div
               v-if="keygenAdvanced"
               class="mt-2 bg-accent-amber/opacity-light border border-accent-amber/opacity-medium rounded-lg p-3"
             >
               <p class="text-accent-amber text-xs font-medium">
-                Extended prefix mode (up to 8 characters)
+                {{ t('settings.RepeaterSettings.extendedPrefixModeUpTo8Characters') }}
               </p>
               <p class="text-accent-amber text-xs mt-1">
-                Prefixes longer than 4 characters require exponentially more attempts and can take a
-                very long time or may not complete at all. The request may time out.
+                {{ t('settings.RepeaterSettings.prefixesLongerThan4CharactersRequireExponentiallyMore') }}
               </p>
             </div>
           </div>
@@ -592,10 +607,10 @@ defineExpose({ requestLeave, isEditing: isDirty });
             <Spinner size="sm" class="flex-shrink-0" />
             <div>
               <p class="text-primary text-xs font-medium">
-                Searching for key with prefix "{{ keygenPrefix.toUpperCase() }}"...
+                {{ t('settings.RepeaterSettings.searchingPrefix', { prefix: keygenPrefix.toUpperCase() }) }}
               </p>
               <p class="text-primary text-xs mt-0.5">
-                Elapsed: {{ keygenElapsed }}s
+                {{ t('settings.RepeaterSettings.elapsed') }} {{ keygenElapsed }}s
               </p>
             </div>
           </div>
@@ -611,10 +626,10 @@ defineExpose({ requestLeave, isEditing: isDirty });
             class="bg-accent-green/opacity-light border border-accent-green/opacity-heavy dark:border-accent-green/opacity-medium rounded-lg p-3 space-y-2"
           >
             <p class="text-accent-green text-sm font-medium">
-              Key found in {{ keygenResult.attempts.toLocaleString() }} attempts
+              {{ t('settings.RepeaterSettings.foundAfter', { count: keygenResult.attempts }) }}
             </p>
             <div>
-              <span class="text-xs text-content-muted">Public Key:</span>
+              <span class="text-xs text-content-muted">{{ t('settings.RepeaterSettings.publicKey2') }}</span>
               <p class="font-mono text-xs break-all text-content-primary">
                 {{ keygenResult.public_hex }}
               </p>
@@ -627,46 +642,45 @@ defineExpose({ requestLeave, isEditing: isDirty });
             class="bg-accent-amber/opacity-light border border-accent-amber/opacity-medium rounded-lg p-3"
           >
             <p class="text-accent-amber text-sm font-medium">
-              Warning: This will replace your current identity key.
+              {{ t('settings.RepeaterSettings.warningThisWillReplaceYourCurrentIdentityKey') }}
             </p>
             <p class="text-accent-amber text-xs mt-1">
-              Your node address and public key will change. Other nodes will need to re-discover
-              you. This cannot be undone unless you have a backup.
+              {{ t('settings.RepeaterSettings.yourNodeAddressAndPublicKeyWillChange') }}
             </p>
-            <div class="flex gap-2 mt-3">
+            <div class="flex flex-wrap gap-2 mt-3">
               <button
                 @click="applyGeneratedKey"
                 :disabled="keygenApplying"
-                class="cfg-btn-danger cfg-btn-sm"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-danger cfg-btn-sm"
               >
-                {{ keygenApplying ? 'Applying...' : 'Confirm Replace Key' }}
+                {{ keygenApplying ? t('settings.RepeaterSettings.applying') : t('settings.RepeaterSettings.confirmReplaceKey') }}
               </button>
               <button
                 @click="showApplyConfirm = false"
                 :disabled="keygenApplying"
-                class="cfg-btn-secondary cfg-btn-sm"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm"
               >
-                Cancel
+                {{ t('settings.RepeaterSettings.cancel') }}
               </button>
             </div>
           </div>
 
           <!-- Action Buttons -->
-          <div class="flex justify-end gap-3 mt-6">
+          <div class="flex flex-wrap justify-end gap-3 mt-6">
             <button
               @click="showKeygenDialog = false"
               :disabled="keygenGenerating"
-              class="cfg-btn-secondary"
+              class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
             >
-              Close
+              {{ t('settings.RepeaterSettings.close') }}
             </button>
             <button
               v-if="!keygenResult"
               @click="generateKey"
               :disabled="!isValidPrefix || keygenGenerating"
-              class="cfg-btn-primary"
+              class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
             >
-              {{ keygenGenerating ? 'Generating...' : 'Generate' }}
+              {{ keygenGenerating ? t('settings.RepeaterSettings.generating') : t('settings.RepeaterSettings.generate') }}
             </button>
             <template v-else>
               <button
@@ -674,16 +688,16 @@ defineExpose({ requestLeave, isEditing: isDirty });
                   keygenResult = null;
                   keygenError = null;
                 "
-                class="cfg-btn-primary"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
               >
-                Try Again
+                {{ t('settings.RepeaterSettings.tryAgain') }}
               </button>
               <button
                 v-if="!showApplyConfirm"
                 @click="showApplyConfirm = true"
-                class="cfg-btn-danger"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-danger"
               >
-                Apply Key
+                {{ t('settings.RepeaterSettings.applyKey') }}
               </button>
             </template>
           </div>

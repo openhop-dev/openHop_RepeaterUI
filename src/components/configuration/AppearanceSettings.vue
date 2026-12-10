@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { useTheme } from '@/composables/useTheme';
+
+const { t } = useI18n();
 
 defineOptions({ name: 'AppearanceSettings' });
 
@@ -7,18 +10,18 @@ const { themeId, themes, setTheme } = useTheme();
 </script>
 
 <template>
-  <div class="space-y-12">
+  <div class="min-w-0 max-w-full space-y-12">
     <div class="cfg-page-heading">
       <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">
-        Appearance
+        {{ t('settings.AppearanceSettings.appearance') }}
       </h3>
       <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-        Choose the colour theme for this browser. The choice is saved in a cookie.
+        {{ t('settings.AppearanceSettings.chooseTheColourThemeForThisBrowserThe') }}
       </p>
     </div>
 
-    <div class="cfg-section">
-      <h3 id="theme-heading" class="text-lg font-semibold text-content-primary mb-4">Theme</h3>
+    <div class="cfg-section min-w-0 max-w-full">
+      <h3 id="theme-heading" class="text-lg font-semibold text-content-primary mb-4">{{ t('settings.AppearanceSettings.theme') }}</h3>
       <div
         role="radiogroup"
         aria-labelledby="theme-heading"
@@ -31,7 +34,7 @@ const { themeId, themes, setTheme } = useTheme();
           role="radio"
           :aria-checked="themeId === option.id"
           :data-theme-option="option.id"
-          class="group flex flex-col items-center gap-2 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          class="min-h-11 min-w-11 max-w-full group flex flex-col items-center gap-2 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           @click="setTheme(option.id)"
         >
           <span
@@ -62,7 +65,7 @@ const { themeId, themes, setTheme } = useTheme();
                 : 'text-content-secondary group-hover:text-content-primary',
             ]"
           >
-            {{ option.label }}
+            {{ option.id === 'light' ? t('settings.AppearanceSettings.light') : option.id === 'dark' ? t('settings.AppearanceSettings.dark') : option.label }}
           </span>
         </button>
       </div>

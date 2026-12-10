@@ -1,10 +1,10 @@
 <template>
-  <div class="space-y-12">
+  <div class="min-w-0 max-w-full space-y-12">
     <!-- Page Heading -->
     <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div>
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">Backup &amp; Restore</h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Export, import, and restore your repeater configuration</p>
+      <div class="min-w-0">
+        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.BackupRestore.backupRestore') }}</h3>
+        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.BackupRestore.exportImportAndRestoreYourRepeaterConfiguration') }}</p>
       </div>
     </div>
 
@@ -29,41 +29,38 @@
         </svg>
         <div>
           <h4 class="text-sm font-semibold text-accent-red">
-            Unencrypted Connection
+            {{ t('settings.BackupRestore.unencryptedConnection') }}
           </h4>
-          <p class="text-xs text-accent-red mt-1">
-            This page is served over <strong>HTTP</strong>, not HTTPS. Exported data (including
-            identity keys) will be transmitted in <strong>plain text</strong>. Only use these
-            features on a trusted local network.
-          </p>
+          <i18n-t tag="p" keypath="settings.BackupRestore.insecureHelp" scope="global" class="text-xs text-accent-red mt-1">
+  <template #http><strong>HTTP</strong></template>
+  <template #plainText><strong>{{ t('settings.BackupRestore.plainText') }}</strong></template>
+</i18n-t>
         </div>
       </div>
     </div>
 
     <!-- Export Settings (Redacted) -->
-    <div class="cfg-section">
-      <div class="flex items-start justify-between mb-4">
+    <div class="cfg-section min-w-0 max-w-full">
+      <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
           <h3 class="text-lg font-semibold text-content-primary mb-1">
-            Export Settings
+            {{ t('settings.BackupRestore.exportSettings') }}
           </h3>
-          <p class="text-sm text-content-secondary dark:text-content-muted">
-            Download the current configuration as a JSON file. Passwords, JWT secrets, and identity
-            keys are <strong>redacted</strong>. Safe to share or use as a template for other
-            devices.
-          </p>
+          <i18n-t tag="p" keypath="settings.BackupRestore.redactedExportHelp" scope="global" class="text-sm text-content-secondary dark:text-content-muted">
+  <template #redacted><strong>{{ t('settings.BackupRestore.redacted') }}</strong></template>
+</i18n-t>
         </div>
       </div>
       <button
         @click="exportConfig"
         :disabled="exporting"
-        class="cfg-btn-primary"
+        class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
       >
-        <span v-if="exporting" class="flex items-center gap-2">
+        <span v-if="exporting" class="flex flex-wrap items-center gap-2">
           <Spinner size="sm" color="current" class="inline-block" />
-          Exporting…
+          {{ t('settings.BackupRestore.exporting') }}
         </span>
-        <span v-else class="flex items-center gap-2">
+        <span v-else class="flex flex-wrap items-center gap-2">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
               stroke-linecap="round"
@@ -72,7 +69,7 @@
               d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
             />
           </svg>
-          Export Settings
+          {{ t('settings.BackupRestore.exportSettings') }}
         </span>
       </button>
       <p v-if="exportSuccess" class="text-xs text-accent-green mt-2">
@@ -84,17 +81,15 @@
     </div>
 
     <!-- Full Backup (with secrets) -->
-    <div class="cfg-section">
-      <div class="flex items-start justify-between mb-4">
+    <div class="cfg-section min-w-0 max-w-full">
+      <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
           <h3 class="text-lg font-semibold text-content-primary mb-1">
-            Full Backup
+            {{ t('settings.BackupRestore.fullBackup') }}
           </h3>
-          <p class="text-sm text-content-secondary dark:text-content-muted">
-            Download a complete backup including
-            <strong>all passwords, JWT secrets, and identity keys</strong>. Required for restoring
-            to a new device or recovering from a failed SD card.
-          </p>
+          <i18n-t tag="p" keypath="settings.BackupRestore.fullBackupHelp" scope="global" class="text-sm text-content-secondary dark:text-content-muted">
+  <template #secrets><strong>{{ t('settings.BackupRestore.allPasswordsJwtSecretsAndIdentityKeys') }}</strong></template>
+</i18n-t>
         </div>
       </div>
 
@@ -102,17 +97,16 @@
         class="rounded-lg border border-accent-red/opacity-medium bg-accent-red/opacity-light p-3 mb-4"
       >
         <p class="text-xs text-accent-red">
-          <strong>Contains sensitive data.</strong> The backup file will include plain-text
-          passwords and private keys. Store it securely and never share it.
+          <strong>{{ t('settings.BackupRestore.containsSensitiveData') }}</strong> {{ t('settings.BackupRestore.theBackupFileWillIncludePlainTextPasswords') }}
         </p>
       </div>
 
       <div v-if="!showFullBackupConfirm">
         <button
           @click="showFullBackupConfirm = true"
-          class="cfg-btn-danger"
+          class="min-h-11 min-w-11 max-w-full cfg-btn-danger"
         >
-          <span class="flex items-center gap-2">
+          <span class="flex flex-wrap items-center gap-2">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
                 stroke-linecap="round"
@@ -121,7 +115,7 @@
                 d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
               />
             </svg>
-            Full Backup
+            {{ t('settings.BackupRestore.fullBackup') }}
           </span>
         </button>
       </div>
@@ -146,28 +140,25 @@
           </svg>
           <div class="flex-1">
             <h4 class="text-sm font-semibold text-accent-red">
-              Confirm Full Backup
+              {{ t('settings.BackupRestore.confirmFullBackup') }}
             </h4>
-            <p class="text-xs text-accent-red mt-1">
-              This will export <strong>all secrets in plain text</strong> including admin/guest
-              passwords, JWT secret, and your repeater's private identity key{{
-                isInsecure ? ' over an unencrypted HTTP connection' : ''
-              }}.
-            </p>
-            <div class="flex gap-2 mt-3">
+            <i18n-t tag="p" :keypath="isInsecure ? 'settings.BackupRestore.backupConfirmInsecure' : 'settings.BackupRestore.backupConfirmSecure'" scope="global" class="text-xs text-accent-red mt-1">
+  <template #secrets><strong>{{ t('settings.BackupRestore.allSecretsInPlainText') }}</strong></template>
+</i18n-t>
+            <div class="flex flex-wrap gap-2 mt-3">
               <button
                 @click="exportFullBackup"
                 :disabled="fullBackupExporting"
-                class="cfg-btn-danger"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-danger"
               >
-                {{ fullBackupExporting ? 'Exporting…' : 'Yes, Export Full Backup' }}
+                {{ fullBackupExporting ? t('settings.BackupRestore.exporting') : t('settings.BackupRestore.yesExportFullBackup') }}
               </button>
               <button
                 @click="showFullBackupConfirm = false"
                 :disabled="fullBackupExporting"
-                class="cfg-btn-secondary"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
               >
-                Cancel
+                {{ t('settings.BackupRestore.cancel') }}
               </button>
             </div>
           </div>
@@ -183,17 +174,16 @@
     </div>
 
     <!-- Import Config -->
-    <div class="cfg-section">
-      <div class="flex items-start justify-between mb-4">
+    <div class="cfg-section min-w-0 max-w-full">
+      <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
           <h3 class="text-lg font-semibold text-content-primary mb-1">
-            Import Configuration
+            {{ t('settings.BackupRestore.importConfiguration') }}
           </h3>
-          <p class="text-sm text-content-secondary dark:text-content-muted">
-            Restore configuration from a previously exported JSON file. Importing a
-            <strong>full backup</strong> will also restore passwords and identity keys. Importing a
-            <strong>settings export</strong> will only update non-sensitive settings.
-          </p>
+          <i18n-t tag="p" keypath="settings.BackupRestore.importHelp" scope="global" class="text-sm text-content-secondary dark:text-content-muted">
+  <template #backup><strong>{{ t('settings.BackupRestore.fullBackup2') }}</strong></template>
+  <template #settings><strong>{{ t('settings.BackupRestore.settingsExport') }}</strong></template>
+</i18n-t>
         </div>
       </div>
 
@@ -216,7 +206,7 @@
             />
           </svg>
           <span class="text-sm text-content-secondary dark:text-content-muted">
-            {{ importFile ? importFile.name : 'Choose a config JSON file…' }}
+            {{ importFile ? importFile.name : t('settings.BackupRestore.chooseAConfigJsonFile') }}
           </span>
           <input
             ref="fileInputRef"
@@ -233,17 +223,17 @@
           class="bg-background-mute dark:bg-background/30 rounded-lg p-4 border border-stroke-subtle dark:border-stroke/opacity-light"
         >
           <h4 class="text-sm font-medium text-content-primary mb-2">
-            Import Preview
+            {{ t('settings.BackupRestore.importPreview') }}
           </h4>
           <div
             v-if="importPreview.meta"
             class="text-xs text-content-secondary dark:text-content-muted space-y-1 mb-3"
           >
             <p>
-              Exported: <span class="font-mono">{{ importPreview.meta.exported_at }}</span>
+              {{ t('settings.BackupRestore.exported') }} <span class="font-mono">{{ importPreview.meta.exported_at }}</span>
             </p>
             <p>
-              Version: <span class="font-mono">{{ importPreview.meta.version }}</span>
+              {{ t('settings.BackupRestore.version') }} <span class="font-mono">{{ importPreview.meta.version }}</span>
             </p>
             <p
               v-if="
@@ -252,14 +242,14 @@
               "
               class="text-accent-amber font-medium"
             >
-              &#9888; Full backup — will restore passwords and identity keys
+              {{ t('settings.BackupRestore.fullBackupWillRestorePasswordsAndIdentityKeys') }}
             </p>
             <p v-else class="text-content-muted">
-              Settings only — existing secrets will not be changed
+              {{ t('settings.BackupRestore.settingsOnlyExistingSecretsWillNotBeChanged') }}
             </p>
           </div>
           <p class="text-xs text-content-secondary dark:text-content-muted">
-            Sections: <span class="font-mono">{{ importPreviewSections }}</span>
+            {{ t('settings.BackupRestore.sections') }} <span class="font-mono">{{ importPreviewSections }}</span>
           </p>
         </div>
 
@@ -267,9 +257,9 @@
         <div v-if="importPreview && !showImportConfirm">
           <button
             @click="showImportConfirm = true"
-            class="px-4 py-2 bg-accent-amber/opacity-medium hover:bg-accent-amber/opacity-medium text-accent-amber rounded-lg border border-accent-amber/opacity-heavy transition-colors text-sm"
+            class="min-h-11 min-w-11 max-w-full px-4 py-2 bg-accent-amber/opacity-medium hover:bg-accent-amber/opacity-medium text-accent-amber rounded-lg border border-accent-amber/opacity-heavy transition-colors text-sm"
           >
-            Review &amp; Import
+            {{ t('settings.BackupRestore.reviewImport') }}
           </button>
         </div>
 
@@ -294,34 +284,26 @@
             </svg>
             <div class="flex-1">
               <h4 class="text-sm font-semibold text-accent-amber">
-                Confirm Import
+                {{ t('settings.BackupRestore.confirmImport') }}
               </h4>
-              <p class="text-xs text-accent-amber mt-1">
-                This will overwrite current settings for:
-                <strong>{{ importPreviewSections }}</strong
-                >.
-                <template v-if="importIncludesSecrets">
-                  This is a full backup —
-                  <strong>passwords, JWT secrets, and identity keys will also be overwritten</strong
-                  >.
-                </template>
-                <template v-else> Passwords and identity keys will not be changed. </template>
-                Some changes (radio settings) require a service restart.
-              </p>
-              <div class="flex gap-2 mt-3">
+              <i18n-t tag="p" :keypath="importIncludesSecrets ? 'settings.BackupRestore.importConfirmSecrets' : 'settings.BackupRestore.importConfirmSettings'" scope="global" class="text-xs text-accent-amber mt-1">
+  <template #sections><strong>{{ importPreviewSections }}</strong></template>
+  <template #secrets><strong>{{ t('settings.BackupRestore.passwordsJwtSecretsAndIdentityKeysWillAlso') }}</strong></template>
+</i18n-t>
+              <div class="flex flex-wrap gap-2 mt-3">
                 <button
                   @click="importConfig"
                   :disabled="importing"
-                  class="px-4 py-2 bg-accent-amber/opacity-medium hover:bg-accent-amber/opacity-medium text-accent-amber rounded-lg border border-accent-amber/opacity-heavy transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  class="min-h-11 min-w-11 max-w-full px-4 py-2 bg-accent-amber/opacity-medium hover:bg-accent-amber/opacity-medium text-accent-amber rounded-lg border border-accent-amber/opacity-heavy transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {{ importing ? 'Importing…' : 'Yes, Import' }}
+                  {{ importing ? t('settings.BackupRestore.importing') : t('settings.BackupRestore.yesImport') }}
                 </button>
                 <button
                   @click="cancelImport"
                   :disabled="importing"
-                  class="cfg-btn-secondary"
+                  class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
                 >
-                  Cancel
+                  {{ t('settings.BackupRestore.cancel') }}
                 </button>
               </div>
             </div>
@@ -338,15 +320,14 @@
     </div>
 
     <!-- Export Identity Key -->
-    <div class="cfg-section">
-      <div class="flex items-start justify-between mb-4">
+    <div class="cfg-section min-w-0 max-w-full">
+      <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
           <h3 class="text-lg font-semibold text-content-primary mb-1">
-            Export Identity Key
+            {{ t('settings.BackupRestore.exportIdentityKey') }}
           </h3>
           <p class="text-sm text-content-secondary dark:text-content-muted">
-            Download the repeater's private identity key for backup. This key determines the node's
-            address and cryptographic identity on the mesh.
+            {{ t('settings.BackupRestore.downloadTheRepeaterSPrivateIdentityKeyFor') }}
           </p>
         </div>
       </div>
@@ -356,18 +337,16 @@
         class="rounded-lg border border-accent-red/opacity-medium bg-accent-red/opacity-light p-3 mb-4"
       >
         <p class="text-xs text-accent-red">
-          <strong>Sensitive data.</strong> The identity key is the repeater's private key. Anyone
-          with this key can impersonate your node. Store the exported file securely and never share
-          it.
+          <strong>{{ t('settings.BackupRestore.sensitiveData') }}</strong> {{ t('settings.BackupRestore.theIdentityKeyIsTheRepeaterSPrivate') }}
         </p>
       </div>
 
       <div v-if="!showIdentityConfirm">
         <button
           @click="showIdentityConfirm = true"
-          class="cfg-btn-danger"
+          class="min-h-11 min-w-11 max-w-full cfg-btn-danger"
         >
-          <span class="flex items-center gap-2">
+          <span class="flex flex-wrap items-center gap-2">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
                 stroke-linecap="round"
@@ -376,7 +355,7 @@
                 d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
               />
             </svg>
-            Export Identity Key
+            {{ t('settings.BackupRestore.exportIdentityKey') }}
           </span>
         </button>
       </div>
@@ -401,26 +380,26 @@
             />
           </svg>
           <div class="flex-1">
-            <h4 class="text-sm font-semibold text-accent-red">Are you sure?</h4>
+            <h4 class="text-sm font-semibold text-accent-red">{{ t('settings.BackupRestore.areYouSure') }}</h4>
             <p class="text-xs text-accent-red mt-1">
-              This will transmit your private key
-              {{ isInsecure ? 'over an unencrypted HTTP connection. ' : '' }}
-              and download it as a file.
+              {{ t('settings.BackupRestore.thisWillTransmitYourPrivateKey') }}
+              {{ isInsecure ? t('settings.BackupRestore.overAnUnencryptedHttpConnection2') : '' }}
+              {{ t('settings.BackupRestore.andDownloadItAsAFile') }}
             </p>
-            <div class="flex gap-2 mt-3">
+            <div class="flex flex-wrap gap-2 mt-3">
               <button
                 @click="exportIdentity"
                 :disabled="identityExporting"
-                class="cfg-btn-danger"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-danger"
               >
-                {{ identityExporting ? 'Exporting…' : 'Yes, Export Key' }}
+                {{ identityExporting ? t('settings.BackupRestore.exporting') : t('settings.BackupRestore.yesExportKey') }}
               </button>
               <button
                 @click="showIdentityConfirm = false"
                 :disabled="identityExporting"
-                class="cfg-btn-secondary"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
               >
-                Cancel
+                {{ t('settings.BackupRestore.cancel') }}
               </button>
             </div>
           </div>
@@ -434,31 +413,31 @@
       >
         <div class="flex items-center justify-between">
           <h4 class="text-sm font-medium text-content-primary">
-            Key Exported
+            {{ t('settings.BackupRestore.keyExported') }}
           </h4>
           <button
             @click="
               identityData = null;
               showIdentityConfirm = false;
             "
-            class="text-xs text-content-muted hover:text-content-secondary transition-colors"
+            class="min-h-11 min-w-11 max-w-full text-xs text-content-muted hover:text-content-secondary transition-colors"
           >
-            Dismiss
+            {{ t('settings.BackupRestore.dismiss') }}
           </button>
         </div>
         <div class="text-xs text-content-secondary dark:text-content-muted space-y-1">
           <p>
-            Key length: <span class="font-mono">{{ identityData.key_length_bytes }} bytes</span>
+            {{ t('settings.BackupRestore.keyLength') }} <span class="font-mono">{{ identityData.key_length_bytes }} {{ t('settings.BackupRestore.bytes') }}</span>
           </p>
           <p v-if="identityData.node_address">
-            Node address: <span class="font-mono">{{ identityData.node_address }}</span>
+            {{ t('settings.BackupRestore.nodeAddress') }} <span class="font-mono">{{ identityData.node_address }}</span>
           </p>
           <p v-if="identityData.public_key_hex">
-            Public key:
+            {{ t('settings.BackupRestore.publicKey') }}
             <span class="font-mono text-[10px] break-all">{{ identityData.public_key_hex }}</span>
           </p>
         </div>
-        <p class="text-xs text-accent-green">File downloaded successfully.</p>
+        <p class="text-xs text-accent-green">{{ t('settings.BackupRestore.fileDownloadedSuccessfully') }}</p>
       </div>
 
       <p v-if="identityError" class="text-xs text-accent-red mt-2">
@@ -469,16 +448,20 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useUiMessageRef, uiMessage } from '@/composables/useScreenMessages';
 import { ref, computed } from 'vue';
 import ApiService from '@/utils/api';
 import Spinner from '@/components/ui/Spinner.vue';
+
+const { t } = useI18n();
 
 const isInsecure = computed(() => window.location.protocol === 'http:');
 
 // --- Export Config (Settings Only) ---
 const exporting = ref(false);
-const exportSuccess = ref('');
-const exportError = ref('');
+const exportSuccess = useUiMessageRef(t, '');
+const exportError = useUiMessageRef(t, '');
 
 async function exportConfig() {
   exporting.value = true;
@@ -487,7 +470,7 @@ async function exportConfig() {
   try {
     const res = await ApiService.exportConfig(false);
     if (!res.success || !res.data) {
-      exportError.value = res.error || 'Export failed';
+      exportError.value = res.error || uiMessage('settings.BackupRestore.exportFailed');
       return;
     }
     const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
@@ -500,9 +483,9 @@ async function exportConfig() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    exportSuccess.value = 'Settings exported successfully (secrets redacted).';
+    exportSuccess.value = uiMessage('settings.BackupRestore.settingsExportedSuccessfullySecretsRedacted');
   } catch (err) {
-    exportError.value = err instanceof Error ? err.message : 'Export failed';
+    exportError.value = err instanceof Error ? err.message : uiMessage('settings.BackupRestore.exportFailed');
   } finally {
     exporting.value = false;
   }
@@ -511,8 +494,8 @@ async function exportConfig() {
 // --- Full Backup (with secrets) ---
 const showFullBackupConfirm = ref(false);
 const fullBackupExporting = ref(false);
-const fullBackupSuccess = ref('');
-const fullBackupError = ref('');
+const fullBackupSuccess = useUiMessageRef(t, '');
+const fullBackupError = useUiMessageRef(t, '');
 
 async function exportFullBackup() {
   fullBackupExporting.value = true;
@@ -521,7 +504,7 @@ async function exportFullBackup() {
   try {
     const res = await ApiService.exportConfig(true);
     if (!res.success || !res.data) {
-      fullBackupError.value = res.error || 'Export failed';
+      fullBackupError.value = res.error || uiMessage('settings.BackupRestore.exportFailed');
       return;
     }
     const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
@@ -534,10 +517,10 @@ async function exportFullBackup() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    fullBackupSuccess.value = 'Full backup exported (includes all secrets).';
+    fullBackupSuccess.value = uiMessage('settings.BackupRestore.fullBackupExportedIncludesAllSecrets');
     showFullBackupConfirm.value = false;
   } catch (err) {
-    fullBackupError.value = err instanceof Error ? err.message : 'Export failed';
+    fullBackupError.value = err instanceof Error ? err.message : uiMessage('settings.BackupRestore.exportFailed');
   } finally {
     fullBackupExporting.value = false;
   }
@@ -551,8 +534,8 @@ const importPreview = ref<{
 } | null>(null);
 const showImportConfirm = ref(false);
 const importing = ref(false);
-const importSuccess = ref('');
-const importError = ref('');
+const importSuccess = useUiMessageRef(t, '');
+const importError = useUiMessageRef(t, '');
 const fileInputRef = ref<HTMLInputElement | null>(null);
 
 const importPreviewSections = computed(() => {
@@ -586,10 +569,10 @@ function onFileSelected(event: Event) {
       } else if (typeof parsed === 'object' && !Array.isArray(parsed)) {
         importPreview.value = { config: parsed };
       } else {
-        importError.value = 'Invalid file format — expected a JSON config object.';
+        importError.value = uiMessage('settings.BackupRestore.invalidFileFormatExpectedAJsonConfigObject');
       }
     } catch {
-      importError.value = 'Invalid JSON file.';
+      importError.value = uiMessage('settings.BackupRestore.invalidJsonFile');
     }
   };
   reader.readAsText(file);
@@ -615,20 +598,19 @@ async function importConfig() {
         restart_required?: boolean;
         message?: string;
       };
-      let msg = res.message || data?.message || 'Configuration imported.';
-      if (data?.restart_required) {
-        msg += ' A service restart is required for radio changes to take effect.';
-      }
-      importSuccess.value = msg;
+      const message = res.message || data?.message || uiMessage('settings.BackupRestore.configurationImported');
+      importSuccess.value = data?.restart_required
+        ? uiMessage('settings.BackupRestore.importedRestart', { message })
+        : message;
       showImportConfirm.value = false;
       importPreview.value = null;
       importFile.value = null;
       if (fileInputRef.value) fileInputRef.value.value = '';
     } else {
-      importError.value = res.error || 'Import failed';
+      importError.value = res.error || uiMessage('settings.BackupRestore.importFailed');
     }
   } catch (err) {
-    importError.value = err instanceof Error ? err.message : 'Import failed';
+    importError.value = err instanceof Error ? err.message : uiMessage('settings.BackupRestore.importFailed');
   } finally {
     importing.value = false;
   }
@@ -643,7 +625,7 @@ const identityData = ref<{
   public_key_hex?: string;
   node_address?: string;
 } | null>(null);
-const identityError = ref('');
+const identityError = useUiMessageRef(t, '');
 
 async function exportIdentity() {
   identityExporting.value = true;
@@ -651,7 +633,7 @@ async function exportIdentity() {
   try {
     const res = await ApiService.exportIdentityKey();
     if (!res.success || !res.data) {
-      identityError.value = res.error || 'Export failed';
+      identityError.value = res.error || uiMessage('settings.BackupRestore.exportFailed');
       return;
     }
     identityData.value = res.data;
@@ -667,7 +649,7 @@ async function exportIdentity() {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   } catch (err) {
-    identityError.value = err instanceof Error ? err.message : 'Export failed';
+    identityError.value = err instanceof Error ? err.message : uiMessage('settings.BackupRestore.exportFailed');
   } finally {
     identityExporting.value = false;
   }

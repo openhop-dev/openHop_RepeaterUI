@@ -1,11 +1,16 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useUiMessageRef, uiMessage } from '@/composables/useScreenMessages';
 import { computed, onMounted, ref } from 'vue';
 import { ApiService } from '@/utils/api';
+import { formatChangeValue } from '@/utils/changeSet';
 import RestartModal from '@/components/modals/RestartModal.vue';
 import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
 import SaveBar, { type SaveBarChange } from '@/components/ui/SaveBar.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import Spinner from '@/components/ui/Spinner.vue';
+
+const { t, te } = useI18n();
 
 interface SensorType {
   type: string;
@@ -39,7 +44,7 @@ interface SensorConfig {
 const sensorTypes = ref<SensorType[]>([]);
 const config = ref<SensorConfig | null>(null);
 const loading = ref(true);
-const error = ref<string | null>(null);
+const error = useUiMessageRef(t, null);
 const showRestartModal = ref(false);
 
 // Editing state
@@ -59,6 +64,77 @@ const editDraft = ref<SensorDefinition | null>(null);
 const selectedType = computed(() =>
   sensorTypes.value.find((t) => t.type === selectedNewType.value),
 );
+
+// Built-in schema presentation uses stable type/field IDs. Extension metadata stays literal.
+const builtinSensorFields: Record<string, readonly string[]> = {
+  "victron_vedirect": [
+    "serial_device",
+    "read_timeout_seconds"
+  ],
+  "ens210": [
+    "i2c_address",
+    "bus_number",
+    "read_timeout_seconds"
+  ],
+  "bme280": [
+    "i2c_address",
+    "bus_number",
+    "read_timeout_seconds"
+  ],
+  "openhop_modem": [
+    "host",
+    "port",
+    "scheme",
+    "endpoint",
+    "username",
+    "password",
+    "poll_interval_seconds",
+    "timeout_seconds",
+    "discovery_include_paths",
+    "discovery_exclude_paths"
+  ],
+  "waveshare_ups_d": [
+    "i2c_address",
+    "bus_number"
+  ],
+  "shtc3": [
+    "i2c_address",
+    "bus_number"
+  ],
+  "lafvin_ups_3s": [
+    "i2c_address",
+    "bus_number",
+    "shunt_ohms",
+    "max_amps"
+  ],
+  "waveshare_ups_e": [
+    "i2c_address",
+    "bus_number",
+    "low_cell_mv"
+  ],
+  "ina219": [
+    "i2c_address",
+    "bus_number",
+    "max_expected_amps",
+    "shunt_ohms"
+  ],
+  "hardware_stats": [],
+  "bme680": [
+    "i2c_address",
+    "bus_number",
+    "gas",
+    "heater_temp_c",
+    "heater_ms",
+    "read_timeout_seconds"
+  ]
+};
+
+function schemaText(sensorType: string, setting: SensorType['settings'][number], part: 'label' | 'help'): string {
+  const key = `settings.SensorManagerSettings.schema.${sensorType}.${setting.key}.${part}`;
+  return builtinSensorFields[sensorType]?.includes(setting.key) && te(key)
+    ? t(key)
+    : setting[part] || '';
+}
 
 // Mask sensitive values even when talking to an older backend.
 const displaySettings = (settings: Record<string, unknown>): string =>
@@ -86,7 +162,7 @@ async function loadData() {
     }
   } catch (e: unknown) {
     const err = e as { message?: string };
-    error.value = err.message || 'Failed to load sensor data';
+    error.value = err.message || uiMessage('settings.SensorManagerSettings.failedToLoadSensorData');
   } finally {
     loading.value = false;
   }
@@ -117,11 +193,11 @@ const addFormStarted = computed(
 
 const isDirty = computed(() => draftDirty.value || addFormStarted.value);
 
-const GLOBAL_LABELS: Record<string, string> = {
-  enabled: 'Sensors',
-  poll_interval_seconds: 'Poll interval',
-  auto_install_packages: 'Auto-install packages',
-};
+const GLOBAL_LABELS = computed<Record<string, string>>(() => ({
+  enabled: t('settings.SensorManagerSettings.changes.enabled'),
+  poll_interval_seconds: t('settings.SensorManagerSettings.changes.poll_interval_seconds'),
+  auto_install_packages: t('settings.SensorManagerSettings.changes.auto_install_packages'),
+}));
 
 /** What differs from the loaded config; sensors are named rather than diffed field by field. */
 const changes = computed<SaveBarChange[]>(() => {
@@ -133,14 +209,12 @@ const changes = computed<SaveBarChange[]>(() => {
     if (before[key] !== after[key]) {
       const show = (v: unknown) =>
         typeof v === 'boolean'
-          ? v
-            ? 'on'
-            : 'off'
+          ? formatChangeValue(v)
           : key === 'poll_interval_seconds'
             ? `${v} s`
             : String(v);
       items.push({
-        label: GLOBAL_LABELS[key],
+        label: GLOBAL_LABELS.value[key],
         detail: `${show(before[key])} → ${show(after[key])}`,
       });
     }
@@ -150,7 +224,7 @@ const changes = computed<SaveBarChange[]>(() => {
   for (const def of after.definitions) {
     const old = saved.get(def._original_name ?? def.name);
     if (!old) {
-      items.push({ label: `Add sensor ${def.name}`, detail: def.type });
+      items.push({ label: t('settings.SensorManagerSettings.addSensorValue', { p0: def.name }), detail: def.type });
       continue;
     }
     kept.add(old.name);
@@ -159,18 +233,21 @@ const changes = computed<SaveBarChange[]>(() => {
       old.enabled !== def.enabled &&
       JSON.stringify({ ...old, enabled: def.enabled }) === JSON.stringify(def)
     ) {
-      items.push({ label: `Sensor ${def.name}`, detail: def.enabled ? 'enabled' : 'disabled' });
+      items.push({
+        label: t('settings.SensorManagerSettings.sensorValue', { p0: def.name }),
+        detail: def.enabled ? t('settings.SensorManagerSettings.enabled') : t('settings.SensorManagerSettings.disabled'),
+      });
     } else {
-      items.push({ label: `Edit sensor ${def.name}` });
+      items.push({ label: t('settings.SensorManagerSettings.editSensorValue', { p0: def.name }) });
     }
   }
   for (const name of saved.keys()) {
-    if (!kept.has(name)) items.push({ label: `Remove sensor ${name}` });
+    if (!kept.has(name)) items.push({ label: t('settings.SensorManagerSettings.removeSensorValue', { p0: name }) });
   }
   if (addFormStarted.value) {
     items.push({
-      label: `New sensor ${newSensorName.value.trim() || '(unnamed)'}`,
-      detail: 'not added yet',
+      label: t('settings.SensorManagerSettings.newSensorValue', { p0: newSensorName.value.trim() || t('settings.SensorManagerSettings.unnamed') }),
+      detail: t('settings.SensorManagerSettings.notAddedYet'),
     });
   }
   return items;
@@ -291,7 +368,7 @@ async function saveAll(): Promise<boolean> {
   // So is a started add form: add it, or stop rather than save without it.
   if (addFormStarted.value) {
     if (!canAddSensor()) {
-      error.value = 'Finish or cancel the new sensor before saving.';
+      error.value = uiMessage('settings.SensorManagerSettings.finishOrCancelTheNewSensorBeforeSaving');
       return false;
     }
     addSensor();
@@ -307,11 +384,11 @@ async function saveAll(): Promise<boolean> {
       showRestartModal.value = result.data.restart_required;
       return true;
     }
-    error.value = result.error || 'Failed to save sensor configuration';
+    error.value = result.error || uiMessage('settings.SensorManagerSettings.failedToSaveSensorConfiguration');
     return false;
   } catch (e: unknown) {
     const err = e as { message?: string };
-    error.value = err.message || 'Failed to save sensor configuration';
+    error.value = err.message || uiMessage('settings.SensorManagerSettings.failedToSaveSensorConfiguration');
     return false;
   } finally {
     isSaving.value = false;
@@ -331,28 +408,28 @@ onMounted(() => {
 <template>
   <RestartModal
     v-model="showRestartModal"
-    title="Sensor configuration change requires a restart."
-    message="Restart now?"
+    :title="t('settings.SensorManagerSettings.sensorConfigurationChangeRequiresARestart')"
+    :message="t('settings.SensorManagerSettings.restartQuestion')"
   />
 
   <UnsavedChangesModal
     :show="showUnsavedModal"
     :is-saving="isSaving"
-    label="Sensor Manager"
+    :label="t('settings.SensorManagerSettings.sensorManager')"
     @discard="handleDiscard"
     @save="handleSave"
     @cancel="handleCancel"
   />
 
-  <div class="space-y-6">
+  <div class="min-w-0 max-w-full space-y-6">
     <!-- Header -->
     <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div>
+      <div class="min-w-0">
         <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">
-          Sensor Manager
+          {{ t('settings.SensorManagerSettings.sensorManager') }}
         </h3>
         <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-          Configure and manage I2C sensors — add, edit, enable, or disable sensor definitions.
+          {{ t('settings.SensorManagerSettings.configureAndManageI2cSensorsAddEditEnable') }}
         </p>
       </div>
     </div>
@@ -373,37 +450,43 @@ onMounted(() => {
     <template v-if="!loading && draftConfig">
       <!-- Global settings -->
       <div
-        class="cfg-section rounded-xl border border-stroke-subtle dark:border-stroke/opacity-light p-4 sm:p-5 space-y-4"
+        class="cfg-section min-w-0 max-w-full rounded-xl border border-stroke-subtle dark:border-stroke/opacity-light p-4 sm:p-5 space-y-4"
       >
-        <div class="text-sm font-semibold text-content-primary">Global Settings</div>
+        <div class="text-sm font-semibold text-content-primary">{{ t('settings.SensorManagerSettings.globalSettings') }}</div>
 
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <label class="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" v-model="draftConfig.enabled" class="w-4 h-4 accent-primary" />
-            <span class="text-sm text-content-primary">Enable sensor manager</span>
+            <span class="text-sm text-content-primary">{{ t('settings.SensorManagerSettings.enableSensorManager') }}</span>
           </label>
         </div>
 
-        <div class="flex items-center gap-2">
-          <span class="text-xs text-content-muted">Poll interval (seconds):</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-content-muted">{{ t('settings.SensorManagerSettings.pollIntervalSeconds') }}</span>
           <input
             v-model.number="draftConfig.poll_interval_seconds"
             type="number"
             min="1"
             step="1"
-            class="cfg-input w-24"
+            class="cfg-input min-h-11 w-24"
           />
         </div>
       </div>
 
       <!-- Sensor list with add/edit/delete -->
       <div
-        class="cfg-section rounded-xl border border-stroke-subtle dark:border-stroke/opacity-light p-4 sm:p-5 space-y-3"
+        class="cfg-section min-w-0 max-w-full rounded-xl border border-stroke-subtle dark:border-stroke/opacity-light p-4 sm:p-5 space-y-3"
       >
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div class="text-sm font-semibold text-content-primary">Configured Sensors</div>
-          <button v-if="!showAddForm" @click="beginAddSensor" class="cfg-btn-primary cfg-btn-sm">
-            + Add Sensor
+          <div class="text-sm font-semibold text-content-primary">
+            {{ t('settings.SensorManagerSettings.configuredSensors') }}
+          </div>
+          <button
+            v-if="!showAddForm"
+            @click="beginAddSensor"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-primary cfg-btn-sm"
+          >
+            {{ t('settings.SensorManagerSettings.addSensor') }}
           </button>
         </div>
 
@@ -413,29 +496,29 @@ onMounted(() => {
             v-if="showAddForm"
             class="rounded-lg border border-primary/opacity-heavy bg-primary/opacity-light p-4 space-y-3"
           >
-            <div class="text-sm font-semibold text-content-primary">Add New Sensor</div>
+            <div class="text-sm font-semibold text-content-primary">{{ t('settings.SensorManagerSettings.addNewSensor') }}</div>
 
             <!-- Type selector -->
             <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-              <label class="text-xs text-content-muted sm:w-32">Sensor type:</label>
-              <select v-model="selectedNewType" class="cfg-select flex-1" @change="onTypeSelected">
-                <option value="">— Select type —</option>
-                <option v-for="t in availableTypes" :key="t.type" :value="t.type">
-                  {{ t.name }} ({{ t.type }})
+              <label class="text-xs text-content-muted sm:w-32">{{ t('settings.SensorManagerSettings.sensorType') }}</label>
+              <select v-model="selectedNewType" class="cfg-select min-h-11 flex-1" @change="onTypeSelected">
+                <option value="">{{ t('settings.SensorManagerSettings.selectType') }}</option>
+                <option v-for="sensorType in availableTypes" :key="sensorType.type" :value="sensorType.type">
+                  {{ sensorType.type === 'hardware_stats' ? t('settings.SensorManagerSettings.hardwareStats') : sensorType.name }} ({{ sensorType.type }})
                 </option>
               </select>
             </div>
 
             <!-- Name input -->
             <div v-if="selectedType" class="flex flex-col sm:flex-row sm:items-center gap-2">
-              <label class="text-xs text-content-muted sm:w-32">Sensor name:</label>
+              <label class="text-xs text-content-muted sm:w-32">{{ t('settings.SensorManagerSettings.sensorName') }}</label>
               <input
                 v-model="newSensorName"
                 type="text"
-                placeholder="e.g. living-room-temp"
-                class="cfg-input flex-1"
+                :placeholder="t('settings.SensorManagerSettings.eGLivingRoomTemp')"
+                class="cfg-input min-h-11 min-w-0 flex-1"
                 :pattern="'^[a-z0-9]+(-[a-z0-9]+)*$'"
-                title="Lowercase letters, numbers, and hyphens only"
+                :title="t('settings.SensorManagerSettings.lowercaseLettersNumbersAndHyphensOnly')"
               />
             </div>
 
@@ -447,9 +530,9 @@ onMounted(() => {
                 class="flex flex-col sm:flex-row sm:items-center gap-2"
               >
                 <label class="text-xs text-content-muted sm:w-48">
-                  {{ setting.label }}
+                  {{ schemaText(selectedNewType, setting, 'label') }}
                   <span v-if="setting.help" class="block text-[10px] text-content-muted mt-0.5">{{
-                    setting.help
+                    schemaText(selectedNewType, setting, 'help')
                   }}</span>
                 </label>
                 <input
@@ -468,7 +551,7 @@ onMounted(() => {
                   :max="
                     setting.type === 'integer' || setting.type === 'number' ? '999999' : undefined
                   "
-                  class="cfg-input flex-1"
+                  class="cfg-input min-h-11 min-w-0 flex-1"
                   :placeholder="String(setting.default)"
                 />
               </div>
@@ -478,9 +561,9 @@ onMounted(() => {
               <button
                 @click="addSensor"
                 :disabled="!canAddSensor()"
-                class="cfg-btn-primary cfg-btn-sm"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-primary cfg-btn-sm"
               >
-                Add
+                {{ t('settings.SensorManagerSettings.add') }}
               </button>
               <button
                 @click="
@@ -491,7 +574,7 @@ onMounted(() => {
                 "
                 class="cfg-btn-secondary cfg-btn-sm"
               >
-                Cancel
+                {{ t('settings.SensorManagerSettings.cancel') }}
               </button>
             </div>
           </div>
@@ -507,7 +590,7 @@ onMounted(() => {
             <!-- View mode -->
             <div v-if="editingIndex !== idx">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                   <span class="font-semibold text-content-primary text-sm">{{ def.name }}</span>
                   <span
                     class="text-xs px-2 py-0.5 rounded-full bg-primary/opacity-light text-primary font-mono"
@@ -522,39 +605,39 @@ onMounted(() => {
                       class="w-3 h-3 accent-primary"
                     />
                     <span :class="def.enabled ? 'text-accent-green' : 'text-accent-amber'">
-                      {{ def.enabled ? 'Enabled' : 'Disabled' }}
+                      {{ def.enabled ? t('settings.SensorManagerSettings.enabled') : t('settings.SensorManagerSettings.disabled') }}
                     </span>
                   </label>
                 </div>
                 <div class="flex items-center gap-1">
-                  <button @click="beginEditSensor(idx)" class="cfg-btn-secondary cfg-btn-sm">
-                    Edit
+                  <button @click="beginEditSensor(idx)" class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm">
+                    {{ t('settings.SensorManagerSettings.edit') }}
                   </button>
                   <button
                     @click="removeSensor(idx)"
-                    class="cfg-btn-danger cfg-btn-sm"
+                    class="min-h-11 min-w-11 max-w-full cfg-btn-danger cfg-btn-sm"
                   >
-                    Delete
+                    {{ t('settings.SensorManagerSettings.delete') }}
                   </button>
                 </div>
               </div>
               <div class="mt-2 text-xs text-content-muted font-mono break-all">
-                Settings: {{ displaySettings(def.settings) }}
+                {{ t('settings.SensorManagerSettings.settings') }} {{ displaySettings(def.settings) }}
               </div>
             </div>
 
             <!-- Edit mode -->
             <div v-else class="space-y-2">
               <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-                <label class="text-xs text-content-muted sm:w-24">Name:</label>
-                <input v-model="editDraft!.name" type="text" class="cfg-input flex-1" />
+                <label class="text-xs text-content-muted sm:w-24">{{ t('settings.SensorManagerSettings.name') }}</label>
+                <input v-model="editDraft!.name" type="text" class="cfg-input min-h-11 min-w-0 flex-1" />
               </div>
               <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-                <label class="text-xs text-content-muted sm:w-24">Type:</label>
-                <input :value="editDraft!.type" type="text" disabled class="cfg-input flex-1" />
+                <label class="text-xs text-content-muted sm:w-24">{{ t('settings.SensorManagerSettings.type') }}</label>
+                <input :value="editDraft!.type" type="text" disabled class="cfg-input min-h-11 min-w-0 flex-1" />
               </div>
               <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-                <label class="text-xs text-content-muted sm:w-24">Enabled:</label>
+                <label class="text-xs text-content-muted sm:w-24">{{ t('settings.SensorManagerSettings.enabled2') }}</label>
                 <input
                   type="checkbox"
                   v-model="editDraft!.enabled"
@@ -571,13 +654,17 @@ onMounted(() => {
                   <input
                     v-model="editDraft!.settings[key]"
                     :type="key.toLowerCase() === 'password' ? 'password' : 'text'"
-                    class="cfg-input flex-1"
+                    class="cfg-input min-h-11 min-w-0 flex-1"
                   />
                 </div>
               </div>
               <div class="flex items-center gap-2 pt-2">
-                <button @click="saveEditSensor" class="cfg-btn-primary cfg-btn-sm">Save</button>
-                <button @click="cancelEditSensor" class="cfg-btn-secondary cfg-btn-sm">Cancel</button>
+                <button @click="saveEditSensor" class="min-h-11 min-w-11 max-w-full cfg-btn-primary cfg-btn-sm">
+                  {{ t('settings.SensorManagerSettings.save') }}
+                </button>
+                <button @click="cancelEditSensor" class="min-h-11 min-w-11 max-w-full cfg-btn-secondary cfg-btn-sm">
+                  {{ t('settings.SensorManagerSettings.cancel') }}
+                </button>
               </div>
             </div>
           </div>
@@ -586,7 +673,7 @@ onMounted(() => {
             v-if="draftConfig.definitions.length === 0"
             class="text-xs text-content-muted py-4 text-center"
           >
-            No sensors configured. Click "+ Add Sensor" to add one.
+            {{ t('settings.SensorManagerSettings.noSensorsConfiguredClickAddSensorToAdd') }}
           </div>
         </div>
       </div>

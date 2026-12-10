@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useUiMessageRef, uiMessage } from '@/composables/useScreenMessages';
 import { computed, ref } from 'vue';
 import { useSystemStore } from '@/stores/system';
 import ApiService from '@/utils/api';
@@ -7,13 +9,15 @@ import SaveBar from '@/components/ui/SaveBar.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { useSettingsDraft } from '@/composables/useSettingsDraft';
 
+const { t } = useI18n();
+
 const systemStore = useSystemStore();
 
 const delaysConfig = computed(() => systemStore.stats?.config?.delays || {});
 
 const isSaving = ref(false);
-const successMessage = ref('');
-const errorMessage = ref('');
+const successMessage = useUiMessageRef(t, '');
+const errorMessage = useUiMessageRef(t, '');
 
 const floodTxDelayInput = ref(0);
 const directTxDelayInput = ref(0);
@@ -32,10 +36,10 @@ const { isDirty, changes, reset } = useSettingsDraft({
   }),
   load: loadForm,
   source: delaysConfig,
-  labels: {
-    tx_delay_factor: 'Flood TX delay factor',
-    direct_tx_delay_factor: 'Direct TX delay factor',
-  },
+  labels: () => ({
+    tx_delay_factor: t('settings.TransmissionDelays.floodTxDelayFactor'),
+    direct_tx_delay_factor: t('settings.TransmissionDelays.directTxDelayFactor'),
+  }),
   format: (path, value) => (path === 'tx_delay_factor' ? `${value}x` : `${value} s`),
 });
 
@@ -68,18 +72,18 @@ async function saveChanges(): Promise<boolean> {
     if (data?.success || inner?.persisted || inner?.message) {
       await systemStore.fetchStats({ fresh: true });
       reset();
-      successMessage.value = inner?.message || 'Settings saved successfully';
+      successMessage.value = inner?.message || uiMessage('settings.TransmissionDelays.settingsSavedSuccessfully');
       setTimeout(() => {
         successMessage.value = '';
       }, 3000);
       return true;
     }
-    errorMessage.value = inner?.error || 'Failed to save settings';
+    errorMessage.value = inner?.error || uiMessage('settings.TransmissionDelays.failedToSaveSettings');
     return false;
   } catch (error: unknown) {
     const e = error as { response?: { data?: { error?: string } } };
     console.error('Failed to save delay settings:', error);
-    errorMessage.value = e.response?.data?.error || 'Failed to save settings';
+    errorMessage.value = e.response?.data?.error || uiMessage('settings.TransmissionDelays.failedToSaveSettings');
     return false;
   } finally {
     isSaving.value = false;
@@ -96,19 +100,19 @@ defineExpose({ requestLeave, isEditing: isDirty });
   <UnsavedChangesModal
     :show="showUnsavedModal"
     :is-saving="isSaving"
-    label="TX Delay settings"
+    :label="t('settings.TransmissionDelays.txDelaySettings')"
     @discard="handleDiscard"
     @save="handleSave"
     @cancel="handleCancel"
   />
 
-  <div class="space-y-12">
+  <div class="min-w-0 max-w-full space-y-12">
     <div class="cfg-page-heading">
       <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">
-        TX Delays
+        {{ t('settings.TransmissionDelays.txDelays') }}
       </h3>
       <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-        Configure transmission delay factors for flood and direct packets
+        {{ t('settings.TransmissionDelays.configureTransmissionDelayFactorsForFloodAndDirect') }}
       </p>
     </div>
 
@@ -127,18 +131,17 @@ defineExpose({ requestLeave, isEditing: isDirty });
       {{ errorMessage }}
     </div>
 
-    <div class="cfg-section space-y-3">
+    <div class="cfg-section min-w-0 max-w-full space-y-3">
       <label
         class="flex flex-col sm:flex-row sm:items-center sm:justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-3"
       >
         <span class="flex flex-col gap-1">
-          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-            >Flood TX Delay Factor</span
-          >
-          <span class="text-content-muted text-xs"
-            >Scales the airtime-based random transmit window for flood packets. Higher values
-            increase delay spread for collision avoidance.</span
-          >
+          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{
+            t('settings.TransmissionDelays.floodTxDelayFactor')
+          }}</span>
+          <span class="text-content-muted text-xs">{{
+            t('settings.TransmissionDelays.scalesTheAirtimeBasedRandomTransmitWindowFor')
+          }}</span>
         </span>
         <input
           v-model.number="floodTxDelayInput"
@@ -146,18 +149,17 @@ defineExpose({ requestLeave, isEditing: isDirty });
           step="0.1"
           min="0"
           max="5"
-          class="cfg-input w-full sm:w-32 flex-shrink-0 font-mono"
+          class="cfg-input min-h-11 w-full sm:w-32 flex-shrink-0 font-mono"
         />
       </label>
       <label class="flex flex-col sm:flex-row sm:items-center sm:justify-between py-2 gap-3">
         <span class="flex flex-col gap-1">
-          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-            >Direct TX Delay Factor</span
-          >
-          <span class="text-content-muted text-xs"
-            >Fixed delay in seconds before transmitting direct-routed packets. Applied as-is with no
-            randomisation.</span
-          >
+          <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{
+            t('settings.TransmissionDelays.directTxDelayFactor')
+          }}</span>
+          <span class="text-content-muted text-xs">{{
+            t('settings.TransmissionDelays.fixedDelayInSecondsBeforeTransmittingDirectRouted')
+          }}</span>
         </span>
         <input
           v-model.number="directTxDelayInput"
@@ -165,7 +167,7 @@ defineExpose({ requestLeave, isEditing: isDirty });
           step="0.1"
           min="0"
           max="5"
-          class="cfg-input w-full sm:w-32 flex-shrink-0 font-mono"
+          class="cfg-input min-h-11 w-full sm:w-32 flex-shrink-0 font-mono"
         />
       </label>
     </div>

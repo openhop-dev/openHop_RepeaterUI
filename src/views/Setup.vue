@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { uiMessage, useUiMessageRef, UiMessageError } from '@/composables/useScreenMessages';
+import { useI18n } from 'vue-i18n';
+const { t } = useI18n();
 import { onMounted, computed, nextTick, ref, watch } from 'vue';
 import { Cpu, Usb, Wifi } from '@lucide/vue';
 import { useSetupStore } from '@/stores/setup';
@@ -14,13 +17,13 @@ const setupStore = useSetupStore();
 defineOptions({ name: 'SetupView' });
 
 const showDialog = ref(false);
-const dialogTitle = ref('');
-const dialogMessage = ref('');
+const dialogTitle = useUiMessageRef(t, '');
+const dialogMessage = useUiMessageRef(t, '');
 const dialogType = ref<'error'>('error');
 const showRestartModal = ref(false);
 const serialDevices = ref<Array<{ device: string; description?: string }>>([]);
 const serialDevicesLoading = ref(false);
-const serialDevicesError = ref('');
+const serialDevicesError = useUiMessageRef(t, '');
 const useCustomUsbPath = ref(false);
 const showTxPowerNoticeModal = ref(false);
 const txPowerNoticeConfirmed = ref(false);
@@ -30,8 +33,9 @@ const setupMode = ref<'new' | 'restore' | null>(null);
 const backupInputRef = ref<HTMLInputElement | null>(null);
 const backupFile = ref<File | null>(null);
 const isRestoringBackup = ref(false);
-const restartModalMessage = ref('Setup complete. The service is restarting. This may take up to a minute.');
-const restartModalTitle = ref('Service Restart Required');
+const restoreError = useUiMessageRef(t, null);
+const restartModalMessage = useUiMessageRef(t, uiMessage('screens.Setup.setup_complete_the_service_is_restarting_this_may'));
+const restartModalTitle = useUiMessageRef(t, uiMessage('screens.Setup.service_restart_required'));
 const restartModalStartImmediately = ref(true);
 
 const RESTORE_SECTION_HINTS = new Set([
@@ -84,12 +88,12 @@ async function loadSerialDevices() {
       serialDevices.value = result.data;
     } else {
       serialDevices.value = [];
-      serialDevicesError.value = result.error || 'Could not load USB serial devices';
+      serialDevicesError.value = result.error || uiMessage('screens.Setup.could_not_load_usb_serial_devices');
     }
   } catch (error: unknown) {
     const e = error as { message?: string };
     serialDevices.value = [];
-    serialDevicesError.value = e.message || 'Could not load USB serial devices';
+    serialDevicesError.value = e.message || uiMessage('screens.Setup.could_not_load_usb_serial_devices');
   } finally {
     serialDevicesLoading.value = false;
   }
@@ -154,23 +158,23 @@ const showWizardNavigation = computed(() => {
 
 type ConnectionType = 'gpio' | 'usb' | 'network';
 
-const connectionFilters: Array<{ key: ConnectionType; title: string; description: string }> = [
+const connectionFilters = computed<Array<{ key: ConnectionType; title: string; description: string }>>(() => [
   {
     key: 'gpio',
-    title: 'HAT GPIO Based Device',
-    description: 'Direct SPI/GPIO connected HATs and board-integrated radios.',
+    title: t('screens.Setup.hat_gpio_based_device'),
+    description: t('screens.Setup.direct_spi_gpio_connected_hats_and_board_integrated'),
   },
   {
     key: 'usb',
-    title: 'USB Connection',
-    description: 'USB-attached modems including CH341 and openHop Modem USB-CDC.',
+    title: t('screens.Setup.usb_connection'),
+    description: t('screens.Setup.usb_attached_modems_including_ch341_and_openhop_modem'),
   },
   {
     key: 'network',
-    title: 'Network Wi-Fi Based',
-    description: 'Remote openHop Modem reached over LAN, Wi-Fi, or Ethernet.',
+    title: t('screens.Setup.network_wi_fi_based'),
+    description: t('screens.Setup.remote_openhop_modem_reached_over_lan_wi_fi'),
   },
-];
+]);
 
 function getHardwareConnectionType(
   hardware: { key: string; config?: Record<string, unknown> },
@@ -232,15 +236,15 @@ async function handleNext() {
     // Complete setup
     const result = await setupStore.completeSetup();
     if (result.success) {
-      restartModalTitle.value = 'Service Restart Required';
-      restartModalMessage.value = 'Setup complete. The service is restarting. This may take up to a minute.';
+      restartModalTitle.value = uiMessage('screens.Setup.service_restart_required');
+      restartModalMessage.value = uiMessage('screens.Setup.setup_complete_the_service_is_restarting_this_may');
       restartModalStartImmediately.value = true;
       showRestartModal.value = true;
     } else {
       // Show error dialog
       dialogType.value = 'error';
-      dialogTitle.value = 'Setup Failed';
-      dialogMessage.value = result.error || 'An unknown error occurred';
+      dialogTitle.value = uiMessage('screens.Setup.setup_failed');
+      dialogMessage.value = result.error || uiMessage('screens.Setup.an_unknown_error_occurred');
       showDialog.value = true;
     }
   } else {
@@ -250,6 +254,7 @@ async function handleNext() {
 
 function selectSetupMode(mode: 'new' | 'restore') {
   setupMode.value = mode;
+  restoreError.value = null;
   if (mode === 'restore') {
     setupStore.error = null;
   }
@@ -260,6 +265,7 @@ function openBackupPicker() {
 }
 
 function handleBackupSelected(event: Event) {
+  restoreError.value = null;
   const input = event.target as HTMLInputElement;
   backupFile.value = input.files?.[0] || null;
 }
@@ -292,6 +298,7 @@ async function restoreBackup() {
   if (!backupFile.value || isRestoringBackup.value) return;
 
   isRestoringBackup.value = true;
+  restoreError.value = null;
   setupStore.error = null;
 
   try {
@@ -300,26 +307,29 @@ async function restoreBackup() {
     try {
       parsed = JSON.parse(raw);
     } catch {
-      throw new Error('Backup file is not valid JSON.');
+      throw new UiMessageError(uiMessage('screens.Setup.backup_file_is_not_valid_json'));
     }
 
     const config = extractConfigFromBackup(parsed);
     if (!config) {
-      throw new Error('Backup file does not contain a valid config payload.');
+      throw new UiMessageError(uiMessage('screens.Setup.backup_file_does_not_contain_a_valid_config'));
     }
 
     const result = await ApiService.importConfig(config);
     if (!result.success) {
-      throw new Error(result.error || 'Restore failed.');
+      throw new UiMessageError(result.error || uiMessage('screens.Setup.restore_failed'));
     }
 
-    restartModalTitle.value = 'Restore Applied';
-    restartModalMessage.value = 'Backup restored successfully. Restart the service to apply all settings.';
+    restartModalTitle.value = uiMessage('screens.Setup.restore_applied');
+    restartModalMessage.value = uiMessage('screens.Setup.backup_restored_successfully_restart_the_service_to_apply');
     restartModalStartImmediately.value = false;
     showRestartModal.value = true;
   } catch (error: unknown) {
-    const e = error as { message?: string };
-    setupStore.error = e.message || 'Failed to restore backup';
+    restoreError.value = error instanceof UiMessageError
+      ? error.uiMessage
+      : error instanceof Error
+        ? error.message
+        : uiMessage('screens.Setup.failed_to_restore_backup');
   } finally {
     isRestoringBackup.value = false;
   }
@@ -346,19 +356,19 @@ function closeDialog() {
 }
 
 
-const stepTitles = [
-  'Welcome',
-  'Repeater Name',
-  'Connection Type',
-  'Hardware & Connection',
-  'Radio Configuration',
-  'Security Setup',
-];
+const stepTitles = computed(() => [
+  t('screens.Setup.welcome'),
+  t('screens.Setup.repeater_name'),
+  t('screens.Setup.connection_type'),
+  t('screens.Setup.hardware_connection'),
+  t('screens.Setup.radio_configuration'),
+  t('screens.Setup.security_setup'),
+]);
 </script>
 
 <template>
   <div
-    class="min-h-screen bg-background dark:bg-background overflow-hidden relative flex items-center justify-center p-4"
+    class="screen-mobile-page min-h-screen bg-background dark:bg-background overflow-hidden relative flex flex-wrap items-center justify-center p-4"
   >
     <!-- Theme Toggle in top right -->
     <div class="absolute top-4 right-4 z-20">
@@ -380,12 +390,12 @@ const stepTitles = [
     <div class="w-full max-w-4xl relative z-10">
       <!-- Progress Bar -->
       <div class="mb-8" v-if="showWizardNavigation">
-        <div class="flex justify-between mb-2">
+        <div class="flex flex-wrap justify-between mb-2">
           <span class="text-content-secondary dark:text-content-muted text-sm"
-            >Step {{ setupStore.currentStep }} of {{ setupStore.totalSteps }}</span
+            >{{ t('screens.Setup.step_value1_of_value2', { value1: setupStore.currentStep, value2: setupStore.totalSteps }) }}</span
           >
           <span class="text-content-secondary dark:text-content-muted text-sm"
-            >{{ Math.round(progressPercentage) }}% Complete</span
+            >{{ t('screens.Setup.value1_complete', { value1: Math.round(progressPercentage) }) }}</span
           >
         </div>
         <div class="h-2 bg-stroke-subtle dark:bg-stroke/opacity-subtle rounded-full overflow-hidden">
@@ -401,8 +411,8 @@ const stepTitles = [
         class="bg-white dark:bg-surface-elevated backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[20px] p-6 sm:p-8 md:p-12"
       >
         <!-- Step Indicator -->
-        <div v-if="showWizardNavigation" class="flex justify-center mb-8">
-          <div class="flex gap-2">
+        <div v-if="showWizardNavigation" class="flex flex-wrap justify-center mb-8">
+          <div class="flex flex-wrap gap-2">
             <div
               v-for="step in setupStore.totalSteps"
               :key="step"
@@ -442,15 +452,13 @@ const stepTitles = [
                 ]"
               >
                 <div>
-                  <div class="w-12 h-12 rounded-xl bg-primary/opacity-medium text-primary flex items-center justify-center mb-4">
+                  <div class="w-12 h-12 rounded-xl bg-primary/opacity-medium text-primary flex flex-wrap items-center justify-center mb-4">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M8 12l4 4m0 0l4-4m-4 4V4" />
                     </svg>
                   </div>
-                  <h3 class="text-xl font-semibold text-content-primary mb-2">Restore Backup</h3>
-                  <p class="text-sm text-content-secondary dark:text-content-muted">
-                    Import a previously exported config and apply it to this repeater.
-                  </p>
+                  <h3 class="text-xl font-semibold text-content-primary mb-2">{{ t('screens.Setup.restore_backup') }}</h3>
+                  <p class="text-sm text-content-secondary dark:text-content-muted"> {{ t('screens.Setup.import_a_previously_exported_config_and_apply_it') }} </p>
                 </div>
               </button>
 
@@ -465,15 +473,13 @@ const stepTitles = [
                 ]"
               >
                 <div>
-                  <div class="w-12 h-12 rounded-xl bg-primary/opacity-medium text-primary flex items-center justify-center mb-4">
+                  <div class="w-12 h-12 rounded-xl bg-primary/opacity-medium text-primary flex flex-wrap items-center justify-center mb-4">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
                     </svg>
                   </div>
-                  <h3 class="text-xl font-semibold text-content-primary mb-2">Set Up New Repeater</h3>
-                  <p class="text-sm text-content-secondary dark:text-content-muted">
-                    Run the step-by-step wizard for a fresh repeater configuration.
-                  </p>
+                  <h3 class="text-xl font-semibold text-content-primary mb-2">{{ t('screens.Setup.set_up_new_repeater') }}</h3>
+                  <p class="text-sm text-content-secondary dark:text-content-muted"> {{ t('screens.Setup.run_the_step_by_step_wizard_for_a') }} </p>
                 </div>
               </button>
             </div>
@@ -494,11 +500,9 @@ const stepTitles = [
                   type="button"
                   @click="openBackupPicker"
                   class="px-5 py-3 rounded-[12px] bg-background-mute dark:bg-white/opacity-subtle border border-stroke-subtle dark:border-stroke/opacity-light text-content-primary hover:bg-stroke-subtle dark:hover:bg-white/opacity-light transition-all duration-300 font-medium"
-                >
-                  Choose Backup File
-                </button>
+                > {{ t('screens.Setup.choose_backup_file') }} </button>
                 <div class="text-sm text-content-secondary dark:text-content-muted truncate">
-                  {{ backupFile ? backupFile.name : 'No file selected' }}
+                  {{ backupFile ? backupFile.name : t('screens.Setup.no_file_selected') }}
                 </div>
               </div>
 
@@ -516,18 +520,16 @@ const stepTitles = [
                   "
                 >
                   <Spinner v-if="isRestoringBackup" size="sm" color="white" />
-                  <span>{{ isRestoringBackup ? 'Restoring backup...' : 'Restore Backup' }}</span>
+                  <span>{{ isRestoringBackup ? t('screens.Setup.restoring_backup') : t('screens.Setup.restore_backup') }}</span>
                 </button>
               </div>
             </div>
 
             <div class="text-center space-y-4">
-              <div v-if="setupMode === null" class="text-content-secondary dark:text-content-muted text-sm">
-                Choose one option above to continue.
-              </div>
+              <div v-if="setupMode === null" class="text-content-secondary dark:text-content-muted text-sm"> {{ t('screens.Setup.choose_one_option_above_to_continue') }} </div>
               <div
                 v-if="setupMode === 'new'"
-                class="w-20 h-20 mx-auto bg-primary/opacity-medium rounded-full flex items-center justify-center mb-6"
+                class="w-20 h-20 mx-auto bg-primary/opacity-medium rounded-full flex flex-wrap items-center justify-center mb-6"
               >
                 <svg
                   class="w-10 h-10 text-primary"
@@ -543,11 +545,9 @@ const stepTitles = [
                   />
                 </svg>
               </div>
-              <p v-if="setupMode === 'new'" class="text-content-secondary dark:text-content-primary/opacity-heavy text-lg">
-                Welcome to your Repeater! Let's get you set up in just a few steps.
-              </p>
+              <p v-if="setupMode === 'new'" class="text-content-secondary dark:text-content-primary/opacity-heavy text-lg"> {{ t('screens.Setup.welcome_to_your_repeater_let_s_get_you') }} </p>
               <div v-if="setupMode === 'new'" class="bg-primary/opacity-light border border-primary/opacity-medium rounded-lg p-4 text-left">
-                <p class="text-primary text-sm font-medium mb-2">You'll configure:</p>
+                <p class="text-primary text-sm font-medium mb-2">{{ t('screens.Setup.you_ll_configure') }}</p>
                 <ul class="space-y-2 text-content-secondary dark:text-content-primary/opacity-heavy text-sm">
                   <li class="flex items-center gap-2">
                     <svg
@@ -562,9 +562,7 @@ const stepTitles = [
                         stroke-width="2"
                         d="M5 13l4 4L19 7"
                       />
-                    </svg>
-                    Repeater name and identification
-                  </li>
+                    </svg> {{ t('screens.Setup.repeater_name_and_identification') }} </li>
                   <li class="flex items-center gap-2">
                     <svg
                       class="w-4 h-4 text-primary"
@@ -578,9 +576,7 @@ const stepTitles = [
                         stroke-width="2"
                         d="M5 13l4 4L19 7"
                       />
-                    </svg>
-                    Hardware board selection
-                  </li>
+                    </svg> {{ t('screens.Setup.hardware_board_selection') }} </li>
                   <li class="flex items-center gap-2">
                     <svg
                       class="w-4 h-4 text-primary"
@@ -594,9 +590,7 @@ const stepTitles = [
                         stroke-width="2"
                         d="M5 13l4 4L19 7"
                       />
-                    </svg>
-                    Radio frequency and settings
-                  </li>
+                    </svg> {{ t('screens.Setup.radio_frequency_and_settings') }} </li>
                   <li class="flex items-center gap-2">
                     <svg
                       class="w-4 h-4 text-primary"
@@ -610,9 +604,7 @@ const stepTitles = [
                         stroke-width="2"
                         d="M5 13l4 4L19 7"
                       />
-                    </svg>
-                    Admin password for secure access
-                  </li>
+                    </svg> {{ t('screens.Setup.admin_password_for_secure_access') }} </li>
                 </ul>
               </div>
             </div>
@@ -620,33 +612,26 @@ const stepTitles = [
 
           <!-- Node Name Step -->
           <div v-else-if="setupStore.currentStep === 2" class="space-y-6 mt-8">
-            <p class="text-content-secondary dark:text-content-primary/opacity-heavy text-center mb-6">
-              Choose a unique name for your repeater. This will be used for identification on the
-              mesh network.
-            </p>
+            <p class="text-content-secondary dark:text-content-primary/opacity-heavy text-center mb-6"> {{ t('screens.Setup.choose_a_unique_name_for_your_repeater_this') }} </p>
             <div class="max-w-md mx-auto">
               <label
                 class="block text-content-primary/opacity-heavy text-sm font-medium mb-2"
-                >Repeater Name</label
+                >{{ t('screens.Setup.repeater_name') }}</label
               >
               <input
                 v-model="setupStore.nodeName"
                 type="text"
                 class="modal-input"
-                placeholder="e.g., pyRpt0001"
+                :placeholder="t('screens.Setup.e_g_pyrpt0001')"
                 maxlength="32"
               />
-              <p class="text-content-secondary dark:text-content-muted text-xs mt-2">
-                Use letters, numbers, hyphens, or underscores (3-32 characters)
-              </p>
+              <p class="text-content-secondary dark:text-content-muted text-xs mt-2"> {{ t('screens.Setup.use_letters_numbers_hyphens_or_underscores_3_32') }} </p>
             </div>
           </div>
 
           <!-- Connection Type Step -->
           <div v-else-if="setupStore.currentStep === 3" class="space-y-6 mt-8">
-            <p class="text-content-secondary dark:text-content-primary/opacity-heavy text-center mb-6">
-              Choose how your radio hardware connects to this repeater.
-            </p>
+            <p class="text-content-secondary dark:text-content-primary/opacity-heavy text-center mb-6"> {{ t('screens.Setup.choose_how_your_radio_hardware_connects_to_this') }} </p>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-5xl mx-auto">
               <button
                 v-for="connection in connectionFilters"
@@ -686,26 +671,20 @@ const stepTitles = [
             <div
               v-if="setupStore.isLoading"
               class="text-center text-content-secondary dark:text-content-muted"
-            >
-              Loading hardware options...
-            </div>
+            > {{ t('screens.Setup.loading_hardware_options') }} </div>
             <div
               v-else-if="!setupStore.selectedHardwareConnection"
               class="text-center text-content-secondary dark:text-content-muted"
-            >
-              Choose a connection type first
-            </div>
+            > {{ t('screens.Setup.choose_a_connection_type_first') }} </div>
             <div
               v-else-if="filteredHardwareOptions.length === 0"
               class="text-center text-content-secondary dark:text-content-muted"
-            >
-              No hardware options available for this connection type
-            </div>
+            > {{ t('screens.Setup.no_hardware_options_available_for_this_connection_type') }} </div>
             <div v-else class="max-w-3xl mx-auto space-y-8">
 
               <!-- Phase 1: Hardware picker -->
               <div>
-                <div class="flex items-center gap-3 mb-4">
+                <div class="flex flex-wrap items-center gap-3 mb-4">
                   <div
                     :class="[
                       'w-7 h-7 rounded-full flex items-center justify-center text-sm font-semibold flex-shrink-0 transition-all',
@@ -719,7 +698,7 @@ const stepTitles = [
                     </svg>
                     <span v-else>1</span>
                   </div>
-                  <h3 class="font-semibold text-content-primary">Select your hardware board</h3>
+                  <h3 class="font-semibold text-content-primary">{{ t('screens.Setup.select_your_hardware_board') }}</h3>
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pl-10">
                   <button
@@ -736,7 +715,7 @@ const stepTitles = [
                         : 'bg-background-mute dark:bg-white/opacity-subtle border-stroke-subtle dark:border-stroke/opacity-light hover:bg-stroke-subtle dark:hover:bg-white/opacity-light hover:border-stroke dark:hover:border-stroke/opacity-medium',
                     ]"
                   >
-                    <div class="flex items-start justify-between gap-2">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <div class="font-medium text-content-primary mb-1">
                           {{ hardware.name }}
@@ -766,13 +745,11 @@ const stepTitles = [
                   "
                 >
                   <!-- Step divider -->
-                  <div class="flex items-center gap-3 mb-4">
-                    <div class="w-7 h-7 rounded-full bg-primary/opacity-medium text-primary flex items-center justify-center text-sm font-semibold flex-shrink-0">
+                  <div class="flex flex-wrap items-center gap-3 mb-4">
+                    <div class="w-7 h-7 rounded-full bg-primary/opacity-medium text-primary flex flex-wrap items-center justify-center text-sm font-semibold flex-shrink-0">
                       2
                     </div>
-                    <h3 class="font-semibold text-content-primary">
-                      Configure the connection to your modem
-                    </h3>
+                    <h3 class="font-semibold text-content-primary"> {{ t('screens.Setup.configure_the_connection_to_your_modem') }} </h3>
                   </div>
 
                   <!-- USB fields -->
@@ -785,11 +762,9 @@ const stepTitles = [
                   >
                     <div class="bg-background-mute dark:bg-white/opacity-subtle border border-stroke-subtle dark:border-stroke/opacity-light rounded-[12px] p-5 space-y-4">
                       <div>
-                        <label class="block text-content-primary/opacity-heavy text-sm font-medium mb-1.5">
-                          Serial Port
-                        </label>
+                        <label class="block text-content-primary/opacity-heavy text-sm font-medium mb-1.5"> {{ t('screens.Setup.serial_port') }} </label>
                         <div class="space-y-2">
-                          <div class="flex gap-2">
+                          <div class="flex flex-wrap gap-2">
                             <select
                               v-model="setupStore.usbPort"
                               class="modal-select px-4 py-3 font-mono"
@@ -799,8 +774,7 @@ const stepTitles = [
                                 v-if="setupStore.usbPort && !serialDevices.some((d) => d.device === setupStore.usbPort)"
                                 :value="setupStore.usbPort"
                               >
-                                {{ setupStore.usbPort }} (current)
-                              </option>
+                                {{ t('screens.Setup.value1_current', { value1: setupStore.usbPort }) }} </option>
                               <option
                                 v-for="dev in serialDevices"
                                 :key="dev.device"
@@ -815,14 +789,12 @@ const stepTitles = [
                               :disabled="serialDevicesLoading"
                               @click="loadSerialDevices"
                             >
-                              {{ serialDevicesLoading ? '...' : 'Refresh' }}
+                              {{ serialDevicesLoading ? '...' : t('screens.Setup.refresh') }}
                             </button>
                           </div>
 
                           <label class="flex items-center gap-2 text-xs text-content-secondary dark:text-content-muted">
-                            <input v-model="useCustomUsbPath" type="checkbox" />
-                            Enter custom device path
-                          </label>
+                            <input v-model="useCustomUsbPath" type="checkbox" /> {{ t('screens.Setup.enter_custom_device_path') }} </label>
 
                           <input
                             v-if="useCustomUsbPath"
@@ -839,8 +811,7 @@ const stepTitles = [
                             {{ serialDevicesError }}
                           </p>
                         </div>
-                        <p class="text-content-muted text-xs mt-2">
-                          The USB-CDC device path for your modem. If you have the openHop udev rule installed it may appear as <span class="font-mono">/dev/lora-modem</span>.
+                        <p class="text-content-muted text-xs mt-2"> {{ t('screens.Setup.the_usb_cdc_device_path_for_your_modem') }} <span class="font-mono">/dev/lora-modem</span>.
                         </p>
                       </div>
                     </div>
@@ -853,8 +824,7 @@ const stepTitles = [
                   >
                     <div class="bg-background-mute dark:bg-white/opacity-subtle border border-stroke-subtle dark:border-stroke/opacity-light rounded-[12px] p-5 space-y-4">
                       <div>
-                        <label class="block text-content-primary/opacity-heavy text-sm font-medium mb-1.5">
-                          Modem Hostname or IP Address <span class="text-accent-red">*</span>
+                        <label class="block text-content-primary/opacity-heavy text-sm font-medium mb-1.5"> {{ t('screens.Setup.modem_hostname_or_ip_address') }} <span class="text-accent-red">*</span>
                         </label>
                         <input
                           v-model="setupStore.tcpHost"
@@ -862,15 +832,11 @@ const stepTitles = [
                           class="modal-input px-4 py-3 font-mono"
                           placeholder="openhop-modem.local"
                         />
-                        <p class="text-content-muted text-xs mt-2">
-                          mDNS hostname, LAN IP, or domain name of the openHop Modem.
-                        </p>
+                        <p class="text-content-muted text-xs mt-2"> {{ t('screens.Setup.mdns_hostname_lan_ip_or_domain_name_of') }} </p>
                       </div>
                       <div class="grid grid-cols-2 gap-4">
                         <div>
-                          <label class="block text-content-primary/opacity-heavy text-sm font-medium mb-1.5">
-                            Port
-                          </label>
+                          <label class="block text-content-primary/opacity-heavy text-sm font-medium mb-1.5"> {{ t('screens.Setup.port') }} </label>
                           <input
                             v-model.number="setupStore.tcpPort"
                             type="number"
@@ -879,20 +845,18 @@ const stepTitles = [
                             class="modal-input px-4 py-3"
                             placeholder="5055"
                           />
-                          <p class="text-content-muted text-xs mt-2">Default is 5055.</p>
+                          <p class="text-content-muted text-xs mt-2">{{ t('screens.Setup.default_is_5055') }}</p>
                         </div>
                         <div>
-                          <label class="block text-content-primary/opacity-heavy text-sm font-medium mb-1.5">
-                            Auth Token
-                            <span class="font-normal text-content-muted ml-1">(optional)</span>
+                          <label class="block text-content-primary/opacity-heavy text-sm font-medium mb-1.5"> {{ t('screens.Setup.auth_token') }} <span class="font-normal text-content-muted ml-1">{{ t('screens.Setup.optional') }}</span>
                           </label>
                           <input
                             v-model="setupStore.tcpToken"
                             type="password"
                             class="modal-input px-4 py-3"
-                            placeholder="Leave blank if none"
+                            :placeholder="t('screens.Setup.leave_blank_if_none')"
                           />
-                          <p class="text-content-muted text-xs mt-2">Must match the token set in the modem firmware.</p>
+                          <p class="text-content-muted text-xs mt-2">{{ t('screens.Setup.must_match_the_token_set_in_the_modem') }}</p>
                         </div>
                       </div>
                     </div>
@@ -904,21 +868,15 @@ const stepTitles = [
 
           <!-- Radio Preset Step -->
           <div v-else-if="setupStore.currentStep === 5" class="space-y-6 mt-8">
-            <p class="text-content-secondary dark:text-content-primary/opacity-heavy text-center mb-6">
-              Choose a radio configuration preset for your region or create a custom configuration
-            </p>
+            <p class="text-content-secondary dark:text-content-primary/opacity-heavy text-center mb-6"> {{ t('screens.Setup.choose_a_radio_configuration_preset_for_your_region') }} </p>
             <div
               v-if="setupStore.isLoading"
               class="text-center text-content-secondary dark:text-content-muted"
-            >
-              Loading radio presets...
-            </div>
+            > {{ t('screens.Setup.loading_radio_presets') }} </div>
             <div
               v-else-if="setupStore.radioPresets.length === 0"
               class="text-center text-content-secondary dark:text-content-muted"
-            >
-              No radio presets available
-            </div>
+            > {{ t('screens.Setup.no_radio_presets_available') }} </div>
             <div v-else class="max-w-5xl mx-auto">
               <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
                 <button
@@ -939,7 +897,7 @@ const stepTitles = [
                 >
                   <div class="relative z-10">
                     <div
-                      class="font-medium text-content-primary mb-1 flex items-start justify-between gap-2"
+                      class="font-medium text-content-primary mb-1 flex flex-wrap items-start justify-between gap-2"
                     >
                       <span class="flex items-center gap-2">
                         <span class="text-2xl">{{ getFlagEmoji(preset.title) }}</span>
@@ -966,34 +924,33 @@ const stepTitles = [
                     </div>
                     <div class="grid grid-cols-2 gap-2 text-xs">
                       <div class="bg-background-mute dark:bg-white/opacity-subtle rounded px-2 py-1">
-                        <div class="text-content-muted">Freq</div>
+                        <div class="text-content-muted">{{ t('screens.Setup.freq') }}</div>
                         <div class="text-content-primary/opacity-heavy font-medium">
                           {{ preset.frequency }}
                         </div>
                       </div>
                       <div class="bg-background-mute dark:bg-white/opacity-subtle rounded px-2 py-1">
-                        <div class="text-content-muted">BW</div>
+                        <div class="text-content-muted">{{ t('screens.Setup.bw') }}</div>
                         <div class="text-content-primary/opacity-heavy font-medium">
                           {{ preset.bandwidth }}
                         </div>
                       </div>
                       <div class="bg-background-mute dark:bg-white/opacity-subtle rounded px-2 py-1">
-                        <div class="text-content-muted">SF</div>
+                        <div class="text-content-muted">{{ t('screens.Setup.sf') }}</div>
                         <div class="text-content-primary/opacity-heavy font-medium">
                           {{ preset.spreading_factor }}
                         </div>
                       </div>
                       <div class="bg-background-mute dark:bg-white/opacity-subtle rounded px-2 py-1">
-                        <div class="text-content-muted">CR</div>
+                        <div class="text-content-muted">{{ t('screens.Setup.cr') }}</div>
                         <div class="text-content-primary/opacity-heavy font-medium">
                           {{ preset.coding_rate }}
                         </div>
                       </div>
                       <div class="bg-background-mute dark:bg-white/opacity-subtle rounded px-2 py-1 col-span-2">
-                        <div class="text-content-muted">TX Power</div>
+                        <div class="text-content-muted">{{ t('screens.Setup.tx_power') }}</div>
                         <div class="text-content-primary/opacity-heavy font-medium">
-                          {{ setupStore.selectedHardware?.config?.tx_power ?? (preset.tx_power || '14') }} dBm
-                        </div>
+                          {{ t('screens.Setup.value1_dbm', { value1: setupStore.selectedHardware?.config?.tx_power ?? (preset.tx_power || '14') }) }} </div>
                       </div>
                     </div>
                   </div>
@@ -1014,9 +971,9 @@ const stepTitles = [
                       : 'bg-background-mute dark:bg-white/opacity-subtle border-stroke-subtle dark:border-stroke/opacity-light hover:bg-stroke-subtle dark:hover:bg-white/opacity-light hover:border-stroke dark:hover:border-stroke/opacity-medium',
                   ]"
                 >
-                  <div class="flex items-center justify-between mb-2">
+                  <div class="flex flex-wrap items-center justify-between mb-2">
                     <div
-                      class="font-medium text-content-primary flex items-center gap-2"
+                      class="font-medium text-content-primary flex flex-wrap items-center gap-2"
                     >
                       <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path
@@ -1025,9 +982,7 @@ const stepTitles = [
                           stroke-width="2"
                           d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"
                         />
-                      </svg>
-                      Custom Configuration
-                    </div>
+                      </svg> {{ t('screens.Setup.custom_configuration') }} </div>
                     <div v-if="setupStore.useCustomRadio" class="text-primary">
                       <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
                         <path
@@ -1038,9 +993,7 @@ const stepTitles = [
                       </svg>
                     </div>
                   </div>
-                  <div class="text-xs text-content-secondary dark:text-content-muted">
-                    Manually configure frequency, bandwidth, spreading factor, and coding rate
-                  </div>
+                  <div class="text-xs text-content-secondary dark:text-content-muted"> {{ t('screens.Setup.manually_configure_frequency_bandwidth_spreading_factor_and_coding') }} </div>
                 </button>
 
                 <!-- Custom Radio Input Fields -->
@@ -1049,7 +1002,7 @@ const stepTitles = [
                     <div>
                       <label
                         class="block text-content-primary/opacity-heavy text-sm font-medium mb-2"
-                        >Frequency (MHz)</label
+                        >{{ t('screens.Setup.frequency_mhz') }}</label
                       >
                       <input
                         v-model="setupStore.customRadio.frequency"
@@ -1062,7 +1015,7 @@ const stepTitles = [
                     <div>
                       <label
                         class="block text-content-primary/opacity-heavy text-sm font-medium mb-2"
-                        >Bandwidth (kHz)</label
+                        >{{ t('screens.Setup.bandwidth_khz') }}</label
                       >
                       <input
                         v-model="setupStore.customRadio.bandwidth"
@@ -1074,7 +1027,7 @@ const stepTitles = [
                     <div>
                       <label
                         class="block text-content-primary/opacity-heavy text-sm font-medium mb-2"
-                        >Spreading Factor</label
+                        >{{ t('screens.Setup.spreading_factor') }}</label
                       >
                       <select
                         v-model="setupStore.customRadio.spreading_factor"
@@ -1091,7 +1044,7 @@ const stepTitles = [
                     <div>
                       <label
                         class="block text-content-primary/opacity-heavy text-sm font-medium mb-2"
-                        >Coding Rate</label
+                        >{{ t('screens.Setup.coding_rate') }}</label
                       >
                       <select
                         v-model="setupStore.customRadio.coding_rate"
@@ -1106,7 +1059,7 @@ const stepTitles = [
                     <div class="col-span-2 sm:col-span-1">
                       <label
                         class="block text-content-primary/opacity-heavy text-sm font-medium mb-2"
-                        >TX Power (dBm)</label
+                        >{{ t('screens.Setup.tx_power_dbm') }}</label
                       >
                       <input
                         v-model="setupStore.customRadio.tx_power"
@@ -1116,7 +1069,7 @@ const stepTitles = [
                         class="modal-input px-4 py-2.5"
                         placeholder="14"
                       />
-                      <p class="text-content-muted text-xs mt-2">SX1262 range: -9 to +22 dBm</p>
+                      <p class="text-content-muted text-xs mt-2">{{ t('screens.Setup.sx1262_range_9_to_22_dbm') }}</p>
                     </div>
                   </div>
                 </Transition>
@@ -1126,33 +1079,31 @@ const stepTitles = [
 
           <!-- Security Step -->
           <div v-else-if="setupStore.currentStep === 6" class="space-y-6 mt-8">
-            <p class="text-content-secondary dark:text-content-primary/opacity-heavy text-center mb-6">
-              Set a secure admin password to protect your repeater
-            </p>
+            <p class="text-content-secondary dark:text-content-primary/opacity-heavy text-center mb-6"> {{ t('screens.Setup.set_a_secure_admin_password_to_protect_your') }} </p>
             <div class="max-w-md mx-auto space-y-4">
               <div>
                 <label
                   class="block text-content-primary/opacity-heavy text-sm font-medium mb-2"
-                  >Admin Password</label
+                  >{{ t('screens.Setup.admin_password') }}</label
                 >
                 <input
                   v-model="setupStore.adminPassword"
                   type="password"
                   class="modal-input px-4 py-3"
-                  placeholder="Enter password (min 6 characters)"
+                  :placeholder="t('screens.Setup.enter_password_min_6_characters')"
                   minlength="6"
                 />
               </div>
               <div>
                 <label
                   class="block text-content-primary/opacity-heavy text-sm font-medium mb-2"
-                  >Confirm Password</label
+                  >{{ t('screens.Setup.confirm_password') }}</label
                 >
                 <input
                   v-model="setupStore.confirmPassword"
                   type="password"
                   class="modal-input px-4 py-3"
-                  placeholder="Confirm password"
+                  :placeholder="t('screens.Setup.confirm_password_2')"
                 />
               </div>
               <div
@@ -1162,36 +1113,31 @@ const stepTitles = [
                   setupStore.adminPassword !== setupStore.confirmPassword
                 "
                 class="text-accent-red text-sm"
-              >
-                Passwords do not match
-              </div>
+              > {{ t('screens.Setup.passwords_do_not_match') }} </div>
               <div
                 class="bg-accent-amber/opacity-light border border-accent-amber/opacity-medium rounded-lg p-3 text-sm text-accent-amber"
               >
-                <strong>Important:</strong> Remember this password - you'll need it to access the
-                dashboard.
-              </div>
+                <strong>{{ t('screens.Setup.important') }}</strong> {{ t('screens.Setup.remember_this_password_you_ll_need_it_to') }} </div>
             </div>
           </div>
         </div>
 
         <!-- Error Message -->
         <div
-          v-if="setupStore.error"
+          v-if="restoreError || setupStore.error"
           class="mb-6 bg-accent-red/opacity-light border border-accent-red/opacity-medium rounded-lg p-4 text-accent-red"
         >
-          {{ setupStore.error }}
+          <p v-if="restoreError">{{ restoreError }}</p>
+          <p v-if="setupStore.error">{{ setupStore.error }}</p>
         </div>
 
         <!-- Navigation Buttons -->
-        <div v-if="showWizardNavigation" class="flex justify-between gap-4">
+        <div v-if="showWizardNavigation" class="flex flex-wrap justify-between gap-4">
           <button
             v-if="setupStore.canGoBack"
             @click="handleBack"
             class="px-6 py-3 rounded-[12px] bg-background-mute dark:bg-white/opacity-subtle border border-stroke-subtle dark:border-stroke/opacity-light text-content-primary hover:bg-stroke-subtle dark:hover:bg-white/opacity-light hover:border-stroke dark:hover:border-stroke/opacity-medium transition-all duration-300 font-medium"
-          >
-            Back
-          </button>
+          > {{ t('screens.Setup.back') }} </button>
           <div v-else></div>
 
           <button
@@ -1206,9 +1152,9 @@ const stepTitles = [
             "
           >
             <Spinner v-if="setupStore.isSubmitting" size="sm" color="white" />
-            <span v-if="setupStore.isSubmitting">Setting up...</span>
-            <span v-else-if="setupStore.isLastStep">Complete Setup</span>
-            <span v-else>Next</span>
+            <span v-if="setupStore.isSubmitting">{{ t('screens.Setup.setting_up') }}</span>
+            <span v-else-if="setupStore.isLastStep">{{ t('screens.Setup.complete_setup') }}</span>
+            <span v-else>{{ t('screens.Setup.next') }}</span>
             <svg
               v-if="!setupStore.isSubmitting && !setupStore.isLastStep"
               class="w-4 h-4"
@@ -1249,9 +1195,9 @@ const stepTitles = [
           class="setup-dialog bg-white dark:bg-surface-elevated backdrop-blur-xl max-w-md w-full p-8 rounded-[24px] border border-stroke-subtle dark:border-white/opacity-medium"
           @click.stop
         >
-          <div class="flex justify-center mb-6">
+          <div class="flex flex-wrap justify-center mb-6">
             <div
-              class="w-16 h-16 rounded-full bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium flex items-center justify-center"
+              class="w-16 h-16 rounded-full bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium flex flex-wrap items-center justify-center"
             >
               <svg
                 class="w-8 h-8 text-accent-red"
@@ -1279,9 +1225,7 @@ const stepTitles = [
           <button
             @click="closeDialog"
             class="w-full px-6 py-3 rounded-lg font-medium transition-colors bg-accent-red/opacity-medium hover:bg-accent-red/opacity-medium border border-accent-red/opacity-heavy text-accent-red"
-          >
-            Close
-          </button>
+          > {{ t('screens.Setup.close') }} </button>
         </div>
       </div>
     </Transition>
@@ -1296,6 +1240,17 @@ const stepTitles = [
 </template>
 
 <style scoped>
+.screen-mobile-page { min-width: 0; max-width: 100%; }
+.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 639px) {
+  .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
+  .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }
+  .screen-mobile-page :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  .screen-mobile-page .overflow-x-auto { max-height: 68dvh; overflow: auto; overscroll-behavior: contain; }
+  .screen-mobile-page label:has(input[type='checkbox']) { min-height: 44px; }
+  .screen-mobile-dialog { max-width: 100%; }
+}
+
 .glass-card {
   background: color-mix(in srgb, var(--color-surface) 45%, transparent);
   backdrop-filter: blur(10px);
