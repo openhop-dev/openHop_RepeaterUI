@@ -46,7 +46,7 @@ export const useDataService = defineStore('dataService', () => {
     activePenalties: 0,
   });
 
-  // Reactive progress state — consumed by BootstrapModal
+  // Reactive progress state — consumed by the shared connection/startup toast
   const isBootstrapping = ref(false);
   const statsSubStatus = ref<'requesting' | 'reading' | null>(null);
   const loadProgress = reactive<Record<DataKey, StepStatus>>({

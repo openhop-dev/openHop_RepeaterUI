@@ -1,0 +1,21 @@
+import { afterEach, expect, it } from 'vitest';
+import { mount, type VueWrapper } from '@vue/test-utils';
+import { createPinia } from 'pinia';
+import { nextTick } from 'vue';
+import ConnectionSnackbar from '@/components/ui/ConnectionSnackbar.vue';
+import { useWebSocketStore } from '@/stores/websocket';
+import { setLocale } from '@/i18n';
+let wrapper: VueWrapper | undefined;
+afterEach(() => wrapper?.unmount());
+it('translates explicit connection notices while keeping arbitrary messages literal', async () => {
+  const pinia = createPinia();
+  wrapper = mount(ConnectionSnackbar, { global: { plugins: [pinia] } });
+  const socket = useWebSocketStore(pinia);
+  socket.showSnackbar('Back online', 'success', 0, 'interface.backOnline');
+  setLocale('de');
+  await nextTick();
+  expect(wrapper.text()).toBe('Wieder online');
+  socket.showSnackbar('interface.backOnline', 'error');
+  await nextTick();
+  expect(wrapper.text()).toBe('interface.backOnline');
+});

@@ -1,49 +1,49 @@
 <template>
-  <div class="space-y-12">
+  <div class="min-w-0 max-w-full space-y-12">
     <!-- Page Heading -->
     <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div>
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">Memory</h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Diagnose memory usage and trace allocations</p>
+      <div class="min-w-0">
+        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.MemoryDebug.memory') }}</h3>
+        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.MemoryDebug.diagnoseMemoryUsageAndTraceAllocations') }}</p>
       </div>
     </div>
 
-    <div class="cfg-section">
-      <div class="flex items-start justify-between mb-4">
+    <div class="cfg-section min-w-0 max-w-full">
+      <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
           <h3 class="text-lg font-semibold text-content-primary mb-1">
-            Memory Diagnostics
+            {{ t('settings.MemoryDebug.memoryDiagnostics') }}
           </h3>
           <p class="text-sm text-content-secondary dark:text-content-muted">
-            Trace memory allocations to find leaks. Tracing adds overhead — only enable when needed.
+            {{ t('settings.MemoryDebug.traceMemoryAllocationsToFindLeaksTracingAdds') }}
           </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <button
             v-if="tracing && hasData"
             @click="fetchStatus"
             :disabled="loading"
-            class="cfg-btn-secondary"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
           >
             <span v-if="loading" class="flex items-center gap-1.5">
               <Spinner size="xs" color="current" class="inline-block" />
-              Checking…
+              {{ t('settings.MemoryDebug.checking') }}
             </span>
-            <span v-else>Check Again</span>
+            <span v-else>{{ t('settings.MemoryDebug.checkAgain') }}</span>
           </button>
           <button
             @click="toggleTracing"
             :disabled="toggling"
-            class="px-3 py-1.5 rounded-lg border text-sm transition-colors disabled:opacity-50"
+            class="min-h-11 min-w-11 max-w-full px-3 py-1.5 rounded-lg border text-sm transition-colors disabled:opacity-50"
             :class="tracing
               ? 'bg-accent-red/opacity-medium hover:bg-accent-red/opacity-medium text-accent-red border-accent-red/opacity-heavy'
               : 'bg-accent-green/opacity-medium hover:bg-accent-green/opacity-medium text-accent-green border-accent-green/opacity-heavy'"
           >
             <span v-if="toggling" class="flex items-center gap-1.5">
               <Spinner size="xs" color="current" class="inline-block" />
-              {{ tracing ? 'Stopping…' : 'Starting…' }}
+              {{ tracing ? t('settings.MemoryDebug.stopping') : t('settings.MemoryDebug.starting') }}
             </span>
-            <span v-else>{{ tracing ? 'Stop Tracing' : 'Start Tracing' }}</span>
+            <span v-else>{{ tracing ? t('settings.MemoryDebug.stopTracing') : t('settings.MemoryDebug.startTracing') }}</span>
           </button>
         </div>
       </div>
@@ -59,7 +59,7 @@
       <!-- RSS when tracing is off -->
       <div v-if="!tracing && rssMb !== null && !loading" class="mb-4">
         <div class="bg-background-mute dark:bg-background/30 rounded-lg p-3 border border-stroke-subtle dark:border-stroke/opacity-light inline-block">
-          <p class="text-xs text-content-muted mb-1">Current Memory (RSS)</p>
+          <p class="text-xs text-content-muted mb-1">{{ t('settings.MemoryDebug.currentMemoryRss') }}</p>
           <p class="text-lg font-semibold text-content-primary font-mono">{{ rssMb }} MB</p>
         </div>
       </div>
@@ -73,12 +73,11 @@
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
-          <span class="font-medium">Tracing active</span>
+          <span class="font-medium">{{ t('settings.MemoryDebug.tracingActive') }}</span>
         </div>
-        <p class="mt-2 text-sm text-accent-cyan dark:text-primary/opacity-heavy">
-          Memory tracing is running. Let the repeater run for a few minutes, then click
-          <strong>Check Again</strong> to see which parts of the code are using more memory.
-        </p>
+        <i18n-t tag="p" keypath="settings.MemoryDebug.tracingHelp" scope="global" class="mt-2 text-sm text-accent-cyan dark:text-primary/opacity-heavy">
+  <template #check><strong>{{ t('settings.MemoryDebug.checkAgain') }}</strong></template>
+</i18n-t>
       </div>
 
       <!-- Data display -->
@@ -94,25 +93,24 @@
 
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6">
           <div v-if="data.rss_mb !== undefined" class="bg-background-mute dark:bg-background/30 rounded-lg p-3 border border-stroke-subtle dark:border-stroke/opacity-light">
-            <p class="text-xs text-content-muted mb-1">Total Memory Used</p>
+            <p class="text-xs text-content-muted mb-1">{{ t('settings.MemoryDebug.totalMemoryUsed') }}</p>
             <p class="text-lg font-semibold text-content-primary font-mono">{{ data.rss_mb }} MB</p>
           </div>
           <div v-if="data.traced_current_mb !== undefined" class="bg-background-mute dark:bg-background/30 rounded-lg p-3 border border-stroke-subtle dark:border-stroke/opacity-light">
-            <p class="text-xs text-content-muted mb-1">Tracked Now</p>
+            <p class="text-xs text-content-muted mb-1">{{ t('settings.MemoryDebug.trackedNow') }}</p>
             <p class="text-lg font-semibold text-content-primary font-mono">{{ data.traced_current_mb }} MB</p>
           </div>
           <div v-if="data.traced_peak_mb !== undefined" class="bg-background-mute dark:bg-background/30 rounded-lg p-3 border border-stroke-subtle dark:border-stroke/opacity-light">
-            <p class="text-xs text-content-muted mb-1">Peak Tracked</p>
+            <p class="text-xs text-content-muted mb-1">{{ t('settings.MemoryDebug.peakTracked') }}</p>
             <p class="text-lg font-semibold text-content-primary font-mono">{{ data.traced_peak_mb }} MB</p>
           </div>
         </div>
 
         <!-- Growth breakdown -->
         <div v-if="data.growth_since_baseline && data.growth_since_baseline.length > 0" class="mb-6">
-          <h4 class="text-sm font-semibold text-content-primary mb-1">Memory Growth Breakdown</h4>
+          <h4 class="text-sm font-semibold text-content-primary mb-1">{{ t('settings.MemoryDebug.memoryGrowthBreakdown') }}</h4>
           <p class="text-xs text-content-muted mb-3">
-            Items at the top with red/orange tags are the most likely cause of memory issues.
-            Green items are normal and can be ignored.
+            {{ t('settings.MemoryDebug.itemsAtTheTopWithRedOrangeTags') }}
           </p>
           <div class="space-y-2">
             <div
@@ -130,13 +128,13 @@
                 </div>
                 <div class="text-right shrink-0">
                   <span class="font-mono text-sm font-semibold" :class="severityTextClass(row)">+{{ formatSize(row.size_diff_kb) }}</span>
-                  <p class="text-xs text-content-muted">{{ formatSize(row.current_size_kb) }} total</p>
+                  <p class="text-xs text-content-muted">{{ formatSize(row.current_size_kb) }} {{ t('settings.MemoryDebug.total') }}</p>
                 </div>
               </div>
               <div class="mt-1.5 ml-7">
                 <p class="text-xs font-mono text-content-secondary dark:text-content-muted break-all">{{ simplifyPath(row.file) }}</p>
                 <p v-if="row.count_diff !== 0" class="text-xs text-content-muted mt-0.5">
-                  {{ row.count_diff > 0 ? '+' : '' }}{{ row.count_diff }} new allocation{{ Math.abs(row.count_diff) !== 1 ? 's' : '' }}
+                  {{ row.count_diff > 0 ? '+' : '' }}{{ t('settings.MemoryDebug.newAllocations', { count: row.count_diff }, { plural: Math.abs(row.count_diff) }) }}
                 </p>
               </div>
             </div>
@@ -151,29 +149,29 @@
           <svg class="w-5 h-5 text-accent-green shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
-          <span class="text-accent-green">No memory growth detected. Everything looks healthy.</span>
+          <span class="text-accent-green">{{ t('settings.MemoryDebug.noMemoryGrowthDetectedEverythingLooksHealthy') }}</span>
         </div>
 
         <!-- Advanced: current allocations -->
         <div v-if="data.current_top_20 && data.current_top_20.length > 0">
           <button
             @click="showCurrent = !showCurrent"
-            class="flex items-center gap-2 text-sm font-semibold text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors mb-3"
+            class="min-h-11 min-w-11 max-w-full flex items-center gap-2 text-sm font-semibold text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors mb-3"
           >
             <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': showCurrent }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
             </svg>
-            Advanced: Current Top Allocations
+            {{ t('settings.MemoryDebug.advancedCurrentTopAllocations') }}
           </button>
           <Transition name="expand">
-            <div v-if="showCurrent" class="overflow-x-auto rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light">
+            <div v-if="showCurrent" class="min-w-0 max-w-full overflow-x-auto rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light">
               <table class="w-full text-sm">
                 <thead>
                   <tr class="bg-background-mute dark:bg-background/30 text-left">
                     <th class="px-3 py-2 text-xs font-medium text-content-muted">#</th>
-                    <th class="px-3 py-2 text-xs font-medium text-content-muted">Location</th>
-                    <th class="px-3 py-2 text-xs font-medium text-content-muted text-right">Size</th>
-                    <th class="px-3 py-2 text-xs font-medium text-content-muted text-right">Count</th>
+                    <th class="px-3 py-2 text-xs font-medium text-content-muted">{{ t('settings.MemoryDebug.location') }}</th>
+                    <th class="px-3 py-2 text-xs font-medium text-content-muted text-right">{{ t('settings.MemoryDebug.size') }}</th>
+                    <th class="px-3 py-2 text-xs font-medium text-content-muted text-right">{{ t('settings.MemoryDebug.count') }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -195,19 +193,22 @@
       </div>
 
       <!-- Empty state -->
-      <div v-if="!loading && !toggling && !tracing && !hasData && !error && rssMb === null" class="py-8 text-center text-content-muted text-sm">
-        Click <strong>Start Tracing</strong> to enable memory diagnostics.
-        <br />
-        <span class="text-xs">Tracing uses extra memory — remember to stop it when done.</span>
-      </div>
+      <i18n-t v-if="!loading && !toggling && !tracing && !hasData && !error && rssMb === null" tag="div" keypath="settings.MemoryDebug.startHelp" scope="global" class="py-8 text-center text-content-muted text-sm">
+  <template #start><strong>{{ t('settings.MemoryDebug.startTracing') }}</strong></template>
+  <template #note><span class="block text-xs mt-1">{{ t('settings.MemoryDebug.tracingUsesExtraMemoryRememberToStopIt') }}</span></template>
+</i18n-t>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useUiMessageRef, uiMessage } from '@/composables/useScreenMessages';
 import { ref, computed, onMounted } from 'vue';
 import ApiService from '@/utils/api';
 import Spinner from '@/components/ui/Spinner.vue';
+
+const { t } = useI18n();
 
 interface GrowthStat {
   file: string;
@@ -236,7 +237,7 @@ type Severity = 'critical' | 'warning' | 'low' | 'ok';
 
 const loading = ref(false);
 const toggling = ref(false);
-const error = ref('');
+const error = useUiMessageRef(t, '');
 const data = ref<MemoryDebugData | null>(null);
 const tracing = ref(false);
 const rssMb = ref<number | null>(null);
@@ -258,10 +259,10 @@ async function fetchStatus() {
         data.value = res.data;
       }
     } else {
-      error.value = res.error || 'Failed to fetch memory status';
+      error.value = res.error || uiMessage('settings.MemoryDebug.failedToFetchMemoryStatus');
     }
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to fetch memory status';
+    error.value = err instanceof Error ? err.message : uiMessage('settings.MemoryDebug.failedToFetchMemoryStatus');
   } finally {
     loading.value = false;
   }
@@ -280,10 +281,10 @@ async function toggleTracing() {
         rssMb.value = null;
       }
     } else {
-      error.value = res.error || `Failed to ${action} tracing`;
+      error.value = res.error || uiMessage(action === 'start' ? 'settings.MemoryDebug.startFailed' : 'settings.MemoryDebug.stopFailed');
     }
   } catch (err) {
-    error.value = err instanceof Error ? err.message : `Failed to ${action} tracing`;
+    error.value = err instanceof Error ? err.message : uiMessage(action === 'start' ? 'settings.MemoryDebug.startFailed' : 'settings.MemoryDebug.stopFailed');
   } finally {
     toggling.value = false;
     if (tracing.value) {
@@ -301,10 +302,10 @@ function getSeverity(row: GrowthStat): Severity {
 
 function severityLabel(row: GrowthStat): string {
   const s = getSeverity(row);
-  if (s === 'critical') return 'Investigate';
-  if (s === 'warning') return 'Watch';
-  if (s === 'low') return 'Minor';
-  return 'Normal';
+  if (s === 'critical') return t('settings.MemoryDebug.investigate');
+  if (s === 'warning') return t('settings.MemoryDebug.watch');
+  if (s === 'low') return t('settings.MemoryDebug.minor');
+  return t('settings.MemoryDebug.normal');
 }
 
 function severityBadgeClass(row: GrowthStat): string {
@@ -377,19 +378,19 @@ const overallHealthIcon = computed(() => {
 
 const overallHealthLabel = computed(() => {
   const s = overallHealthLevel.value;
-  if (s === 'critical') return 'Significant memory growth detected';
-  if (s === 'warning') return 'Some memory growth detected';
-  if (s === 'low') return 'Minor memory growth — likely normal';
-  return 'Memory looks healthy';
+  if (s === 'critical') return t('settings.MemoryDebug.significantMemoryGrowthDetected');
+  if (s === 'warning') return t('settings.MemoryDebug.someMemoryGrowthDetected');
+  if (s === 'low') return t('settings.MemoryDebug.minorMemoryGrowthLikelyNormal');
+  return t('settings.MemoryDebug.memoryLooksHealthy');
 });
 
 const overallHealthDesc = computed(() => {
   const total = formatSize(totalGrowthKb.value);
   const s = overallHealthLevel.value;
-  if (s === 'critical') return `Total growth: ${total}. Red items below need attention.`;
-  if (s === 'warning') return `Total growth: ${total}. Orange items below may need attention over time.`;
-  if (s === 'low') return `Total growth: ${total}. Nothing to worry about right now.`;
-  return 'No significant growth since tracing started.';
+  if (s === 'critical') return t('settings.MemoryDebug.totalGrowthValueRedItemsBelowNeedAttention', { p0: total });
+  if (s === 'warning') return t('settings.MemoryDebug.totalGrowthValueOrangeItemsBelowMayNeed', { p0: total });
+  if (s === 'low') return t('settings.MemoryDebug.totalGrowthValueNothingToWorryAboutRight', { p0: total });
+  return t('settings.MemoryDebug.noSignificantGrowthSinceTracingStarted');
 });
 
 onMounted(fetchStatus);

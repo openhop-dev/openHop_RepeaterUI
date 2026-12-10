@@ -406,6 +406,14 @@ apiClient.interceptors.response.use(
   },
 );
 
+/** A client transport failure with no backend diagnostic to preserve. */
+export class ApiNetworkError extends Error {
+  constructor() {
+    super('Network error - no response received');
+    this.name = 'ApiNetworkError';
+  }
+}
+
 // Generic API utility class
 export class ApiService {
   static async getNetworkUsage(hours: number): Promise<NetworkUsage> {
@@ -1777,7 +1785,7 @@ export class ApiService {
         return new Error(message);
       } else if (error.request) {
         // Request was made but no response received
-        return new Error('Network error - no response received');
+        return new ApiNetworkError();
       }
     }
     // The generated fetch client throws its HttpResponse, with the parsed body in .error.

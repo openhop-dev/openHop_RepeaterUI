@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 // Floating bar that collects a settings page's unsaved changes. The page keeps
 // its fields editable and passes the differences here; the bar offers Discard
@@ -20,16 +21,16 @@ const props = withDefaults(
     note?: string;
     saveLabel?: string;
   }>(),
-  { saving: false, note: '', saveLabel: 'Save Changes' },
+  { saving: false, note: '', saveLabel: '' },
 );
+
+const { t } = useI18n();
 
 const emit = defineEmits<{ save: []; discard: [] }>();
 
 const expanded = ref(false);
 const count = computed(() => props.changes.length);
-const summary = computed(() =>
-  count.value === 1 ? '1 unsaved change' : `${count.value} unsaved changes`,
-);
+const summary = computed(() => t('interface.unsavedChangeCount', count.value));
 // Inline when short; past three, the list folds behind a toggle.
 const inline = computed(() => props.changes.slice(0, 3));
 const overflow = computed(() => Math.max(0, count.value - inline.value.length));
@@ -45,7 +46,7 @@ const overflow = computed(() => Math.max(0, count.value - inline.value.length));
     <div
       v-if="count > 0"
       role="region"
-      aria-label="Unsaved changes"
+      :aria-label="t('interface.unsavedChanges')"
       data-testid="save-bar"
       class="sticky bottom-4 z-20 mt-6 rounded-xl border border-accent-amber/opacity-heavy bg-surface-elevated shadow-lg px-4 py-3 flex flex-col gap-2"
     >
@@ -79,7 +80,7 @@ const overflow = computed(() => Math.max(0, count.value - inline.value.length));
                 class="text-primary underline-offset-2 hover:underline"
                 @click="expanded = true"
               >
-                +{{ overflow }} more
+                {{ t('interface.moreChanges', { n: overflow }) }}
               </button>
             </li>
           </ul>
@@ -91,10 +92,10 @@ const overflow = computed(() => Math.max(0, count.value - inline.value.length));
             :disabled="saving"
             @click="emit('discard')"
           >
-            Discard
+            {{ t('common.discard') }}
           </button>
           <button type="button" class="cfg-btn-primary" :disabled="saving" @click="emit('save')">
-            {{ saving ? 'Saving...' : saveLabel }}
+            {{ saving ? t('common.saving') : saveLabel || t('interface.saveChanges') }}
           </button>
         </div>
       </div>

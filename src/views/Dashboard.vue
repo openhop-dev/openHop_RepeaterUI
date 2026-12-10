@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import ApiService from '@/utils/api';
@@ -9,6 +10,7 @@ import AirtimeUtilizationChart from '@/components/charts/AirtimeUtilizationChart
 import PacketTable from '@/components/tables/PacketTable.vue';
 
 defineOptions({ name: 'DashboardView' });
+const { t } = useI18n();
 
 const router = useRouter();
 const { radios: configuredRadios } = useMultiRadioConfig();
@@ -58,27 +60,16 @@ onMounted(() => {
     >
       <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p class="font-semibold text-accent-amber">Plugin manager is unavailable</p>
-          <p class="mt-1 text-content-secondary dark:text-content-muted">
-            The repeater is still running, but plugin lifecycle actions are offline until the
-            <code class="mx-1">openhop-plugin-manager</code>
-            service is restarted and enabled.
-          </p>
-          <p class="mt-2 text-content-secondary dark:text-content-muted">
-            Fix it by running the native upgrade helper from the host source checkout that installed
-            this repeater:
-            <code
-              class="mx-1 rounded bg-black/10 px-1.5 py-0.5 text-content-primary dark:bg-white/10"
-            >
-              {{ pluginManagerFixCommand }}
-            </code>
-            That upgrade step installs the missing service unit before enabling it.
-          </p>
-          <p class="mt-2 text-content-secondary dark:text-content-muted">
-            If that checkout is missing or very old, clone a fresh copy first on the host, then
-            rerun the upgrade. If it already exists and is only slightly out of date, update it
-            first instead. For example:
-          </p>
+          <p class="font-semibold text-accent-amber">{{ t('dashboard.pluginUnavailable') }}</p>
+          <i18n-t keypath="dashboard.pluginExplanation" tag="p" class="mt-1 text-content-secondary dark:text-content-muted">
+            <template #service><code class="mx-1">openhop-plugin-manager</code></template>
+          </i18n-t>
+          <i18n-t keypath="dashboard.pluginFix" tag="p" class="mt-2 text-content-secondary dark:text-content-muted">
+            <template #command>
+              <code class="mx-1 rounded bg-black/10 px-1.5 py-0.5 text-content-primary dark:bg-white/10">{{ pluginManagerFixCommand }}</code>
+            </template>
+          </i18n-t>
+          <p class="mt-2 text-content-secondary dark:text-content-muted">{{ t('dashboard.pluginCheckout') }}</p>
           <pre
             class="mt-2 rounded bg-black/10 px-3 py-2 text-xs leading-5 text-content-primary dark:bg-white/10 whitespace-pre-wrap overflow-x-auto"
           >
@@ -88,7 +79,7 @@ git switch dev
 sudo ./manage.sh upgrade
           </pre>
           <p class="mt-2 text-content-secondary dark:text-content-muted">
-            Then refresh the dashboard.
+            {{ t('dashboard.refreshDashboard') }}
           </p>
           <p v-if="pluginManagerIssue" class="mt-2 text-xs text-content-muted">
             {{ pluginManagerIssue }}
@@ -96,10 +87,10 @@ sudo ./manage.sh upgrade
         </div>
         <div class="flex flex-wrap gap-2">
           <button class="btn-primary inline-flex items-center gap-2" @click="openPluginsPage">
-            Open Plugins
+            {{ t('dashboard.openPlugins') }}
           </button>
           <button class="btn-secondary inline-flex items-center gap-2" @click="checkPluginManager">
-            Retry
+            {{ t('dashboard.retry') }}
           </button>
         </div>
       </div>

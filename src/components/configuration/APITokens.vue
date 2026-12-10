@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useUiMessageRef, uiMessage } from '@/composables/useScreenMessages';
 import { ref, onMounted, computed } from 'vue';
 import apiClient, { API_SERVER_URL } from '@/utils/api';
 import ConfirmDialog from '@/components/modals/ConfirmDialog.vue';
 import Spinner from '@/components/ui/Spinner.vue';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
 import CopyLabel from '@/components/ui/CopyLabel.vue';
+
+const { t, locale } = useI18n();
 
 defineOptions({ name: 'APITokens' });
 
@@ -30,7 +34,7 @@ interface TokenCreateResponse {
 
 const tokens = ref<APIToken[]>([]);
 const isLoading = ref(false);
-const error = ref<string | null>(null);
+const error = useUiMessageRef(t, null);
 const showCreateModal = ref(false);
 const newTokenName = ref('');
 const createdToken = ref<string | null>(null);
@@ -47,7 +51,7 @@ const fetchTokens = async () => {
     tokens.value = data.tokens || [];
   } catch (err) {
     console.error('Failed to fetch API tokens:', err);
-    error.value = err instanceof Error ? err.message : 'Failed to fetch tokens';
+    error.value = err instanceof Error ? err.message : uiMessage('settings.APITokens.failedToFetchTokens');
   } finally {
     isLoading.value = false;
   }
@@ -55,7 +59,7 @@ const fetchTokens = async () => {
 
 const createToken = async () => {
   if (!newTokenName.value.trim()) {
-    error.value = 'Token name is required';
+    error.value = uiMessage('settings.APITokens.tokenNameIsRequired');
     return;
   }
 
@@ -74,7 +78,7 @@ const createToken = async () => {
     await fetchTokens();
   } catch (err) {
     console.error('Failed to create API token:', err);
-    error.value = err instanceof Error ? err.message : 'Failed to create token';
+    error.value = err instanceof Error ? err.message : uiMessage('settings.APITokens.failedToCreateToken');
   } finally {
     isLoading.value = false;
   }
@@ -97,7 +101,7 @@ const revokeToken = async () => {
     tokenToRevoke.value = null;
   } catch (err) {
     console.error('Failed to revoke API token:', err);
-    error.value = err instanceof Error ? err.message : 'Failed to revoke token';
+    error.value = err instanceof Error ? err.message : uiMessage('settings.APITokens.failedToRevokeToken');
   } finally {
     isLoading.value = false;
   }
@@ -121,8 +125,8 @@ const handleCopyToken = () => {
 };
 
 const formatTimestamp = (timestamp: number | null) => {
-  if (!timestamp) return 'Never';
-  return new Date(timestamp * 1000).toLocaleString();
+  if (!timestamp) return t('settings.APITokens.never');
+  return new Date(timestamp * 1000).toLocaleString(locale.value);
 };
 
 // Compute the actual server URL for the example
@@ -139,20 +143,20 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-12">
+  <div class="min-w-0 max-w-full space-y-12">
     <!-- Header -->
     <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-      <div>
+      <div class="min-w-0">
         <h2 class="text-lg sm:text-xl font-semibold text-content-primary">
-          API Tokens
+          {{ t('settings.APITokens.apiTokens') }}
         </h2>
         <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm mt-1">
-          Manage API tokens for machine-to-machine authentication
+          {{ t('settings.APITokens.manageApiTokensForMachineToMachineAuthentication') }}
         </p>
       </div>
       <button
         @click="showCreateModal = true"
-        class="cfg-btn-primary flex items-center justify-center gap-2"
+        class="min-h-11 min-w-11 max-w-full cfg-btn-primary flex items-center justify-center gap-2"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path
@@ -162,7 +166,7 @@ onMounted(() => {
             d="M12 4v16m8-8H4"
           />
         </svg>
-        Create Token
+        {{ t('settings.APITokens.createToken') }}
       </button>
     </div>
 
@@ -183,12 +187,11 @@ onMounted(() => {
           />
         </svg>
         <div class="text-xs sm:text-sm text-content-secondary dark:text-content-muted">
-          <p>
-            <strong>API tokens</strong> are used for machine-to-machine authentication. Include the
-            token in the <code class="bg-background-mute dark:bg-white/opacity-subtle px-1 rounded font-mono">X-API-Key</code> header when
-            making API requests.
-          </p>
-          <p class="mt-2">Tokens are only shown once at creation. Store them securely.</p>
+          <i18n-t tag="p" keypath="settings.APITokens.authenticationHelp" scope="global">
+  <template #tokens><strong>{{ t('settings.APITokens.apiTokens2') }}</strong></template>
+  <template #header><code class="bg-background-mute dark:bg-white/opacity-subtle px-1 rounded font-mono">X-API-Key</code></template>
+</i18n-t>
+          <p class="mt-2">{{ t('settings.APITokens.tokensAreOnlyShownOnceAtCreationStore') }}</p>
         </div>
       </div>
     </div>
@@ -212,7 +215,7 @@ onMounted(() => {
     <div v-if="isLoading && tokens.length === 0" class="flex items-center justify-center py-12">
       <div class="text-center">
         <Spinner class="mx-auto mb-4" />
-        <div class="text-content-secondary dark:text-content-muted">Loading tokens...</div>
+        <div class="text-content-secondary dark:text-content-muted">{{ t('settings.APITokens.loadingTokens') }}</div>
       </div>
     </div>
 
@@ -248,8 +251,8 @@ onMounted(() => {
                 <div
                   class="flex flex-col sm:flex-row sm:items-center sm:gap-4 mt-1 text-xs text-content-secondary dark:text-content-muted"
                 >
-                  <span class="truncate">Created: {{ formatTimestamp(token.created_at) }}</span>
-                  <span class="truncate">Last used: {{ formatTimestamp(token.last_used) }}</span>
+                  <span class="truncate">{{ t('settings.APITokens.created') }} {{ formatTimestamp(token.created_at) }}</span>
+                  <span class="truncate">{{ t('settings.APITokens.lastUsed') }} {{ formatTimestamp(token.last_used) }}</span>
                 </div>
               </div>
             </div>
@@ -257,9 +260,9 @@ onMounted(() => {
           <button
             @click="openRevokeConfirm(token.id, token.name)"
             :disabled="isLoading"
-            class="w-full sm:w-auto px-3 py-1.5 bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium hover:bg-accent-red/opacity-medium text-accent-red rounded-lg border border-accent-red/opacity-heavy transition-colors disabled:opacity-50 text-sm"
+            class="min-h-11 min-w-11 max-w-full w-full sm:w-auto px-3 py-1.5 bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium hover:bg-accent-red/opacity-medium text-accent-red rounded-lg border border-accent-red/opacity-heavy transition-colors disabled:opacity-50 text-sm"
           >
-            Revoke
+            {{ t('settings.APITokens.revoke') }}
           </button>
         </div>
       </div>
@@ -280,15 +283,15 @@ onMounted(() => {
           d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
         />
       </svg>
-      <h3 class="text-content-primary font-medium mb-2">No API Tokens</h3>
+      <h3 class="text-content-primary font-medium mb-2">{{ t('settings.APITokens.noApiTokens') }}</h3>
       <p class="text-content-secondary dark:text-content-muted text-sm mb-4">
-        Create a token to enable API access
+        {{ t('settings.APITokens.createATokenToEnableApiAccess') }}
       </p>
       <button
         @click="showCreateModal = true"
-        class="cfg-btn-primary"
+        class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
       >
-        Create Your First Token
+        {{ t('settings.APITokens.createYourFirstToken') }}
       </button>
     </div>
 
@@ -299,44 +302,44 @@ onMounted(() => {
       @click.self="closeCreateModal"
     >
       <div
-        class="bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] p-6 max-w-md w-full shadow-2xl"
+        class="bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] p-6 max-w-md w-full shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto"
       >
         <h3 class="text-xl font-semibold text-content-primary mb-4">
-          Create API Token
+          {{ t('settings.APITokens.createApiToken') }}
         </h3>
 
         <div class="space-y-4">
           <div>
             <label
               class="block text-sm font-medium text-content-secondary dark:text-content-muted mb-2"
-              >Token Name</label
+              >{{ t('settings.APITokens.tokenName') }}</label
             >
             <input
               v-model="newTokenName"
               type="text"
-              placeholder="e.g., Production Server, CI/CD Pipeline"
-              class="cfg-input placeholder-content-muted dark:placeholder-content-muted"
+              :placeholder="t('settings.APITokens.eGProductionServerCiCdPipeline')"
+              class="cfg-input min-h-11 placeholder-content-muted dark:placeholder-content-muted"
               @keydown.enter="createToken"
             />
             <p class="text-xs text-content-muted mt-1">
-              Give your token a descriptive name to identify its purpose
+              {{ t('settings.APITokens.giveYourTokenADescriptiveNameToIdentify') }}
             </p>
           </div>
 
-          <div class="flex justify-end gap-3 mt-6">
+          <div class="flex flex-wrap justify-end gap-3 mt-6">
             <button
               @click="closeCreateModal"
               :disabled="isLoading"
-              class="px-4 py-2 bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light text-content-primary rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light transition-colors disabled:opacity-50"
+              class="min-h-11 min-w-11 max-w-full px-4 py-2 bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light text-content-primary rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light transition-colors disabled:opacity-50"
             >
-              Cancel
+              {{ t('settings.APITokens.cancel') }}
             </button>
             <button
               @click="createToken"
               :disabled="isLoading || !newTokenName.trim()"
-              class="btn-primary"
+              class="min-h-11 min-w-11 max-w-full btn-primary"
             >
-              {{ isLoading ? 'Creating...' : 'Create Token' }}
+              {{ isLoading ? t('settings.APITokens.creating') : t('settings.APITokens.createToken') }}
             </button>
           </div>
         </div>
@@ -350,15 +353,15 @@ onMounted(() => {
       @click.self="closeTokenModal"
     >
       <div
-        class="bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] p-6 max-w-lg w-full shadow-2xl"
+        class="bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] p-6 max-w-lg w-full shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto"
       >
         <h3 class="text-xl font-semibold text-content-primary mb-4">
-          Token Created Successfully
+          {{ t('settings.APITokens.tokenCreatedSuccessfully') }}
         </h3>
 
         <div class="space-y-4">
           <div class="bg-accent-amber/opacity-light border border-accent-amber/opacity-medium rounded-lg p-4">
-            <div class="flex gap-3">
+            <div class="flex flex-wrap gap-3">
               <svg
                 class="w-5 h-5 text-accent-amber flex-shrink-0 mt-0.5"
                 fill="none"
@@ -373,8 +376,7 @@ onMounted(() => {
                 />
               </svg>
               <div class="text-sm text-secondary">
-                <strong>Save this token now!</strong> For security reasons, it will not be shown
-                again.
+                <strong>{{ t('settings.APITokens.saveThisTokenNow') }}</strong> {{ t('settings.APITokens.forSecurityReasonsItWillNotBeShown') }}
               </div>
             </div>
           </div>
@@ -382,9 +384,9 @@ onMounted(() => {
           <div>
             <label
               class="block text-sm font-medium text-content-secondary dark:text-content-muted mb-2"
-              >Your API Token</label
+              >{{ t('settings.APITokens.yourApiToken') }}</label
             >
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
               <input
                 :value="createdToken"
                 readonly
@@ -406,7 +408,7 @@ onMounted(() => {
           </div>
 
           <div class="cfg-card p-4">
-            <p class="text-sm text-content-secondary dark:text-content-muted mb-2"><strong>Usage Example:</strong></p>
+            <p class="text-sm text-content-secondary dark:text-content-muted mb-2"><strong>{{ t('settings.APITokens.usageExample') }}</strong></p>
             <code class="code-block">
               curl -H "X-API-Key: {{ createdToken }}" {{ exampleUrl }}
             </code>
@@ -415,9 +417,9 @@ onMounted(() => {
           <div class="flex justify-end mt-6">
             <button
               @click="closeTokenModal"
-              class="btn-primary"
+              class="min-h-11 min-w-11 max-w-full btn-primary"
             >
-              Done
+              {{ t('settings.APITokens.done') }}
             </button>
           </div>
         </div>
@@ -428,10 +430,10 @@ onMounted(() => {
   <!-- Revoke Confirmation Dialog -->
   <ConfirmDialog
     :show="showRevokeConfirm"
-    title="Revoke API Token"
-    :message="`Are you sure you want to revoke the token '${tokenToRevoke?.name}'? This action cannot be undone.`"
-    confirm-text="Revoke"
-    cancel-text="Cancel"
+    :title="t('settings.APITokens.revokeApiToken')"
+    :message="t('settings.APITokens.areYouSureYouWantToRevokeThe', { p0: tokenToRevoke?.name })"
+    :confirm-text="t('settings.APITokens.revoke')"
+    :cancel-text="t('settings.APITokens.cancel')"
     variant="danger"
     @confirm="revokeToken"
     @close="showRevokeConfirm = false"

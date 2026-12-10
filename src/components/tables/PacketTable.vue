@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { usePacketStore } from '@/stores/packets';
 import { useDataService } from '@/stores/dataService';
@@ -18,12 +19,15 @@ const props = withDefaults(
   }>(),
   {
     mode: 'dashboard',
-    title: 'Recent Packets',
+    title: undefined,
     defaultHours: 24,
   },
 );
 
 defineOptions({ name: 'PacketTable' });
+const { t, locale } = useI18n();
+
+const visibleTitle = computed(() => props.title ?? t(props.mode === 'archive' ? 'packets.archive' : 'packets.recent'));
 
 const packetStore = usePacketStore();
 const { getSignalQualityFromSNR } = useSignalQuality();
@@ -34,13 +38,13 @@ const itemsPerPage = 10;
 const archiveStart = ref<number>(Math.floor((Date.now() - props.defaultHours * 60 * 60 * 1000) / 1000));
 const archiveEnd = ref<number>(Math.floor(Date.now() / 1000));
 const archiveQuery = ref('');
-const archiveRangeOptions = [
-  { label: '1h', hours: 1 },
-  { label: '6h', hours: 6 },
-  { label: '24h', hours: 24 },
-  { label: '7d', hours: 24 * 7 },
-  { label: '30d', hours: 24 * 30 },
-] as const;
+const archiveRangeOptions = computed(() => [
+  { label: t('packets.rangeHours', { count: 1 }), hours: 1 },
+  { label: t('packets.rangeHours', { count: 6 }), hours: 6 },
+  { label: t('packets.rangeHours', { count: 24 }), hours: 24 },
+  { label: t('packets.rangeDays', { count: 7 }), hours: 24 * 7 },
+  { label: t('packets.rangeDays', { count: 30 }), hours: 24 * 30 },
+] as const);
 const archiveAutoUpdateEnabled = ref<boolean>(
   getPreference('packetArchive_autoUpdateEnabled', true),
 );
@@ -197,13 +201,13 @@ const newPacketsTimestamp = ref<number | null>(null);
 
 // Available filter options
 const packetTypes = ['all', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
-const routeOptions = [
-  { value: 'all', label: 'All Routes' },
+const routeOptions = computed(() => [
+  { value: 'all', label: t('packets.allRoutes') },
   { value: '0', label: 'flood_transport' },
   { value: '1', label: 'flood' },
   { value: '2', label: 'direct' },
   { value: '3', label: 'direct_transport' },
-] as const;
+] as const);
 const DROP_REASON_NONE = '__none__';
 const expandedDuplicateGroups = ref<Set<string>>(new Set());
 
@@ -297,7 +301,7 @@ const dropReasonOptions = computed(() => {
     uniqueReasons.set(normalized, packet.drop_reason!.trim());
   }
 
-  const options = [{ value: 'all', label: 'All Drop Reasons' }, { value: DROP_REASON_NONE, label: 'No drop reason' }];
+  const options = [{ value: 'all', label: t('packets.allDropReasons') }, { value: DROP_REASON_NONE, label: t('packets.noDropReason') }];
   for (const [value, label] of uniqueReasons.entries()) {
     options.push({ value, label });
   }
@@ -311,13 +315,13 @@ const setArchiveRange = (hours: number) => {
 };
 
 const formatArchiveRange = computed(() => {
-  if (archiveEnd.value <= archiveStart.value) return 'Custom range';
+  if (archiveEnd.value <= archiveStart.value) return t('packets.customRange');
   const start = new Date(archiveStart.value * 1000);
   const end = new Date(archiveEnd.value * 1000);
-  return `${start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${start.toLocaleTimeString(undefined, {
+  return `${start.toLocaleDateString(locale.value, { month: 'short', day: 'numeric' })} ${start.toLocaleTimeString(locale.value, {
     hour: 'numeric',
     minute: '2-digit',
-  })} → ${end.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${end.toLocaleTimeString(undefined, {
+  })} → ${end.toLocaleDateString(locale.value, { month: 'short', day: 'numeric' })} ${end.toLocaleTimeString(locale.value, {
     hour: 'numeric',
     minute: '2-digit',
   })}`;
@@ -551,8 +555,7 @@ const duplicateCount = (packet: RecentPacket): number => {
 
 const duplicateToggleLabel = (packet: RecentPacket): string => {
   const count = duplicateCount(packet);
-  const action = duplicateGroupExpanded(packet) ? 'Hide' : 'Show';
-  return `${action} ${count} duplicate${count === 1 ? '' : 's'}`;
+  return t(duplicateGroupExpanded(packet) ? 'packets.hideDuplicates' : 'packets.showDuplicates', count);
 };
 
 const duplicateGroupExpanded = (packet: RecentPacket): boolean => {
@@ -597,7 +600,7 @@ const toggleDuplicateGroup = (packet: RecentPacket): void => {
 };
 
 const formatTime = (timestamp: number) => {
-  return new Date(timestamp * 1000).toLocaleTimeString(undefined, { hour12: true });
+  return new Date(timestamp * 1000).toLocaleTimeString(locale.value, { hour12: locale.value !== 'de' });
 };
 
 const getPacketTypeName = (type: number) => {
@@ -663,7 +666,7 @@ const getGroupSummary = (group: PacketGroup) => {
 
   if (forwardedCount > 0 && droppedCount > 0) {
     return {
-      label: `Forwarded — ${droppedCount} duplicate${droppedCount === 1 ? '' : 's'} dropped`,
+      label: t('packets.forwardedDrops', droppedCount),
       className: 'text-accent-green',
       forwardedCount,
       droppedCount,
@@ -672,7 +675,7 @@ const getGroupSummary = (group: PacketGroup) => {
 
   if (forwardedCount > 0) {
     return {
-      label: 'Forwarded',
+      label: t('packets.forwarded'),
       className: 'text-accent-green',
       forwardedCount,
       droppedCount,
@@ -681,7 +684,7 @@ const getGroupSummary = (group: PacketGroup) => {
 
   if (droppedCount > 0) {
     return {
-      label: `Dropped — ${droppedCount} ${droppedCount === 1 ? 'copy' : 'copies'} rejected`,
+      label: t('packets.droppedCopies', droppedCount),
       className: 'text-accent-red',
       forwardedCount,
       droppedCount,
@@ -689,7 +692,7 @@ const getGroupSummary = (group: PacketGroup) => {
   }
 
   return {
-    label: 'Received',
+    label: t('packets.received'),
     className: 'text-primary',
     forwardedCount,
     droppedCount,
@@ -710,9 +713,9 @@ const getStatusText = (packet: RecentPacket) => {
     return getGroupSummary(meta.group).label;
   }
   if (packet.drop_reason) {
-    return 'Dropped';
+    return t('packets.dropped');
   }
-  return packet.transmitted ? 'Forward' : 'Received';
+  return packet.transmitted ? t('packets.forward') : t('packets.received');
 };
 
 const isPolicyBlockedPacket = (packet: RecentPacket) => {
@@ -790,9 +793,9 @@ const formatDelay = (delayMs: number): string => {
 };
 
 const formatRadioId = (value?: string | null): string => {
-  if (typeof value !== 'string') return 'N/A';
+  if (typeof value !== 'string') return t('neighbors.notAvailable');
   const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : 'N/A';
+  return trimmed.length > 0 ? trimmed : t('neighbors.notAvailable');
 };
 
 // Parse JSON path string into array
@@ -832,8 +835,8 @@ const getPathInfo = (packet: RecentPacket) => {
 };
 
 const formatHopLabel = (hops: number): string => {
-  if (hops <= 0) return 'Direct';
-  return `${hops} hop${hops > 1 ? 's' : ''}`;
+  if (hops <= 0) return t('packets.direct');
+  return t('packets.hops', hops);
 };
 
 // Extract node name from ADVERT packet payload
@@ -938,7 +941,7 @@ const toggleNewPacketsFilter = () => {
 const formatFilterTime = computed(() => {
   if (!newPacketsTimestamp.value) return '';
   const date = new Date(newPacketsTimestamp.value * 1000);
-  return date.toLocaleTimeString(undefined, { hour12: true });
+  return date.toLocaleTimeString(locale.value, { hour12: locale.value !== 'de' });
 });
 
 const fetchData = async (limit?: number) => {
@@ -1004,7 +1007,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="glass-card w-full max-w-none rounded-[20px] p-6">
+  <div class="glass-card w-full max-w-none rounded-[20px] p-3 sm:p-6">
     <!-- Header with title and filters -->
     <div
       class="flex flex-col mb-6 gap-4 filter-container"
@@ -1014,18 +1017,18 @@ onBeforeUnmount(() => {
     >
       <div class="flex items-center gap-2 header-info relative">
         <h3 class="text-content-primary text-xl font-semibold">
-          {{ props.title }}
+          {{ visibleTitle }}
         </h3>
         <span class="text-content-secondary dark:text-content-muted text-sm packet-count">
-          ({{ filteredPackets.length }} of {{ packetStore.recentPackets.length }})
+          {{ t('packets.ofCount', { shown: filteredPackets.length, total: packetStore.recentPackets.length }) }}
         </span>
         <span
           v-if="showOnlyNewPackets && props.mode !== 'archive'"
           class="text-primary text-xs sm:text-sm bg-primary/opacity-light px-2 py-1 rounded-md border border-primary/opacity-medium live-mode-badge whitespace-nowrap"
-          :title="`Filter activated at ${formatFilterTime}`"
+          :title="t('packets.filterActivated', { time: formatFilterTime })"
         >
-          <span class="hidden sm:inline">Live Mode (since {{ formatFilterTime }})</span>
-          <span class="sm:hidden">Live</span>
+          <span class="hidden sm:inline">{{ t('packets.liveSince', { time: formatFilterTime }) }}</span>
+          <span class="sm:hidden">{{ t('packets.live') }}</span>
         </span>
         <span
           v-if="props.mode === 'archive'"
@@ -1048,19 +1051,20 @@ onBeforeUnmount(() => {
       <div class="filter-controls w-full" :class="{ 'archive-filter-controls': props.mode === 'archive' }">
         <div v-if="props.mode === 'archive'" class="archive-controls">
           <div class="flex flex-col archive-search-control">
-            <label class="text-content-secondary dark:text-content-muted text-xs mb-1">Search</label>
+            <label class="text-content-secondary dark:text-content-muted text-xs mb-1">{{ t('packets.search') }}</label>
             <div class="relative">
               <input
                 v-model="archiveQuery"
+              :aria-label="t('packets.search')"
                 type="search"
-                placeholder="hash, src, dst, payload..."
+                :placeholder="t('packets.searchPlaceholder')"
                 class="glass-card border border-stroke-subtle dark:border-stroke rounded-[10px] px-3 py-2 pr-9 text-content-primary text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/opacity-medium transition-all duration-200 archive-search-input"
               />
               <button
                 v-if="archiveQuery"
                 type="button"
                 class="absolute right-2 top-1/2 -translate-y-1/2 text-content-muted hover:text-content-primary"
-                aria-label="Clear search"
+                :aria-label="t('packets.clearSearch')"
                 @click="archiveQuery = ''"
               >
                 ×
@@ -1070,11 +1074,11 @@ onBeforeUnmount(() => {
 
           <div class="archive-meta-controls">
             <div class="flex flex-col archive-range-control">
-              <label class="text-content-secondary dark:text-content-muted text-xs mb-1">Range</label>
+              <label class="text-content-secondary dark:text-content-muted text-xs mb-1">{{ t('packets.range') }}</label>
               <div class="archive-range-buttons">
                 <button
                   v-for="option in archiveRangeOptions"
-                  :key="option.label"
+                  :key="option.hours"
                   type="button"
                   class="glass-card border rounded-[10px] px-2.5 py-2 text-xs transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-primary/opacity-medium"
                   :class="{
@@ -1091,25 +1095,27 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="flex flex-col">
-              <label class="text-content-secondary dark:text-content-muted text-xs mb-1">Start</label>
+              <label class="text-content-secondary dark:text-content-muted text-xs mb-1">{{ t('packets.start') }}</label>
               <input
                 v-model="archiveStartInput"
+              :aria-label="t('packets.start')"
                 type="datetime-local"
                 class="glass-card border border-stroke-subtle dark:border-stroke rounded-[10px] px-3 py-2 text-content-primary text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/opacity-medium transition-all duration-200 w-full"
               />
             </div>
 
             <div class="flex flex-col">
-              <label class="text-content-secondary dark:text-content-muted text-xs mb-1">End</label>
+              <label class="text-content-secondary dark:text-content-muted text-xs mb-1">{{ t('packets.end') }}</label>
               <input
                 v-model="archiveEndInput"
+              :aria-label="t('packets.end')"
                 type="datetime-local"
                 class="glass-card border border-stroke-subtle dark:border-stroke rounded-[10px] px-3 py-2 text-content-primary text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/opacity-medium transition-all duration-200 w-full"
               />
             </div>
 
             <div class="flex flex-col">
-              <label class="text-content-secondary dark:text-content-muted text-xs mb-1">Updates</label>
+              <label class="text-content-secondary dark:text-content-muted text-xs mb-1">{{ t('packets.updates') }}</label>
               <button
                 type="button"
                 class="glass-card border rounded-[10px] px-3 py-2 text-sm transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-primary/opacity-medium w-full"
@@ -1120,7 +1126,7 @@ onBeforeUnmount(() => {
                 }"
                 @click="archiveAutoUpdateEnabled = !archiveAutoUpdateEnabled"
               >
-                {{ archiveAutoUpdateEnabled ? 'Auto Update: On' : 'Auto Update: Off' }}
+                {{ archiveAutoUpdateEnabled ? t('packets.autoOn') : t('packets.autoOff') }}
               </button>
             </div>
           </div>
@@ -1132,9 +1138,10 @@ onBeforeUnmount(() => {
         >
         <!-- Type Filter -->
         <div class="flex flex-col">
-          <label class="text-content-secondary dark:text-content-muted text-xs mb-1">Type</label>
+          <label class="text-content-secondary dark:text-content-muted text-xs mb-1">{{ t('packets.type') }}</label>
           <select
             v-model="selectedType"
+              :aria-label="t('packets.type')"
             class="glass-card border border-stroke-subtle dark:border-stroke rounded-[10px] px-3 py-2 text-content-primary text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/opacity-medium transition-all duration-200 min-w-[120px] cursor-pointer hover:border-primary/opacity-heavy dark:hover:border-primary/opacity-heavy"
           >
             <option
@@ -1144,7 +1151,7 @@ onBeforeUnmount(() => {
               class="bg-surface dark:bg-surface-elevated text-content-primary"
             >
               {{
-                type === 'all' ? 'All Types' : `Type ${type} (${getPacketTypeName(parseInt(type))})`
+                type === 'all' ? t('packets.allTypes') : t('packets.typeOption', { type, name: getPacketTypeName(parseInt(type)) })
               }}
             </option>
           </select>
@@ -1152,9 +1159,10 @@ onBeforeUnmount(() => {
 
         <!-- Route Filter -->
         <div class="flex flex-col">
-          <label class="text-content-secondary dark:text-content-muted text-xs mb-1">Route</label>
+          <label class="text-content-secondary dark:text-content-muted text-xs mb-1">{{ t('packets.route') }}</label>
           <select
             v-model="selectedRoute"
+              :aria-label="t('packets.route')"
             class="glass-card border border-stroke-subtle dark:border-stroke rounded-[10px] px-3 py-2 text-content-primary text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/opacity-medium transition-all duration-200 min-w-[120px] cursor-pointer hover:border-primary/opacity-heavy dark:hover:border-primary/opacity-heavy"
           >
             <option
@@ -1170,9 +1178,10 @@ onBeforeUnmount(() => {
 
         <!-- Drop Reason Filter -->
         <div v-if="props.mode === 'archive'" class="flex flex-col">
-          <label class="text-content-secondary dark:text-content-muted text-xs mb-1">Drop</label>
+          <label class="text-content-secondary dark:text-content-muted text-xs mb-1">{{ t('packets.drop') }}</label>
           <select
             v-model="selectedDropReason"
+              :aria-label="t('packets.drop')"
             class="glass-card border border-stroke-subtle dark:border-stroke rounded-[10px] px-3 py-2 text-content-primary text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/opacity-medium transition-all duration-200 min-w-[170px] cursor-pointer hover:border-primary/opacity-heavy dark:hover:border-primary/opacity-heavy"
           >
             <option
@@ -1188,7 +1197,7 @@ onBeforeUnmount(() => {
 
         <!-- New Packets Filter Button -->
         <div v-if="props.mode !== 'archive'" class="flex flex-col">
-          <label class="text-content-secondary dark:text-content-muted text-xs mb-1">Filter</label>
+          <label class="text-content-secondary dark:text-content-muted text-xs mb-1">{{ t('packets.filter') }}</label>
           <button
             @click="toggleNewPacketsFilter"
             class="glass-card border rounded-[10px] px-4 py-2 text-sm transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-primary/opacity-medium min-w-[120px]"
@@ -1198,7 +1207,7 @@ onBeforeUnmount(() => {
                 !showOnlyNewPackets,
             }"
           >
-            {{ showOnlyNewPackets ? 'New Only' : 'Show New' }}
+            {{ showOnlyNewPackets ? t('packets.newOnly') : t('packets.showNew') }}
           </button>
         </div>
 
@@ -1216,7 +1225,7 @@ onBeforeUnmount(() => {
                 selectedType !== 'all' || selectedRoute !== 'all' || (props.mode === 'archive' && selectedDropReason !== 'all') || showOnlyNewPackets,
             }"
           >
-            Reset
+            {{ t('packets.reset') }}
           </button>
         </div>
         </div>
@@ -1228,18 +1237,18 @@ onBeforeUnmount(() => {
       class="hidden lg:block w-full pb-3 border-b border-stroke-subtle dark:border-stroke text-content-secondary dark:text-content-muted text-xs uppercase mb-4"
     >
       <div class="grid w-full grid-cols-11 gap-2">
-        <div class="col-span-1">Time</div>
-        <div class="col-span-1">Type</div>
-        <div class="col-span-2">Route</div>
-        <div class="col-span-1">LEN</div>
+        <div class="col-span-1">{{ t('packets.time') }}</div>
+        <div class="col-span-1">{{ t('packets.type') }}</div>
+        <div class="col-span-2">{{ t('packets.route') }}</div>
+        <div class="col-span-1">{{ t('packets.lengthShort') }}</div>
         <div class="col-span-1">RSSI</div>
         <div class="col-span-1">SNR</div>
-        <div class="col-span-1">Score</div>
-        <div class="col-span-1">TX Delay</div>
-        <div class="col-span-2">Status</div>
+        <div class="col-span-1">{{ t('packets.score') }}</div>
+        <div class="col-span-1">{{ t('packets.txDelay') }}</div>
+        <div class="col-span-2">{{ t('packets.status') }}</div>
       </div>
       <div class="grid w-full grid-cols-11 gap-2 mt-2 pt-2 border-t border-stroke-subtle/70 dark:border-stroke/opacity-heavy">
-        <div class="col-span-11">Path/Hashes</div>
+        <div class="col-span-11">{{ t('packets.pathHashes') }}</div>
       </div>
     </div>
 
@@ -1268,12 +1277,10 @@ onBeforeUnmount(() => {
             class="duplicate-group-banner mb-2 flex items-center justify-between gap-2 rounded-[8px] px-2 py-1"
           >
             <span class="text-[10px] font-semibold uppercase tracking-wide text-primary"
-              >Duplicate Group</span
+              >{{ t('packets.duplicateGroup') }}</span
             >
             <span class="text-[10px] text-content-secondary dark:text-content-muted">
-              {{ duplicateGroupSize(packet) - 1 }} duplicate{{
-                duplicateGroupSize(packet) - 1 === 1 ? '' : 's'
-              }}
+              {{ t('packets.duplicates', duplicateGroupSize(packet) - 1) }}
             </span>
           </div>
           <!-- Desktop Table View -->
@@ -1341,7 +1348,7 @@ onBeforeUnmount(() => {
                     <span
                       v-if="isPolicyBlockedPacket(packet)"
                       class="inline-flex items-center text-[10px] font-medium text-accent-amber"
-                      title="Policy blocked"
+                      :title="t('packets.policyBlocked')"
                     >
                       <svg
                         class="w-3 h-3"
@@ -1385,15 +1392,14 @@ onBeforeUnmount(() => {
                           d="M19 9l-7 7-7-7"
                         ></path>
                       </svg>
-                      {{ duplicateGroupExpanded(packet) ? 'Hide' : 'Show' }}
-                      details
+                      {{ duplicateGroupExpanded(packet) ? t('packets.hideDetails') : t('packets.showDetails') }}
                     </button>
                   </div>
                   <div
                     v-else-if="isDuplicateGroupRow(packet)"
                     class="mt-1 text-[10px] text-content-secondary dark:text-content-muted"
                   >
-                    Duplicate #{{ getPacketMeta(packet)?.duplicateIndex }}
+                    {{ t('packets.duplicateNumber', { number: getPacketMeta(packet)?.duplicateIndex }) }}
                   </div>
                   <p class="mt-1 text-[10px] text-content-secondary dark:text-content-muted font-mono">
                     RX {{ formatRadioId(packet.rx_radio_id) }}
@@ -1413,7 +1419,7 @@ onBeforeUnmount(() => {
                   <template v-if="getPathInfo(packet)">
                     <div class="flex items-center gap-2">
                       <span class="text-[9px] uppercase tracking-wide text-content-muted font-semibold">
-                        Path
+                        {{ t('packets.path') }}
                       </span>
                       <span class="text-[9px] text-content-muted">
                         {{ formatHopLabel(getPathInfo(packet)!.hops) }}
@@ -1478,9 +1484,9 @@ onBeforeUnmount(() => {
 
           <!-- Mobile Condensed List View -->
           <div class="lg:hidden space-y-2">
-            <div class="mobile-packet-card space-y-3 rounded-[16px] p-4">
+            <div class="mobile-packet-card space-y-3 rounded-[16px] p-3 sm:p-4">
               <!-- Line 1: Type/route + timestamp/status + duplicate icon -->
-              <div class="flex items-start justify-between gap-3">
+              <div class="mobile-packet-header flex items-start justify-between gap-3">
                 <div class="flex items-start gap-3 min-w-0">
                   <div
                     class="w-2 h-2 rounded-full flex-shrink-0 mt-2"
@@ -1502,7 +1508,7 @@ onBeforeUnmount(() => {
                       v-if="isDuplicateGroupRow(packet)"
                       class="text-content-secondary dark:text-content-muted text-[10px] font-medium leading-tight"
                     >
-                      Duplicate #{{ getPacketMeta(packet)?.duplicateIndex }}
+                      {{ t('packets.duplicateNumber', { number: getPacketMeta(packet)?.duplicateIndex }) }}
                     </span>
                     <span
                       v-if="packet.type === 4 && getAdvertNodeName(packet)"
@@ -1515,19 +1521,19 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
 
-                <div class="flex items-start gap-2 flex-shrink-0">
+                <div class="mobile-packet-status flex items-start gap-2">
                   <div class="flex flex-col items-end">
                     <span class="text-content-secondary dark:text-content-muted text-xs">{{
                       formatTime(packet.timestamp)
                     }}</span>
-                    <div class="mt-1 flex items-center gap-1 justify-end">
+                    <div class="mobile-packet-status-message mt-1 flex items-center gap-1">
                       <span class="text-sm font-medium" :class="getStatusClass(packet)">{{
                         getStatusText(packet)
                       }}</span>
                       <span
                         v-if="isPolicyBlockedPacket(packet)"
                         class="inline-flex items-center text-[10px] font-medium text-accent-amber"
-                        title="Policy blocked"
+                        :title="t('packets.policyBlocked')"
                       >
                         <svg
                           class="w-3 h-3"
@@ -1599,9 +1605,9 @@ onBeforeUnmount(() => {
               <!-- Path section -->
               <div class="space-y-2">
                 <div class="flex items-center gap-2">
-                  <span class="text-primary text-xs font-semibold uppercase tracking-wide">Path</span>
+                  <span class="text-primary text-xs font-semibold uppercase tracking-wide">{{ t('packets.path') }}</span>
                   <span class="text-content-muted text-xs">
-                    {{ getPathInfo(packet) ? formatHopLabel(getPathInfo(packet)!.hops) : 'Unknown' }}
+                    {{ getPathInfo(packet) ? formatHopLabel(getPathInfo(packet)!.hops) : t('packets.unknown') }}
                   </span>
                 </div>
                 <template v-if="getPathInfo(packet)">
@@ -1658,7 +1664,7 @@ onBeforeUnmount(() => {
               <div class="pt-3 border-t border-stroke-subtle/70 dark:border-stroke/opacity-heavy">
                 <div class="mobile-metrics-grid grid gap-0">
                   <div class="mobile-metric-cell">
-                    <div class="text-content-muted uppercase tracking-wide text-[10px] mb-1">Size</div>
+                    <div class="text-content-muted uppercase tracking-wide text-[10px] mb-1">{{ t('packets.size') }}</div>
                     <div class="text-content-primary text-base font-semibold">{{ packet.length }}B</div>
                   </div>
                   <div class="mobile-metric-cell">
@@ -1681,7 +1687,7 @@ onBeforeUnmount(() => {
                     </div>
                   </div>
                   <div class="mobile-metric-cell">
-                    <div class="text-content-muted uppercase tracking-wide text-[10px] mb-1">Latency</div>
+                    <div class="text-content-muted uppercase tracking-wide text-[10px] mb-1">{{ t('packets.latency') }}</div>
                     <div class="flex items-center gap-1">
                       <div
                         v-if="Number(packet.tx_delay_ms) > 0 && packet.transmitted"
@@ -1718,10 +1724,8 @@ onBeforeUnmount(() => {
     >
       <div class="flex items-center gap-4 pagination-info">
         <span class="text-content-secondary dark:text-content-muted text-sm">
-          Showing {{ (currentPage - 1) * itemsPerPage + 1 }} -
-          {{ Math.min(currentPage * itemsPerPage, filteredPacketGroups.length) }}
-          of {{ filteredPacketGroups.length }} hash groups
-          <span class="text-xs">({{ filteredPackets.length }} packets)</span>
+          {{ t('packets.showingGroups', { first: (currentPage - 1) * itemsPerPage + 1, last: Math.min(currentPage * itemsPerPage, filteredPacketGroups.length), total: filteredPacketGroups.length }) }}
+          <span class="text-xs">({{ t('packets.packetCount', filteredPackets.length) }})</span>
         </span>
 
         <!-- Load More Records Button -->
@@ -1738,11 +1742,11 @@ onBeforeUnmount(() => {
             }"
           >
             {{
-              isLoadingMore ? 'Loading...' : `Load ${Math.min(200, maxLimit - currentLimit)} more`
+              isLoadingMore ? t('common.loading') : t('packets.loadMore', { count: Math.min(200, maxLimit - currentLimit) })
             }}
           </button>
           <span class="text-content-secondary dark:text-content-muted text-xs load-more-count"
-            >({{ currentLimit }}/{{ maxLimit }} max)</span
+            >{{ t('packets.maxRecords', { current: currentLimit, max: maxLimit }) }}</span
           >
         </div>
       </div>
@@ -1751,6 +1755,7 @@ onBeforeUnmount(() => {
         <!-- Previous Page Button -->
         <button
           @click="currentPage = currentPage - 1"
+          :aria-label="t('packets.previous')"
           :disabled="currentPage <= 1"
           class="glass-card border rounded-[10px] px-3 py-2 text-sm transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-primary/opacity-medium prev-next-btn"
           :class="{
@@ -1760,7 +1765,7 @@ onBeforeUnmount(() => {
               currentPage > 1,
           }"
         >
-          <span class="hidden sm:inline">Previous</span>
+          <span class="hidden sm:inline">{{ t('packets.previous') }}</span>
           <span class="sm:hidden">‹</span>
         </button>
 
@@ -1820,6 +1825,7 @@ onBeforeUnmount(() => {
         <!-- Next Page Button -->
         <button
           @click="currentPage = currentPage + 1"
+          :aria-label="t('packets.next')"
           :disabled="currentPage >= totalPages"
           class="glass-card border rounded-[10px] px-3 py-2 text-sm transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-primary/opacity-medium prev-next-btn"
           :class="{
@@ -1829,7 +1835,7 @@ onBeforeUnmount(() => {
               currentPage < totalPages,
           }"
         >
-          <span class="hidden sm:inline">Next</span>
+          <span class="hidden sm:inline">{{ t('packets.next') }}</span>
           <span class="sm:inline">›</span>
         </button>
       </div>
@@ -1842,17 +1848,17 @@ onBeforeUnmount(() => {
     >
       <div class="flex items-center gap-4">
         <span class="text-content-secondary dark:text-content-muted text-sm">
-          Showing {{ filteredPackets.length }} packets
+          {{ t('packets.showingPackets', { count: filteredPackets.length }) }}
         </span>
         <span class="text-content-secondary dark:text-content-muted text-xs">•</span>
         <button
           @click="loadMoreRecords"
           class="glass-card border border-primary rounded-[8px] px-4 py-2 text-sm text-primary hover:bg-primary/opacity-light transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-primary/opacity-medium"
         >
-          Load {{ Math.min(200, maxLimit - currentLimit) }} more records
+          {{ t('packets.loadRecords', { count: Math.min(200, maxLimit - currentLimit) }) }}
         </button>
         <span class="text-content-secondary dark:text-content-muted text-xs"
-          >({{ currentLimit }}/{{ maxLimit }} max)</span
+          >{{ t('packets.maxRecords', { current: currentLimit, max: maxLimit }) }}</span
         >
       </div>
     </div>
@@ -1864,7 +1870,7 @@ onBeforeUnmount(() => {
     >
       <div class="flex items-center gap-2">
         <Spinner size="sm" />
-        <span class="text-primary text-sm">Loading more records...</span>
+        <span class="text-primary text-sm">{{ t('packets.loadingMore') }}</span>
       </div>
     </div>
   </div>
@@ -1995,6 +2001,7 @@ onBeforeUnmount(() => {
   );
 }
 .mobile-packet-card {
+  overflow-wrap: anywhere;
   border: 1px solid color-mix(in srgb, var(--color-primary) 30%, var(--color-border-subtle));
   background: linear-gradient(
     142deg,
@@ -2005,6 +2012,30 @@ onBeforeUnmount(() => {
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 24%, transparent),
     0 10px 24px color-mix(in srgb, var(--color-background) 45%, transparent);
+}
+
+.mobile-packet-header {
+  flex-direction: column;
+}
+
+.mobile-packet-status {
+  width: 100%;
+  min-width: 0;
+  justify-content: space-between;
+}
+
+.mobile-packet-status > div {
+  min-width: 0;
+  align-items: flex-start;
+}
+
+.mobile-packet-status-message {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.mobile-packet-status > button {
+  flex-shrink: 0;
 }
 
 .mobile-path-chip {

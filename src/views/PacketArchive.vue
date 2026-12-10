@@ -6,6 +6,6 @@ defineOptions({ name: 'PacketArchiveView' });
 
 <template>
   <div class="space-y-4">
-    <PacketTable mode="archive" title="Packet Archive" :default-hours="24" />
+    <PacketTable mode="archive" :default-hours="24" />
   </div>
 </template>
