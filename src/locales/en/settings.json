@@ -236,7 +236,7 @@
     "invalidJsonFile": "Invalid JSON file.",
     "configurationImported": "Configuration imported.",
     "importFailed": "Import failed",
-    "importedRestart": "{message} A service restart is required for radio changes to take effect.",
+    "importedRestart": "{message} A service restart is required for the imported settings to take effect.",
     "insecureHelp": "This page is served over {http}, not HTTPS. Exported data (including identity keys) will be transmitted in {plainText}. Only use these features on a trusted local network.",
     "redactedExportHelp": "Download the current configuration as a JSON file. Passwords, JWT secrets, and identity keys are {redacted}. Safe to share or use as a template for other devices.",
     "fullBackupHelp": "Download a complete backup including {secrets}. Required for restoring to a new device or recovering from a failed SD card.",
