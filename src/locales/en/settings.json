@@ -655,7 +655,16 @@
     "appliedToTheModemOnSaveWithoutA": "Applied to the modem on Save, without a restart.",
     "thisRadioReportsNoFrontEndControlsThey": "This radio reports no front-end controls. They need MeshCore KISS firmware v2 or newer, or openHop modem firmware with RF front-end support, and FEM gain also needs a board that exposes it.",
     "agcResetInterval": "AGC Reset Interval",
-    "notAvailableOnThisBoard": "Not available on this board"
+    "notAvailableOnThisBoard": "Not available on this board",
+    "externalFrontEndReceiveAmplifier": "External front-end receive amplifier",
+    "externalFrontEndTransmitAmplifier": "External front-end transmit amplifier",
+    "appliedTheRadioSetTheAgcReset": "Applied. The radio set the AGC reset interval to {p0} s.",
+    "appliedToTheRadio": "Applied to the radio.",
+    "liveTuning": "Live tuning",
+    "appliesImmediately": "Applies immediately",
+    "sentToTheModemAsYouChangeIt": "Sent to the modem as you change it and saved once the modem confirms. No restart.",
+    "runningValue": "running: {p0}",
+    "liveTuningValue": "Live tuning: {p0}"
   },
   "RadioHardwareSettings": {
     "linuxSpidevSystemGpio": "Linux spidev + system GPIO",
@@ -815,7 +824,93 @@
     "ch341LocationRequired": "Hardware for radio \"{p0}\" (sx1262_ch341): with {p1} CH341 radios, set USB bus/address or serial_number so each adapter is unique. Pin numbers are per-adapter (both may use CS=0 once devices differ).",
     "airHelp": "Frequency / SF / bandwidth / power for {radio} only (not shared with other radios). Pick a preset or edit manually.",
     "hardwareHelp": "Board type, GPIO / SPI / USB / serial for {radio} only. Each radio must use distinct pins or adapters.",
-    "selectedRadioHelp": "Both {air} and {hardware} below apply only to this radio. Switch radios to configure the other one before Save."
+    "selectedRadioHelp": "Both {air} and {hardware} below apply only to this radio. Switch radios to configure the other one before Save.",
+    "fields": {
+      "radio_type": "Radio type",
+      "radio": {
+        "frequency": "Frequency",
+        "bandwidth": "Bandwidth",
+        "spreading_factor": "Spreading factor",
+        "coding_rate": "Coding rate",
+        "tx_power": "TX power",
+        "preamble_length": "Preamble"
+      },
+      "kiss": {
+        "port": "Serial port",
+        "baud_rate": "Baud rate"
+      },
+      "modem_usb": {
+        "port": "Serial port",
+        "baudrate": "Baud rate"
+      },
+      "modem_tcp": {
+        "host": "Host",
+        "port": "Port",
+        "token": "TCP token"
+      },
+      "sx1262": {
+        "bus_id": "SPI bus",
+        "cs_id": "SPI CS",
+        "cs_pin": "CS pin",
+        "reset_pin": "Reset pin",
+        "busy_pin": "Busy pin",
+        "irq_pin": "IRQ pin",
+        "txen_pin": "TX enable pin",
+        "rxen_pin": "RX enable pin",
+        "en_pin": "Power enable pin",
+        "en_pins": "Power enable pins",
+        "txled_pin": "TX LED pin",
+        "rxled_pin": "RX LED pin",
+        "use_dio2_rf": "DIO2 RF switch",
+        "use_dio3_tcxo": "DIO3 TCXO",
+        "dio3_tcxo_voltage": "TCXO voltage",
+        "is_waveshare": "Waveshare board"
+      },
+      "ch341": {
+        "vid": "CH341 VID",
+        "pid": "CH341 PID",
+        "bus": "USB bus",
+        "address": "USB address",
+        "serial_number": "USB serial"
+      }
+    },
+    "saveOrDiscardBeforeAddingASecondRadio": "Save or discard your changes before adding a second radio.",
+    "tokenSet": "set",
+    "txMode": "TX mode",
+    "originatedTraffic": "Originated traffic",
+    "removeTheSecondRadio": "Remove the second radio",
+    "backToOneRadio": "back to one radio",
+    "setUpMultiRadio": "Set up multi-radio",
+    "addRadioValue": "Add radio {p0}",
+    "removeRadioValue": "Remove radio {p0}",
+    "radioSetup": "Radio setup",
+    "edited": "edited",
+    "routing": "Routing",
+    "multiRadioIntro": "{p0} radios on one fabric. Live tuning applies immediately; channel, connection and routing changes are saved together and take effect after a restart.",
+    "singleRadioIntro": "The radio this repeater uses. Live tuning applies immediately; connection changes are saved and take effect after a restart.",
+    "newMultiRadioSetupNotSavedYet": "New multi-radio setup, not saved yet. Give each radio its own hardware (distinct GPIO, USB adapter or serial port), choose how they share traffic under Routing, then save.",
+    "savingGoesBackToASingleRadio": "Saving goes back to a single radio. Discard to keep the current radios.",
+    "radios": "Radios",
+    "defaultTxBadge": "Default TX",
+    "needsHardwareSettings": "Needs hardware settings",
+    "newRadioId": "New radio id",
+    "newRadioIdPlaceholder": "new radio id",
+    "fabric": "Fabric",
+    "defaultTxValue": "default TX {p0}",
+    "goBackToOneRadio": "Go back to one radio",
+    "makeDefaultTx": "Make default TX",
+    "removeRadio": "Remove radio",
+    "channel": "Channel",
+    "preset": "Preset",
+    "custom": "Custom",
+    "connection": "Connection",
+    "noneTheModemAcceptsAnyClient": "None — the modem accepts any client",
+    "nativeSpiCsShort": "-1 = native SPI CS",
+    "addASecondRadio": "Add a second radio",
+    "runTwoRadiosOnOneFabric": "Run two radios on one fabric, on the same channel or as a backhaul on another band.",
+    "takesEffectAfterARestart": "Takes effect after a restart",
+    "restartToApply": "Restart to apply",
+    "customSerialDevicePath": "Custom serial device path"
   },
   "RadioSettings": {
     "notSet": "Not set",

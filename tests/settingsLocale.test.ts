@@ -28,7 +28,7 @@ vi.mock('@/composables/useUnsavedChanges', () => ({
 
 describe('settings locale changes', () => {
   beforeEach(() => vi.clearAllMocks());
-  it('updates live controls and hints without resetting a draft or contacting the modem', async () => {
+  it('updates live controls and hints without resetting a typed value or contacting the modem', async () => {
     api.getRadioFrontend.mockResolvedValue({
       success: true,
       data: {
@@ -38,24 +38,20 @@ describe('settings locale changes', () => {
         configured: {},
       },
     });
-    const wrapper = mount(RadioFrontendSettings, { props: { editing: false } });
+    const wrapper = mount(RadioFrontendSettings);
     await flushPromises();
-    await wrapper.setProps({ editing: true });
-    await wrapper.get('[data-testid="frontend-agc-input"]').setValue(80);
-    await wrapper.get('[data-testid="frontend-rx_boosted_gain-input"]').setValue('off');
+    const agc = wrapper.get('[data-testid="frontend-agc-input"]');
+    (agc.element as HTMLInputElement).value = '80';
+    await agc.trigger('input');
     expect(wrapper.text()).toContain('Radio RX Boosted Gain');
+    expect(wrapper.get('[data-testid="frontend-rx_boosted_gain"]').text()).toContain('On');
     setLocale('de');
     await nextTick();
     expect(wrapper.text()).toContain('Verstärkte RX-Verstärkung');
+    expect(wrapper.text()).toContain('Live-Abstimmung');
     expect(wrapper.get('[data-testid="frontend-agc-hint"]').text()).toContain('Sekunden');
-    expect(wrapper.get('[data-testid="frontend-rx_boosted_gain-input"]').text()).toContain('Aus');
-    expect(
-      (wrapper.get('[data-testid="frontend-agc-input"]').element as HTMLInputElement).value,
-    ).toBe('80');
-    expect(
-      (wrapper.get('[data-testid="frontend-rx_boosted_gain-input"]').element as HTMLSelectElement)
-        .value,
-    ).toBe('off');
+    expect(wrapper.get('[data-testid="frontend-rx_boosted_gain"]').text()).toContain('Ein');
+    expect((agc.element as HTMLInputElement).value).toBe('80');
     expect(api.getRadioFrontend).toHaveBeenCalledTimes(1);
     expect(api.setRadioFrontend).not.toHaveBeenCalled();
     wrapper.unmount();
@@ -70,19 +66,22 @@ describe('settings locale changes', () => {
         configured: {},
       },
     });
-    const wrapper = mount(RadioFrontendSettings, { props: { editing: false } });
+    const wrapper = mount(RadioFrontendSettings);
     await flushPromises();
-    await wrapper.setProps({ editing: true });
-    await wrapper.get('[data-testid="frontend-agc-input"]').setValue(5000);
-    const card = wrapper.vm as unknown as { validate(): string; apply(): Promise<boolean> };
-    expect(card.validate()).toContain('whole number of seconds');
+    const agc = wrapper.get('[data-testid="frontend-agc-input"]');
+    await agc.setValue(5000);
+    await agc.trigger('change');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="frontend-error"]').text()).toContain('whole number of seconds');
     setLocale('de');
     await nextTick();
     expect(wrapper.get('[data-testid="frontend-error"]').text()).toContain('ganze Anzahl');
-    await wrapper.get('[data-testid="frontend-agc-input"]').setValue(80);
     const diagnostic = 'settings.RadioFrontendSettings.failedToApplyRfFrontEndSettings';
     api.setRadioFrontend.mockResolvedValue({ success: false, error: diagnostic });
-    expect(await card.apply()).toBe(false);
+    await agc.setValue(80);
+    await agc.trigger('change');
+    await flushPromises();
+    expect(api.setRadioFrontend).toHaveBeenCalledTimes(1);
     setLocale('en');
     await nextTick();
     expect(wrapper.get('[data-testid="frontend-error"]').text()).toBe(diagnostic);
