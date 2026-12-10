@@ -116,7 +116,7 @@ type DeleteIdentityResponse = EndpointApiResponse<
 type SendRoomServerAdvertResponse = EndpointApiResponse<
   (typeof generatedApiClient)['sendRoomServerAdvert']['sendRoomServerAdvertCreate']
 >;
-type ImportConfigResponse = EndpointApiResponse<
+type ImportConfigResponse = GeneratedEndpointData<
   (typeof generatedApiClient)['configImport']['configImportCreate']
 >;
 export type LbtDiagnosticsApiResponse = EndpointApiResponse<
