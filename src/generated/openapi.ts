@@ -10,6 +10,360 @@
  * ---------------------------------------------------------------
  */
 
+export interface MCPActivityEntry {
+  /**
+   * @format int64
+   * @min 1
+   */
+  id: number;
+  /** Unix seconds at request admission, retaining fractional precision; recording_state reports durability. */
+  created_at: number;
+  /** Unix seconds of the captured metadata/outcome update, retaining fractional precision. */
+  updated_at: number;
+  /**
+   * Verified dedicated grant identifier when actor_verified is true; otherwise the fixed unverified-client sentinel. Never a bearer secret.
+   * @maxLength 128
+   */
+  actor_id: string;
+  /** @maxLength 128 */
+  actor_name: string;
+  actor_verified: boolean;
+  kind: 'read' | 'control' | 'protocol' | 'transport';
+  /** Fixed known operation label; unknown client-supplied names are never retained. */
+  tool:
+    | 'apply_radio_changes'
+    | 'get_neighbor_links'
+    | 'get_radio_capabilities'
+    | 'get_radio_configuration'
+    | 'get_radio_diagnostics'
+    | 'get_repeater_settings'
+    | 'get_repeater_status'
+    | 'get_sensor_readings'
+    | 'get_traffic_summary'
+    | 'http.connect'
+    | 'http.delete'
+    | 'http.get'
+    | 'http.head'
+    | 'http.options'
+    | 'http.other'
+    | 'http.patch'
+    | 'http.post'
+    | 'http.put'
+    | 'http.trace'
+    | 'mcp.cancelled'
+    | 'mcp.complete'
+    | 'mcp.discover'
+    | 'mcp.initialize'
+    | 'mcp.initialized'
+    | 'mcp.invalid_request'
+    | 'mcp.logging_level'
+    | 'mcp.ping'
+    | 'mcp.progress'
+    | 'mcp.prompts_get'
+    | 'mcp.prompts_list'
+    | 'mcp.resource_templates_list'
+    | 'mcp.resources_list'
+    | 'mcp.resources_read'
+    | 'mcp.resources_subscribe'
+    | 'mcp.resources_unsubscribe'
+    | 'mcp.response'
+    | 'mcp.roots_changed'
+    | 'mcp.tools_list'
+    | 'mcp.unknown_method'
+    | 'mcp.unknown_tool'
+    | 'preview_radio_changes'
+    | 'query_packets'
+    | 'restart_repeater'
+    | 'send_advert'
+    | 'set_duty_cycle'
+    | 'set_repeater_mode'
+    | 'update_radio_settings'
+    | 'update_repeater_settings';
+  /** @maxItems 32 */
+  targets: string[];
+  summary: string[];
+  status:
+    | 'completed'
+    | 'applied'
+    | 'saved'
+    | 'accepted'
+    | 'scheduled'
+    | 'rejected'
+    | 'failed'
+    | 'unknown';
+  saved: boolean | null;
+  applied: boolean | null;
+  scheduled: boolean | null;
+  restart_required: boolean;
+  error_code: string | null;
+  /** Durability of every field in this displayed row; pending activity is visible in bounded RAM and may be lost on power loss. */
+  recording_state: 'pending' | 'durable' | 'uncertain';
+}
+
+export interface MCPActivityResponse {
+  success: boolean;
+  data: {
+    /** In-memory recording evidence for this listener lifetime, not a guarantee of lossless history. Null availability means no observation; the count includes failed admission or unconfirmed final writes and resets with the listener. */
+    recording: {
+      available: boolean | null;
+      /**
+       * @min 0
+       * @max 2147483647
+       */
+      unconfirmed_requests: number;
+      basis: 'current-listener';
+      /** Present only while an owned buffering listener exists; owner GET never starts a writer. */
+      buffered?: true;
+      /**
+       * @min 0
+       * @max 256
+       */
+      pending_requests?: number;
+      /**
+       * Healthy oldest-dirty flush target, not a hard power-loss bound.
+       * @min 0
+       */
+      flush_interval_seconds?: number;
+      /** @min 0 */
+      oldest_pending_age_seconds?: number;
+      failure_code?: 'temporarily_unavailable' | 'state_invalid' | null;
+      /**
+       * Nonsecret listener-buffer generation; discard pending pages/cursors when it changes.
+       * @maxLength 128
+       */
+      generation?: string;
+    };
+    /** @maxItems 50 */
+    entries: MCPActivityEntry[];
+    has_more: boolean;
+    /**
+     * @format int64
+     * @min 1
+     */
+    next_before_id: number | null;
+  };
+}
+
+export interface MCPAgentToken {
+  id: string;
+  /** @maxLength 128 */
+  name: string;
+  access: 'read_only' | 'read_write';
+  scope: 'openhop:read' | 'openhop:read openhop:write';
+  /**
+   * UTC Unix seconds; fractional precision is valid
+   * @format double
+   */
+  created_at: number;
+  /**
+   * UTC Unix seconds
+   * @format double
+   */
+  expires_at: number;
+  /**
+   * UTC Unix seconds, or null before first use
+   * @format double
+   */
+  last_used_at: number | null;
+}
+
+export interface MCPRuntime {
+  state: 'disabled' | 'starting' | 'running' | 'failed' | 'stopping' | 'stopped' | 'unavailable';
+  reason: string;
+  effective_endpoint: string | null;
+  restart_required: boolean;
+}
+
+/** Safe desired-state settings from YAML. Enablement remains YAML-only. The owner connection editor can save only host/public_url and requires restart. Raw agent tokens are runtime state, never configuration fields. */
+export interface MCPSettings {
+  /** @default false */
+  enabled?: boolean;
+  /**
+   * Native listener bind address; MCP enforces local-network socket-peer admission
+   * @default "0.0.0.0"
+   */
+  host?: string;
+  /**
+   * @min 1
+   * @max 65535
+   * @default 8001
+   */
+  port?: number;
+  /** @default "/mcp" */
+  path?: string;
+  /**
+   * Optional canonical agent-reachable MCP URL override. Empty means automatic local-LAN detection at startup; runtime.effective_endpoint is the current usable URL. The setting name does not imply public hosting.
+   * @maxLength 2048
+   * @default ""
+   */
+  public_url?: string;
+  /**
+   * Optional extra actual LAN socket-peer prefixes; IPv4 /8-/32 or IPv6 /16-/128, excluding unspecified/multicast networks. Built-in private, loopback and CGNAT ranges are already admitted. Not a WAN forwarding allowance.
+   * @maxItems 64
+   * @default []
+   */
+  additional_lan_cidrs?: string[];
+  /**
+   * @maxItems 64
+   * @default []
+   */
+  allowed_origins?: string[];
+  permissions?: MCPPermissionsConfig;
+  limits?: MCPLimitsConfig;
+}
+
+export interface MCPSettingsResponse {
+  success: boolean;
+  data: {
+    /** Safe desired-state settings from YAML. Enablement remains YAML-only. The owner connection editor can save only host/public_url and requires restart. Raw agent tokens are runtime state, never configuration fields. */
+    settings: MCPSettings;
+    runtime: MCPRuntime;
+  };
+}
+
+export interface MCPConnectionSaveResponse {
+  success: boolean;
+  error?: string;
+  error_code?: string;
+  data: {
+    /** Safe desired-state settings from YAML. Enablement remains YAML-only. The owner connection editor can save only host/public_url and requires restart. Raw agent tokens are runtime state, never configuration fields. */
+    settings: MCPSettings;
+    runtime: MCPRuntime;
+    /** Known persistence, not proof that a service restart occurred. Can be true in a save_unconfirmed error result. */
+    saved: boolean;
+  };
+}
+
+export interface ConfigImportRequest {
+  /** Supported sections merge shallowly; nested MCP permissions/limits mappings replace their previous mappings. */
+  config: {
+    mcp?: MCPConfig;
+    [key: string]: any;
+  };
+  /**
+   * Legacy request field; does not automatically restart MCP. Inspect restart_required and restart explicitly.
+   * @default false
+   */
+  restart_after?: boolean;
+}
+
+export interface ConfigImportResult {
+  success: boolean;
+  saved?: boolean;
+  message?: string;
+  /** MCP validation exposes only a safe field/rule diagnostic. */
+  error?: string;
+  /** Stable invalid_mcp_* field code for MCP validation failures. */
+  error_code?: string;
+  sections_updated?: string[];
+  /** True for imported MCP settings; saved desired state is not applied to the running listener. */
+  restart_required?: boolean;
+}
+
+/** Safe loaded-YAML opt-in plus optional-listener lifecycle and effective validated endpoint/groups. No credentials or raw exceptions. */
+export interface MCPHealth {
+  /**
+   * True only when mcp.enabled is explicitly true in the loaded YAML configuration. Controls WebUI tab visibility independently of listener readiness.
+   * @default false
+   */
+  enabled: boolean;
+  state: 'disabled' | 'starting' | 'running' | 'failed' | 'stopping' | 'stopped';
+  reason:
+    | 'disabled'
+    | 'starting'
+    | 'ready'
+    | 'invalid_config'
+    | 'missing_dependency'
+    | 'startup_failed'
+    | 'bind_failed'
+    | 'auth_state_unavailable'
+    | 'listener_failed'
+    | 'listener_stopped'
+    | 'startup_cancelled'
+    | 'resource_close_failed'
+    | 'stopping'
+    | 'stopped';
+  /** Validated agent connection URL of the currently running listener, automatically resolved or explicitly overridden; null otherwise. */
+  effective_endpoint: string | null;
+  /** @maxItems 1 */
+  capability_groups: 'monitoring'[];
+}
+
+export type MCPConfig = MCPSettings;
+
+export interface MCPPermissionsConfig {
+  /**
+   * Enables authenticated MCP tool admission. Write tools additionally require a Read/write token.
+   * @default true
+   */
+  monitoring?: boolean;
+}
+
+export interface MCPLimitsConfig {
+  /**
+   * @min 1
+   * @max 32
+   * @default 4
+   */
+  max_concurrent_calls?: number;
+  /**
+   * @min 0
+   * @max 128
+   * @default 4
+   */
+  max_pending_calls?: number;
+  /**
+   * @min 1
+   * @max 120
+   * @default 15
+   */
+  request_timeout_seconds?: number;
+  /**
+   * @min 1
+   * @max 60
+   * @default 8
+   */
+  auth_request_timeout_seconds?: number;
+  /**
+   * @min 1
+   * @max 32
+   * @default 4
+   */
+  max_concurrent_auth_requests?: number;
+  /**
+   * @min 1
+   * @max 4096
+   * @default 128
+   */
+  max_agent_tokens?: number;
+  /**
+   * Hard release ceiling for returned monitoring rows.
+   * @min 1
+   * @max 200
+   * @default 200
+   */
+  max_rows?: number;
+  /**
+   * Maximum query duration, not a guarantee of retained history.
+   * @min 1
+   * @max 168
+   * @default 168
+   */
+  max_history_hours?: number;
+  /**
+   * @min 1024
+   * @max 1048576
+   * @default 65536
+   */
+  max_request_bytes?: number;
+  /**
+   * @min 1024
+   * @max 1048576
+   * @default 65536
+   */
+  max_response_bytes?: number;
+}
+
 export interface ReleaseNotes {
   schema_version: 1;
   /** Stable identifier persisted as seen by the browser */
@@ -150,15 +504,10 @@ export interface SensorMetricDescriptor {
   data_key: string;
   label: string;
   unit: string | null;
-  kind: "number" | "boolean";
-  category: "measurement" | "diagnostic" | "configuration" | "status";
+  kind: 'number' | 'boolean';
+  category: 'measurement' | 'diagnostic' | 'configuration' | 'status';
   available: boolean;
-  reason?:
-    | "null"
-    | "missing"
-    | "source_unavailable"
-    | "invalid"
-    | "read_failed";
+  reason?: 'null' | 'missing' | 'source_unavailable' | 'invalid' | 'read_failed';
 }
 
 export interface SensorReading {
@@ -210,13 +559,7 @@ export interface PluginStatus {
   name?: string;
   version?: string;
   enabled?: boolean;
-  state?:
-    | "DISABLED"
-    | "STOPPED"
-    | "STARTING"
-    | "RUNNING"
-    | "STOPPING"
-    | "FAILED";
+  state?: 'DISABLED' | 'STOPPED' | 'STARTING' | 'RUNNING' | 'STOPPING' | 'FAILED';
   pid?: number | null;
   has_runtime?: boolean;
   has_ui?: boolean;
@@ -284,6 +627,8 @@ export interface ErrorResponse {
   success?: boolean;
   /** Error message */
   error?: string;
+  /** Optional stable machine-readable error code */
+  error_code?: string;
 }
 
 export interface NeighborScopeRecord {
@@ -292,7 +637,7 @@ export interface NeighborScopeRecord {
   /** Epoch seconds of the answer `scopes` came from */
   responded_at?: number | null;
   /** Outcome of the most recent query */
-  status: "responded" | "timeout" | "send_failed";
+  status: 'responded' | 'timeout' | 'send_failed';
   /** Epoch seconds of the most recent query */
   queried_at: number;
 }
@@ -874,7 +1219,7 @@ export interface Identity {
    * - room_server: Room server for group chat
    * @example "room_server"
    */
-  type: "repeater" | "room_server";
+  type: 'repeater' | 'room_server';
   /**
    * 1-byte identity hash (used in radio packets)
    * @pattern ^0x[0-9a-fA-F]{2}$
@@ -938,7 +1283,7 @@ export interface ACLClient {
    * - guest: Base telemetry only (repeater guests, read-only logins)
    * @example "admin"
    */
-  permissions: "admin" | "read_write" | "read_only" | "guest";
+  permissions: 'admin' | 'read_write' | 'read_only' | 'guest';
   /**
    * Unix timestamp of last activity
    * @example 1766065148
@@ -963,7 +1308,7 @@ export interface ACLClient {
    * Type of identity
    * @example "room_server"
    */
-  identity_type?: "repeater" | "room_server";
+  identity_type?: 'repeater' | 'room_server';
   /**
    * Hash of the identity
    * @pattern ^0x[0-9a-fA-F]{2}$
@@ -1000,9 +1345,9 @@ export interface ACLClient {
 }
 
 export type QueryParamsType = Record<string | number, any>;
-export type ResponseFormat = keyof Omit<Body, "body" | "bodyUsed">;
+export type ResponseFormat = keyof Omit<Body, 'body' | 'bodyUsed'>;
 
-export interface FullRequestParams extends Omit<RequestInit, "body"> {
+export interface FullRequestParams extends Omit<RequestInit, 'body'> {
   /** set parameter to `true` for call `securityWorker` for this request */
   secure?: boolean;
   /** request path */
@@ -1021,22 +1366,18 @@ export interface FullRequestParams extends Omit<RequestInit, "body"> {
   cancelToken?: CancelToken;
 }
 
-export type RequestParams = Omit<
-  FullRequestParams,
-  "body" | "method" | "query" | "path"
->;
+export type RequestParams = Omit<FullRequestParams, 'body' | 'method' | 'query' | 'path'>;
 
 export interface ApiConfig<SecurityDataType = unknown> {
   baseUrl?: string;
-  baseApiParams?: Omit<RequestParams, "baseUrl" | "cancelToken" | "signal">;
+  baseApiParams?: Omit<RequestParams, 'baseUrl' | 'cancelToken' | 'signal'>;
   securityWorker?: (
     securityData: SecurityDataType | null,
   ) => Promise<RequestParams | void> | RequestParams | void;
   customFetch?: typeof fetch;
 }
 
-export interface HttpResponse<D extends unknown, E extends unknown = unknown>
-  extends Response {
+export interface HttpResponse<D extends unknown, E extends unknown = unknown> extends Response {
   data: D;
   error: E;
 }
@@ -1044,26 +1385,25 @@ export interface HttpResponse<D extends unknown, E extends unknown = unknown>
 type CancelToken = Symbol | string | number;
 
 export enum ContentType {
-  Json = "application/json",
-  JsonApi = "application/vnd.api+json",
-  FormData = "multipart/form-data",
-  UrlEncoded = "application/x-www-form-urlencoded",
-  Text = "text/plain",
+  Json = 'application/json',
+  JsonApi = 'application/vnd.api+json',
+  FormData = 'multipart/form-data',
+  UrlEncoded = 'application/x-www-form-urlencoded',
+  Text = 'text/plain',
 }
 
 export class HttpClient<SecurityDataType = unknown> {
-  public baseUrl: string = "/api";
+  public baseUrl: string = '/api';
   private securityData: SecurityDataType | null = null;
-  private securityWorker?: ApiConfig<SecurityDataType>["securityWorker"];
+  private securityWorker?: ApiConfig<SecurityDataType>['securityWorker'];
   private abortControllers = new Map<CancelToken, AbortController>();
-  private customFetch = (...fetchParams: Parameters<typeof fetch>) =>
-    fetch(...fetchParams);
+  private customFetch = (...fetchParams: Parameters<typeof fetch>) => fetch(...fetchParams);
 
   private baseApiParams: RequestParams = {
-    credentials: "same-origin",
+    credentials: 'same-origin',
     headers: {},
-    redirect: "follow",
-    referrerPolicy: "no-referrer",
+    redirect: 'follow',
+    referrerPolicy: 'no-referrer',
   };
 
   constructor(apiConfig: ApiConfig<SecurityDataType> = {}) {
@@ -1076,7 +1416,7 @@ export class HttpClient<SecurityDataType = unknown> {
 
   protected encodeQueryParam(key: string, value: any) {
     const encodedKey = encodeURIComponent(key);
-    return `${encodedKey}=${encodeURIComponent(typeof value === "number" ? value : `${value}`)}`;
+    return `${encodedKey}=${encodeURIComponent(typeof value === 'number' ? value : `${value}`)}`;
   }
 
   protected addQueryParam(query: QueryParamsType, key: string) {
@@ -1085,41 +1425,37 @@ export class HttpClient<SecurityDataType = unknown> {
 
   protected addArrayQueryParam(query: QueryParamsType, key: string) {
     const value = query[key];
-    return value.map((v: any) => this.encodeQueryParam(key, v)).join("&");
+    return value.map((v: any) => this.encodeQueryParam(key, v)).join('&');
   }
 
   protected toQueryString(rawQuery?: QueryParamsType): string {
     const query = rawQuery || {};
-    const keys = Object.keys(query).filter(
-      (key) => "undefined" !== typeof query[key],
-    );
+    const keys = Object.keys(query).filter((key) => 'undefined' !== typeof query[key]);
     return keys
       .map((key) =>
         Array.isArray(query[key])
           ? this.addArrayQueryParam(query, key)
           : this.addQueryParam(query, key),
       )
-      .join("&");
+      .join('&');
   }
 
   protected addQueryParams(rawQuery?: QueryParamsType): string {
     const queryString = this.toQueryString(rawQuery);
-    return queryString ? `?${queryString}` : "";
+    return queryString ? `?${queryString}` : '';
   }
 
   private contentFormatters: Record<ContentType, (input: any) => any> = {
     [ContentType.Json]: (input: any) =>
-      input !== null && (typeof input === "object" || typeof input === "string")
+      input !== null && (typeof input === 'object' || typeof input === 'string')
         ? JSON.stringify(input)
         : input,
     [ContentType.JsonApi]: (input: any) =>
-      input !== null && (typeof input === "object" || typeof input === "string")
+      input !== null && (typeof input === 'object' || typeof input === 'string')
         ? JSON.stringify(input)
         : input,
     [ContentType.Text]: (input: any) =>
-      input !== null && typeof input !== "string"
-        ? JSON.stringify(input)
-        : input,
+      input !== null && typeof input !== 'string' ? JSON.stringify(input) : input,
     [ContentType.FormData]: (input: any) => {
       if (input instanceof FormData) {
         return input;
@@ -1131,7 +1467,7 @@ export class HttpClient<SecurityDataType = unknown> {
           key,
           property instanceof Blob
             ? property
-            : typeof property === "object" && property !== null
+            : typeof property === 'object' && property !== null
               ? JSON.stringify(property)
               : `${property}`,
         );
@@ -1141,10 +1477,7 @@ export class HttpClient<SecurityDataType = unknown> {
     [ContentType.UrlEncoded]: (input: any) => this.toQueryString(input),
   };
 
-  protected mergeRequestParams(
-    params1: RequestParams,
-    params2?: RequestParams,
-  ): RequestParams {
+  protected mergeRequestParams(params1: RequestParams, params2?: RequestParams): RequestParams {
     return {
       ...this.baseApiParams,
       ...params1,
@@ -1157,9 +1490,7 @@ export class HttpClient<SecurityDataType = unknown> {
     };
   }
 
-  protected createAbortSignal = (
-    cancelToken: CancelToken,
-  ): AbortSignal | undefined => {
+  protected createAbortSignal = (cancelToken: CancelToken): AbortSignal | undefined => {
     if (this.abortControllers.has(cancelToken)) {
       const abortController = this.abortControllers.get(cancelToken);
       if (abortController) {
@@ -1194,7 +1525,7 @@ export class HttpClient<SecurityDataType = unknown> {
     ...params
   }: FullRequestParams): Promise<HttpResponse<T, E>> => {
     const secureParams =
-      ((typeof secure === "boolean" ? secure : this.baseApiParams.secure) &&
+      ((typeof secure === 'boolean' ? secure : this.baseApiParams.secure) &&
         this.securityWorker &&
         (await this.securityWorker(this.securityData))) ||
       {};
@@ -1204,23 +1535,15 @@ export class HttpClient<SecurityDataType = unknown> {
     const responseFormat = format || requestParams.format;
 
     return this.customFetch(
-      `${baseUrl || this.baseUrl || ""}${path}${queryString ? `?${queryString}` : ""}`,
+      `${baseUrl || this.baseUrl || ''}${path}${queryString ? `?${queryString}` : ''}`,
       {
         ...requestParams,
         headers: {
           ...(requestParams.headers || {}),
-          ...(type && type !== ContentType.FormData
-            ? { "Content-Type": type }
-            : {}),
+          ...(type && type !== ContentType.FormData ? { 'Content-Type': type } : {}),
         },
-        signal:
-          (cancelToken
-            ? this.createAbortSignal(cancelToken)
-            : requestParams.signal) || null,
-        body:
-          typeof body === "undefined" || body === null
-            ? null
-            : payloadFormatter(body),
+        signal: (cancelToken ? this.createAbortSignal(cancelToken) : requestParams.signal) || null,
+        body: typeof body === 'undefined' || body === null ? null : payloadFormatter(body),
       },
     ).then(async (response) => {
       const r = response as HttpResponse<T, E>;
@@ -1271,9 +1594,207 @@ export class HttpClient<SecurityDataType = unknown> {
  * - CAD calibration
  * - Noise floor monitoring
  */
-export class Api<
-  SecurityDataType extends unknown,
-> extends HttpClient<SecurityDataType> {
+export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDataType> {
+  mcp = {
+    /**
+     * @description Requires the existing WebUI session in the Authorization header. Does not initialize MCP state.
+     *
+     * @tags MCP
+     * @name SettingsList
+     * @summary Read MCP settings and effective runtime state
+     * @request GET:/mcp/settings
+     * @secure
+     */
+    settingsList: (params: RequestParams = {}) =>
+      this.request<MCPSettingsResponse, void>({
+        path: `/mcp/settings`,
+        method: 'GET',
+        secure: true,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description Requires an owner WebUI session and manual YAML opt-in already enabled. Accepts only host and public_url; an empty public_url restores automatic local-LAN detection at the next restart. Does not enable, restart or live-rebind MCP. Preserves unrelated saved configuration. A transport failure or save_unconfirmed result must not be automatically retried.
+     *
+     * @tags MCP
+     * @name SettingsCreate
+     * @summary Save the MCP bind address and optional connection URL override
+     * @request POST:/mcp/settings
+     * @secure
+     */
+    settingsCreate: (
+      data: {
+        /**
+         * Listener bind address; normally 0.0.0.0.
+         * @minLength 1
+         * @maxLength 253
+         */
+        host: string;
+        /**
+         * Empty for automatic detection, otherwise an exact canonical agent URL with the configured path.
+         * @maxLength 2048
+         */
+        public_url: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<MCPConnectionSaveResponse, void>({
+        path: `/mcp/settings`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description Owner header Web session only; API keys and agent credentials are not accepted. Returns newest-first bounded persistent control-request history, not monitoring calls or raw arguments. Existing history remains readable while MCP is disabled; an absent store is empty and is not created by this read. Use next_before_id for an older page. Entries can be pruned by retention. Unknown outcomes must be inspected, never retried automatically; saved, scheduled and accepted do not prove live application, completed restart or remote RF delivery. Responses use Cache-Control no-store.
+     *
+     * @tags MCP
+     * @name ActivityList
+     * @summary Read recent agent control activity
+     * @request GET:/mcp/activity
+     * @secure
+     */
+    activityList: (
+      query?: {
+        /**
+         * @min 1
+         * @max 50
+         * @default 20
+         */
+        limit?: number;
+        /**
+         * Exclusive positive activity ID from the preceding page, not an offset.
+         * @format int64
+         * @min 1
+         * @max 9223372036854776000
+         */
+        before_id?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<MCPActivityResponse, void>({
+        path: `/mcp/activity`,
+        method: 'GET',
+        query: query,
+        secure: true,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description No raw credentials or hashes are returned. An absent store is empty, not created. Existing tokens remain manageable when MCP is disabled.
+     *
+     * @tags MCP
+     * @name TokensList
+     * @summary List dedicated MCP agent token metadata
+     * @request GET:/mcp/tokens
+     * @secure
+     */
+    tokensList: (params: RequestParams = {}) =>
+      this.request<
+        {
+          success: boolean;
+          data: {
+            tokens: MCPAgentToken[];
+          };
+        },
+        void
+      >({
+        path: `/mcp/tokens`,
+        method: 'GET',
+        secure: true,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description The raw token is returned once with no-store headers. Requires the effective MCP listener running with no pending configuration restart. Read-only tokens monitor; Read/write tokens also authorize the explicit MCP controls, including RF and restart. Neither can administer Web APIs or credentials.
+     *
+     * @tags MCP
+     * @name CreateTokenCreate
+     * @summary Create a named MCP agent token with explicit access
+     * @request POST:/mcp/create_token
+     * @secure
+     */
+    createTokenCreate: (
+      data: {
+        /** Required explicit token access; the UI defaults to read_only. */
+        access: 'read_only' | 'read_write';
+        /**
+         * @minLength 1
+         * @maxLength 128
+         */
+        name: string;
+        /**
+         * @min 1
+         * @max 365
+         * @default 365
+         */
+        expires_days?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          success: boolean;
+          data: {
+            /** One-time dedicated credential. Never include in setup prompts, logs, URLs or config exports. */
+            token: string;
+            token_info: MCPAgentToken;
+          };
+        },
+        void
+      >({
+        path: `/mcp/create_token`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description Idempotent owner operation. Verifies metadata readback after revocation. Denies subsequent use by existing clients as well as new connections.
+     *
+     * @tags MCP
+     * @name RevokeTokenCreate
+     * @summary Revoke a dedicated MCP agent token
+     * @request POST:/mcp/revoke_token
+     * @secure
+     */
+    revokeTokenCreate: (
+      data: {
+        /**
+         * @minLength 1
+         * @maxLength 128
+         */
+        id: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          success: boolean;
+          data: {
+            revoked: boolean;
+          };
+        },
+        void
+      >({
+        path: `/mcp/revoke_token`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+  };
   auth = {
     /**
      * @description Authenticate with username/password and receive JWT token
@@ -1312,15 +1833,15 @@ export class Api<
         void
       >({
         path: `/auth/login`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
     /**
-     * @description Extend session by refreshing JWT token
+     * @description Extend an existing Web session. Only a valid Web JWT in the Authorization header is accepted; an API key cannot be exchanged for a JWT. A JWT issued before the admin password last changed is no longer valid.
      *
      * @tags Authentication
      * @name RefreshCreate
@@ -1341,14 +1862,14 @@ export class Api<
           expires_in?: number;
           username?: string;
         },
-        any
+        void
       >({
         path: `/auth/refresh`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -1371,9 +1892,9 @@ export class Api<
         any
       >({
         path: `/auth/verify`,
-        method: "GET",
+        method: 'GET',
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -1400,7 +1921,7 @@ export class Api<
     ) =>
       this.request<void, void>({
         path: `/auth/change_password`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -1432,9 +1953,9 @@ export class Api<
         any
       >({
         path: `/auth/tokens`,
-        method: "GET",
+        method: 'GET',
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -1469,11 +1990,11 @@ export class Api<
         any
       >({
         path: `/auth/tokens`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -1489,7 +2010,7 @@ export class Api<
     tokensDelete: (tokenId: number, params: RequestParams = {}) =>
       this.request<void, void>({
         path: `/auth/tokens/${tokenId}`,
-        method: "DELETE",
+        method: 'DELETE',
         secure: true,
         ...params,
       }),
@@ -1519,12 +2040,14 @@ export class Api<
           /** Configured USB/TCP radio labels whose live modem link is down; empty when connected or not configured. */
           modem_disconnected?: string[];
           sensors?: SensorSummary;
+          /** Safe loaded-YAML opt-in plus optional-listener lifecycle and effective validated endpoint/groups. No credentials or raw exceptions. */
+          mcp?: MCPHealth;
         },
         any
       >({
         path: `/stats`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -1554,9 +2077,9 @@ export class Api<
             /** Configured repeater latitude/longitude, when set to a non-zero coordinate */
             manual_position?: object | null;
             position_meta?: {
-              source?: "gps" | "manual_config";
+              source?: 'gps' | 'manual_config';
               source_label?: string;
-              policy?: "manual_until_gps_fix" | "gps_only";
+              policy?: 'manual_until_gps_fix' | 'gps_only';
               manual_config_available?: boolean;
               gps_fix_valid?: boolean;
             };
@@ -1567,14 +2090,14 @@ export class Api<
             time_sync?: {
               enabled?: boolean;
               state?:
-                | "disabled"
-                | "waiting_for_fix"
-                | "waiting_for_time"
-                | "ready"
-                | "in_sync"
-                | "synced"
-                | "error"
-                | "ignored";
+                | 'disabled'
+                | 'waiting_for_fix'
+                | 'waiting_for_time'
+                | 'ready'
+                | 'in_sync'
+                | 'synced'
+                | 'error'
+                | 'ignored';
               last_attempt?: string | null;
               last_success?: string | null;
               last_error?: string | null;
@@ -1585,14 +2108,14 @@ export class Api<
             location_update?: {
               enabled?: boolean;
               state?:
-                | "disabled"
-                | "unconfigured"
-                | "waiting_for_fix"
-                | "waiting_for_position"
-                | "ready"
-                | "updated"
-                | "skipped"
-                | "error";
+                | 'disabled'
+                | 'unconfigured'
+                | 'waiting_for_fix'
+                | 'waiting_for_position'
+                | 'ready'
+                | 'updated'
+                | 'skipped'
+                | 'error';
               last_attempt?: string | null;
               last_success?: string | null;
               last_error?: string | null;
@@ -1607,9 +2130,9 @@ export class Api<
         any
       >({
         path: `/gps`,
-        method: "GET",
+        method: 'GET',
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -1625,7 +2148,7 @@ export class Api<
     gpsStreamList: (params: RequestParams = {}) =>
       this.request<string, any>({
         path: `/gps_stream`,
-        method: "GET",
+        method: 'GET',
         ...params,
       }),
   };
@@ -1644,16 +2167,16 @@ export class Api<
          * Advert send mode label for UI/workflow selection.
          * @default "flood"
          */
-        mode?: "flood" | "direct";
+        mode?: 'flood' | 'direct';
       },
       params: RequestParams = {},
     ) =>
       this.request<SuccessResponse, void>({
         path: `/send_advert`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -1680,8 +2203,8 @@ export class Api<
         any
       >({
         path: `/logs`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -1703,7 +2226,7 @@ export class Api<
     ) =>
       this.request<string, any>({
         path: `/logs_stream`,
-        method: "GET",
+        method: 'GET',
         query: query,
         ...params,
       }),
@@ -1727,8 +2250,8 @@ export class Api<
         any
       >({
         path: `/hardware_stats`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -1744,8 +2267,8 @@ export class Api<
     hardwareProcessesList: (params: RequestParams = {}) =>
       this.request<object[], any>({
         path: `/hardware_processes`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -1762,9 +2285,9 @@ export class Api<
     restartServiceCreate: (params: RequestParams = {}) =>
       this.request<SuccessResponse, any>({
         path: `/restart_service`,
-        method: "POST",
+        method: 'POST',
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -1804,9 +2327,9 @@ export class Api<
         any
       >({
         path: `/validate_config`,
-        method: "GET",
+        method: 'GET',
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -1822,8 +2345,8 @@ export class Api<
     openapiList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/openapi`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -1844,16 +2367,16 @@ export class Api<
          * - no_tx: Do not repeat; no local TX (receive-only)
          * @example "forward"
          */
-        mode: "forward" | "monitor" | "no_tx";
+        mode: 'forward' | 'monitor' | 'no_tx';
       },
       params: RequestParams = {},
     ) =>
       this.request<SuccessResponse, ErrorResponse>({
         path: `/set_mode`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -1889,10 +2412,10 @@ export class Api<
     ) =>
       this.request<NetworkUsage, ErrorResponse | void>({
         path: `/network_usage`,
-        method: "GET",
+        method: 'GET',
         query: query,
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -1950,9 +2473,9 @@ export class Api<
         any
       >({
         path: `/packet_stats`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -1977,10 +2500,10 @@ export class Api<
     ) =>
       this.request<SuccessResponse, any>({
         path: `/set_duty_cycle`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2003,9 +2526,9 @@ export class Api<
         any
       >({
         path: `/radio_frontend`,
-        method: "GET",
+        method: 'GET',
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -2018,10 +2541,7 @@ export class Api<
      * @request POST:/radio_frontend
      * @secure
      */
-    radioFrontendCreate: (
-      data: RadioFrontendSettings,
-      params: RequestParams = {},
-    ) =>
+    radioFrontendCreate: (data: RadioFrontendSettings, params: RequestParams = {}) =>
       this.request<
         {
           success: boolean;
@@ -2029,14 +2549,14 @@ export class Api<
           restart_required?: boolean;
           data?: RadioFrontendApplyResult;
         },
-        any
+        ErrorResponse
       >({
         path: `/radio_frontend`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2062,11 +2582,11 @@ export class Api<
     ) =>
       this.request<SuccessResponse, any>({
         path: `/update_duty_cycle_config`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2099,13 +2619,13 @@ export class Api<
       },
       params: RequestParams = {},
     ) =>
-      this.request<SuccessResponse, any>({
+      this.request<SuccessResponse, ErrorResponse>({
         path: `/update_radio_config`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2129,7 +2649,7 @@ export class Api<
               description?: string;
               settings?: {
                 key?: string;
-                type?: "string" | "integer" | "number";
+                type?: 'string' | 'integer' | 'number';
                 label?: string;
                 default?: object;
                 help?: string;
@@ -2140,8 +2660,8 @@ export class Api<
         any
       >({
         path: `/sensors_types`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -2176,8 +2696,8 @@ export class Api<
         any
       >({
         path: `/sensors_config`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -2222,11 +2742,11 @@ export class Api<
         any
       >({
         path: `/sensors_config_update`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2251,8 +2771,8 @@ export class Api<
         any
       >({
         path: `/sensors_read`,
-        method: "POST",
-        format: "json",
+        method: 'POST',
+        format: 'json',
         ...params,
       }),
   };
@@ -2285,9 +2805,9 @@ export class Api<
         any
       >({
         path: `/recent_packets`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2309,7 +2829,7 @@ export class Api<
     ) =>
       this.request<void, any>({
         path: `/packet_by_hash`,
-        method: "GET",
+        method: 'GET',
         query: query,
         ...params,
       }),
@@ -2332,7 +2852,7 @@ export class Api<
     ) =>
       this.request<void, any>({
         path: `/packet_by_id`,
-        method: "GET",
+        method: 'GET',
         query: query,
         ...params,
       }),
@@ -2358,9 +2878,9 @@ export class Api<
     ) =>
       this.request<object, any>({
         path: `/packet_type_stats`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2413,9 +2933,9 @@ export class Api<
         any
       >({
         path: `/route_stats`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2456,9 +2976,9 @@ export class Api<
     ) =>
       this.request<object, any>({
         path: `/filtered_packets`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2491,9 +3011,9 @@ export class Api<
     ) =>
       this.request<NeighborLinksResponse, any>({
         path: `/neighbor_links`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2544,9 +3064,9 @@ export class Api<
     ) =>
       this.request<NeighborLinkHistoryResponse, any>({
         path: `/neighbor_link_history`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2574,8 +3094,8 @@ export class Api<
         any
       >({
         path: `/rrd_data`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -2596,7 +3116,7 @@ export class Api<
          */
         hours?: number;
         /** @default "average" */
-        resolution?: "average" | "max" | "min";
+        resolution?: 'average' | 'max' | 'min';
         /**
          * Comma-separated packet types or 'all'
          * @default "all"
@@ -2624,9 +3144,9 @@ export class Api<
         any
       >({
         path: `/packet_type_graph_data`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2647,7 +3167,7 @@ export class Api<
          */
         hours?: number;
         /** @default "average" */
-        resolution?: "average" | "max" | "min";
+        resolution?: 'average' | 'max' | 'min';
         /**
          * Comma-separated metric names or 'all'
          * @default "all"
@@ -2675,9 +3195,9 @@ export class Api<
         any
       >({
         path: `/metrics_graph_data`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2733,9 +3253,9 @@ export class Api<
         any
       >({
         path: `/lbt_diagnostics`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2789,9 +3309,9 @@ export class Api<
         any
       >({
         path: `/noise_floor_history`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2835,9 +3355,9 @@ export class Api<
         any
       >({
         path: `/noise_floor_stats`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2862,9 +3382,9 @@ export class Api<
     ) =>
       this.request<object, any>({
         path: `/noise_floor_chart_data`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2900,10 +3420,10 @@ export class Api<
     ) =>
       this.request<SuccessResponse, any>({
         path: `/cad_calibration_start`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -2919,8 +3439,8 @@ export class Api<
     cadCalibrationStopCreate: (params: RequestParams = {}) =>
       this.request<SuccessResponse, any>({
         path: `/cad_calibration_stop`,
-        method: "POST",
-        format: "json",
+        method: 'POST',
+        format: 'json',
         ...params,
       }),
   };
@@ -2997,10 +3517,10 @@ export class Api<
         any
       >({
         path: `/cad_manual_check`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3038,13 +3558,13 @@ export class Api<
       },
       params: RequestParams = {},
     ) =>
-      this.request<SuccessResponse, any>({
+      this.request<SuccessResponse, ErrorResponse>({
         path: `/save_cad_settings`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3060,7 +3580,7 @@ export class Api<
     cadCalibrationStreamList: (params: RequestParams = {}) =>
       this.request<string, any>({
         path: `/cad_calibration_stream`,
-        method: "GET",
+        method: 'GET',
         ...params,
       }),
   };
@@ -3092,9 +3612,9 @@ export class Api<
     ) =>
       this.request<object, any>({
         path: `/adverts_by_contact_type`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3116,9 +3636,9 @@ export class Api<
     ) =>
       this.request<object, any>({
         path: `/advert`,
-        method: "DELETE",
+        method: 'DELETE',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3141,9 +3661,9 @@ export class Api<
         any
       >({
         path: `/transport_keys`,
-        method: "GET",
+        method: 'GET',
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -3165,11 +3685,11 @@ export class Api<
     ) =>
       this.request<SuccessResponse, any>({
         path: `/transport_keys`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3192,10 +3712,10 @@ export class Api<
     ) =>
       this.request<object, any>({
         path: `/transport_key`,
-        method: "GET",
+        method: 'GET',
         query: query,
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -3217,7 +3737,7 @@ export class Api<
         /** Updated key name */
         name?: string;
         /** Updated flood policy */
-        flood_policy?: "allow" | "deny";
+        flood_policy?: 'allow' | 'deny';
         /** Updated transport key hex */
         transport_key?: string;
         /** Updated parent transport key ID */
@@ -3232,12 +3752,12 @@ export class Api<
     ) =>
       this.request<SuccessResponse, any>({
         path: `/transport_key`,
-        method: "PUT",
+        method: 'PUT',
         query: query,
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -3259,10 +3779,10 @@ export class Api<
     ) =>
       this.request<SuccessResponse, any>({
         path: `/transport_key`,
-        method: "DELETE",
+        method: 'DELETE',
         query: query,
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3279,11 +3799,11 @@ export class Api<
     unscopedFloodPolicyCreate: (data: object, params: RequestParams = {}) =>
       this.request<SuccessResponse, any>({
         path: `/unscoped_flood_policy`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3310,9 +3830,9 @@ export class Api<
         any
       >({
         path: `/default_region`,
-        method: "GET",
+        method: 'GET',
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -3334,11 +3854,11 @@ export class Api<
     ) =>
       this.request<SuccessResponse, any>({
         path: `/default_region`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3382,11 +3902,11 @@ export class Api<
         any
       >({
         path: `/ping_neighbor`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3440,11 +3960,11 @@ export class Api<
         any
       >({
         path: `/trace`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3471,9 +3991,9 @@ export class Api<
         any
       >({
         path: `/trace_info`,
-        method: "GET",
+        method: 'GET',
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3533,10 +4053,10 @@ export class Api<
         any
       >({
         path: `/discover_neighbors_start`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3561,7 +4081,7 @@ export class Api<
     ) =>
       this.request<string, any>({
         path: `/discover_neighbors_stream`,
-        method: "GET",
+        method: 'GET',
         query: query,
         secure: true,
         ...params,
@@ -3599,11 +4119,11 @@ export class Api<
         any
       >({
         path: `/add_discovered_neighbor`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3631,9 +4151,9 @@ export class Api<
         any
       >({
         path: `/policy`,
-        method: "GET",
+        method: 'GET',
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -3649,11 +4169,11 @@ export class Api<
     policyCreate: (data: object, params: RequestParams = {}) =>
       this.request<SuccessResponse, any>({
         path: `/policy`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3680,11 +4200,11 @@ export class Api<
         any
       >({
         path: `/policy_validate`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3701,7 +4221,7 @@ export class Api<
     policyGroupsList: (
       query?: {
         /** Optional group kind filter. */
-        kind?: "channel_hashes" | "pubkeys";
+        kind?: 'channel_hashes' | 'pubkeys';
       },
       params: RequestParams = {},
     ) =>
@@ -3713,10 +4233,10 @@ export class Api<
         any
       >({
         path: `/policy_groups`,
-        method: "GET",
+        method: 'GET',
         query: query,
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -3731,7 +4251,7 @@ export class Api<
      */
     policyGroupsCreate: (
       data: {
-        kind: "channel_hashes" | "pubkeys";
+        kind: 'channel_hashes' | 'pubkeys';
         group_id?: string;
         friendly_name?: string;
         description?: string;
@@ -3740,11 +4260,11 @@ export class Api<
     ) =>
       this.request<SuccessResponse, any>({
         path: `/policy_groups`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -3759,18 +4279,18 @@ export class Api<
      */
     policyGroupsDelete: (
       data: {
-        kind: "channel_hashes" | "pubkeys";
+        kind: 'channel_hashes' | 'pubkeys';
         group_id: string;
       },
       params: RequestParams = {},
     ) =>
       this.request<SuccessResponse, any>({
         path: `/policy_groups`,
-        method: "DELETE",
+        method: 'DELETE',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3786,7 +4306,7 @@ export class Api<
      */
     policyGroupEntriesList: (
       query: {
-        kind: "channel_hashes" | "pubkeys";
+        kind: 'channel_hashes' | 'pubkeys';
         group_id: string;
       },
       params: RequestParams = {},
@@ -3799,10 +4319,10 @@ export class Api<
         any
       >({
         path: `/policy_group_entries`,
-        method: "GET",
+        method: 'GET',
         query: query,
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -3817,7 +4337,7 @@ export class Api<
      */
     policyGroupEntriesCreate: (
       data: {
-        kind: "channel_hashes" | "pubkeys";
+        kind: 'channel_hashes' | 'pubkeys';
         group_id: string;
         value: string;
         entry_id?: string;
@@ -3827,11 +4347,11 @@ export class Api<
     ) =>
       this.request<SuccessResponse, any>({
         path: `/policy_group_entries`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -3846,7 +4366,7 @@ export class Api<
      */
     policyGroupEntriesDelete: (
       data: {
-        kind: "channel_hashes" | "pubkeys";
+        kind: 'channel_hashes' | 'pubkeys';
         group_id: string;
         entry_id?: string;
         value?: string;
@@ -3855,11 +4375,11 @@ export class Api<
     ) =>
       this.request<SuccessResponse, any>({
         path: `/policy_group_entries`,
-        method: "DELETE",
+        method: 'DELETE',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3894,7 +4414,7 @@ export class Api<
          * - room_server: Room server for group chat
          * @example "room_server"
          */
-        type: "companion" | "room_server";
+        type: 'companion' | 'room_server';
         /** Type-specific settings */
         settings?: {
           /**
@@ -3967,10 +4487,10 @@ export class Api<
         ErrorResponse
       >({
         path: `/create_identity`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -3994,8 +4514,8 @@ export class Api<
         any
       >({
         path: `/identities`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -4023,9 +4543,9 @@ export class Api<
         any
       >({
         path: `/identity`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -4042,7 +4562,7 @@ export class Api<
     updateIdentityUpdate: (
       data: {
         /** @default "room_server" */
-        type?: "room_server" | "companion";
+        type?: 'room_server' | 'companion';
         /** Current identity registration name (required for room_server; optional for companion if lookup fields are set) */
         name?: string;
         /**
@@ -4063,11 +4583,11 @@ export class Api<
     ) =>
       this.request<SuccessResponse, any>({
         path: `/update_identity`,
-        method: "PUT",
+        method: 'PUT',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -4086,7 +4606,7 @@ export class Api<
         /** Identity registration name to delete (required for room_server) */
         name?: string;
         /** Identity kind (default room_server) */
-        type?: "room_server" | "companion";
+        type?: 'room_server' | 'companion';
         /** Companion only: hex identity key (full or unique prefix, min 8 hex chars) when `name` is omitted. */
         lookup_identity_key?: string;
         /** Companion only: public key hex prefix (min 8 hex chars) when `name` is omitted. */
@@ -4096,10 +4616,10 @@ export class Api<
     ) =>
       this.request<SuccessResponse, any>({
         path: `/delete_identity`,
-        method: "DELETE",
+        method: 'DELETE',
         query: query,
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -4141,11 +4661,11 @@ export class Api<
     ) =>
       this.request<SuccessResponse, any>({
         path: `/send_room_server_advert`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -4167,7 +4687,7 @@ export class Api<
               /** @example "repeater" */
               name?: string;
               /** @example "repeater" */
-              type?: "repeater" | "room_server";
+              type?: 'repeater' | 'room_server';
               /**
                * @pattern ^0x[0-9a-fA-F]{2}$
                * @example "0x42"
@@ -4215,8 +4735,8 @@ export class Api<
         any
       >({
         path: `/acl_info`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -4267,9 +4787,9 @@ export class Api<
         any
       >({
         path: `/acl_clients`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -4308,10 +4828,10 @@ export class Api<
     ) =>
       this.request<SuccessResponse, any>({
         path: `/acl_remove_client`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -4355,9 +4875,9 @@ export class Api<
           error?: string;
           data?: {
             identity_name?: string;
-            identity_type?: "repeater" | "room_server";
+            identity_type?: 'repeater' | 'room_server';
             client_pubkey?: string;
-            permissions?: "admin" | "read_write" | "read_only" | "guest";
+            permissions?: 'admin' | 'read_write' | 'read_only' | 'guest';
             permissions_value?: number;
             /** Whether the entry survives a restart */
             persisted?: boolean;
@@ -4366,10 +4886,10 @@ export class Api<
         any
       >({
         path: `/acl_set_permissions`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -4406,8 +4926,8 @@ export class Api<
         any
       >({
         path: `/acl_stats`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -4475,9 +4995,9 @@ export class Api<
         ErrorResponse
       >({
         path: `/room_messages`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -4548,10 +5068,10 @@ export class Api<
         ErrorResponse
       >({
         path: `/room_post_message`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -4624,9 +5144,9 @@ export class Api<
         ErrorResponse
       >({
         path: `/room_stats`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -4667,9 +5187,9 @@ export class Api<
         ErrorResponse
       >({
         path: `/room_clients`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -4692,7 +5212,7 @@ export class Api<
     ) =>
       this.request<void, any>({
         path: `/room_message`,
-        method: "DELETE",
+        method: 'DELETE',
         query: query,
         ...params,
       }),
@@ -4723,9 +5243,9 @@ export class Api<
         any
       >({
         path: `/room_messages_clear`,
-        method: "DELETE",
+        method: 'DELETE',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -4741,8 +5261,8 @@ export class Api<
     needsSetupList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/needs_setup`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -4758,8 +5278,8 @@ export class Api<
     siteInfoList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/site_info`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -4775,8 +5295,8 @@ export class Api<
     hardwareOptionsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/hardware_options`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -4792,8 +5312,8 @@ export class Api<
     radioPresetsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/radio_presets`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -4809,8 +5329,8 @@ export class Api<
     serialPortsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/serial_ports`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -4826,10 +5346,10 @@ export class Api<
     setupWizardCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/setup_wizard`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -4845,8 +5365,8 @@ export class Api<
     webFrontendsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/web_frontends`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -4862,8 +5382,8 @@ export class Api<
     checkPymcConsoleList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/check_pymc_console`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -4901,8 +5421,8 @@ export class Api<
         any
       >({
         path: `/mqtt_status`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -4918,8 +5438,8 @@ export class Api<
     brokerPresetsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/broker_presets`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -4936,9 +5456,9 @@ export class Api<
     publishNeighborsCreate: (params: RequestParams = {}) =>
       this.request<SuccessResponse, void>({
         path: `/publish_neighbors`,
-        method: "POST",
+        method: 'POST',
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -4967,9 +5487,9 @@ export class Api<
         any
       >({
         path: `/neighbor_scopes`,
-        method: "GET",
+        method: 'GET',
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -4996,7 +5516,7 @@ export class Api<
           error?: string;
           data?: {
             pubkey: string;
-            status: "responded" | "timeout" | "send_failed";
+            status: 'responded' | 'timeout' | 'send_failed';
             /** Comma-separated scope names; empty when unscoped */
             scopes: string;
             /** Whether the request actually reached the air */
@@ -5008,11 +5528,11 @@ export class Api<
         void
       >({
         path: `/query_neighbor_scopes`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -5029,11 +5549,11 @@ export class Api<
     updateWebConfigCreate: (data: object, params: RequestParams = {}) =>
       this.request<SuccessResponse, any>({
         path: `/update_web_config`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -5050,11 +5570,11 @@ export class Api<
     updateMqttConfigCreate: (data: object, params: RequestParams = {}) =>
       this.request<SuccessResponse, any>({
         path: `/update_mqtt_config`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -5068,17 +5588,14 @@ export class Api<
      * @request POST:/update_advert_rate_limit_config
      * @secure
      */
-    updateAdvertRateLimitConfigCreate: (
-      data: object,
-      params: RequestParams = {},
-    ) =>
+    updateAdvertRateLimitConfigCreate: (data: object, params: RequestParams = {}) =>
       this.request<SuccessResponse, any>({
         path: `/update_advert_rate_limit_config`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -5104,9 +5621,9 @@ export class Api<
     ) =>
       this.request<object, any>({
         path: `/bulk_packets`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -5130,9 +5647,9 @@ export class Api<
     ) =>
       this.request<object, any>({
         path: `/airtime_data`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -5176,9 +5693,9 @@ export class Api<
         any
       >({
         path: `/radio_packet_rates`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -5250,9 +5767,9 @@ export class Api<
         any
       >({
         path: `/airtime_chart_data`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -5274,9 +5791,9 @@ export class Api<
     ) =>
       this.request<object, any>({
         path: `/adverts_count_by_contact_type`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -5292,8 +5809,8 @@ export class Api<
     advertRateLimitStatsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/advert_rate_limit_stats`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -5328,9 +5845,9 @@ export class Api<
         any
       >({
         path: `/crc_error_count`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -5367,9 +5884,9 @@ export class Api<
         any
       >({
         path: `/crc_error_history`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -5385,8 +5902,8 @@ export class Api<
     memoryDebugList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/memory_debug`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
 
@@ -5400,22 +5917,22 @@ export class Api<
      */
     memoryDebugCreate: (
       data: {
-        action?: "start" | "stop";
+        action?: 'start' | 'stop';
       },
       params: RequestParams = {},
     ) =>
       this.request<object, any>({
         path: `/memory_debug`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
   configExport = {
     /**
-     * No description
+     * @description Secrets are redacted unless include_secrets=true. A backup that includes secrets requires an owner session, a Web JWT in the Authorization header; API keys and query-string JWTs receive 403 with error_code=owner_session_required and may still take the redacted export.
      *
      * @tags System
      * @name ConfigExportList
@@ -5443,31 +5960,33 @@ export class Api<
           };
           error?: string;
         },
-        any
+        ErrorResponse
       >({
         path: `/config_export`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
   configImport = {
     /**
-     * No description
+     * @description Merge supported sections into the authoritative config file. Adding or changing mcp, or replacing the admin password or JWT secret, requires an owner session: a Web JWT in the Authorization header. API keys and query-string JWTs receive 403 with error_code=owner_session_required for those changes and may import everything else, including an unchanged mcp section. BearerAuth and ApiKeyAuth here are web API credentials, not MCP credentials. First-run imports retain their setup exception; an mcp section that only repeats the disabled defaults is ignored there and the local section kept, while an enabled or customized one is refused. repeater.security.credential_epoch is device-local and never imported. Enabled MCP is strictly validated before persistence; errors return safe field/rule messages and error_code, never submitted values. Disabled MCP bypasses validation of its inactive fields. MCP settings are restart-only: a successful import reports restart_required=true, not a live listener change. The token-authenticated MCP protocol runs on a separate ASGI listener, not this web API.
      *
      * @tags System
      * @name ConfigImportCreate
      * @summary Import configuration
      * @request POST:/config_import
+     * @secure
      */
-    configImportCreate: (data: object, params: RequestParams = {}) =>
-      this.request<object, any>({
+    configImportCreate: (data: ConfigImportRequest, params: RequestParams = {}) =>
+      this.request<ConfigImportResult, ConfigImportResult | void | ErrorResponse>({
         path: `/config_import`,
-        method: "POST",
+        method: 'POST',
         body: data,
+        secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -5495,8 +6014,8 @@ export class Api<
         any
       >({
         path: `/identity_export`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -5534,10 +6053,10 @@ export class Api<
         any
       >({
         path: `/generate_vanity_key`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -5570,8 +6089,8 @@ export class Api<
         any
       >({
         path: `/db_stats`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -5601,10 +6120,10 @@ export class Api<
         any
       >({
         path: `/db_purge`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -5631,8 +6150,8 @@ export class Api<
         any
       >({
         path: `/db_vacuum`,
-        method: "POST",
-        format: "json",
+        method: 'POST',
+        format: 'json',
         ...params,
       }),
   };
@@ -5648,7 +6167,7 @@ export class Api<
     docsList: (params: RequestParams = {}) =>
       this.request<void, any>({
         path: `/docs`,
-        method: "GET",
+        method: 'GET',
         ...params,
       }),
   };
@@ -5664,8 +6183,8 @@ export class Api<
     authTokensList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/api/auth/tokens`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
 
@@ -5680,10 +6199,10 @@ export class Api<
     authTokensCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/api/auth/tokens`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -5698,8 +6217,8 @@ export class Api<
     authTokensDelete: (tokenId: number, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/api/auth/tokens/${tokenId}`,
-        method: "DELETE",
-        format: "json",
+        method: 'DELETE',
+        format: 'json',
         ...params,
       }),
   };
@@ -5715,8 +6234,8 @@ export class Api<
     companionList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
 
@@ -5731,8 +6250,8 @@ export class Api<
     selfInfoList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/self_info`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
 
@@ -5747,8 +6266,8 @@ export class Api<
     contactsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/contacts`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
 
@@ -5768,9 +6287,9 @@ export class Api<
     ) =>
       this.request<object, any>({
         path: `/companion/contact`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -5785,10 +6304,10 @@ export class Api<
     importRepeaterContactsCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/import_repeater_contacts`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -5803,8 +6322,8 @@ export class Api<
     channelsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/channels`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
 
@@ -5819,8 +6338,8 @@ export class Api<
     statsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/stats`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
 
@@ -5858,9 +6377,9 @@ export class Api<
         void
       >({
         path: `/companion/messages`,
-        method: "GET",
+        method: 'GET',
         query: query,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -5875,10 +6394,10 @@ export class Api<
     sendTextCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/send_text`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -5893,10 +6412,10 @@ export class Api<
     sendChannelMessageCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/send_channel_message`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -5911,10 +6430,10 @@ export class Api<
     loginCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/login`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -5929,8 +6448,8 @@ export class Api<
     requestStatusCreate: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/request_status`,
-        method: "POST",
-        format: "json",
+        method: 'POST',
+        format: 'json',
         ...params,
       }),
 
@@ -5945,8 +6464,8 @@ export class Api<
     requestTelemetryCreate: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/request_telemetry`,
-        method: "POST",
-        format: "json",
+        method: 'POST',
+        format: 'json',
         ...params,
       }),
 
@@ -5961,10 +6480,10 @@ export class Api<
     sendCommandCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/send_command`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -5979,8 +6498,8 @@ export class Api<
     resetPathCreate: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/reset_path`,
-        method: "POST",
-        format: "json",
+        method: 'POST',
+        format: 'json',
         ...params,
       }),
 
@@ -5995,10 +6514,10 @@ export class Api<
     setAdvertNameCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/set_advert_name`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -6013,10 +6532,10 @@ export class Api<
     setAdvertLocationCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/set_advert_location`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -6031,7 +6550,7 @@ export class Api<
     eventsList: (params: RequestParams = {}) =>
       this.request<void, any>({
         path: `/companion/events`,
-        method: "GET",
+        method: 'GET',
         ...params,
       }),
   };
@@ -6056,9 +6575,9 @@ export class Api<
         void
       >({
         path: `/update/release_notes`,
-        method: "GET",
+        method: 'GET',
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -6073,7 +6592,7 @@ export class Api<
     optionsUpdate: (params: RequestParams = {}) =>
       this.request<void, any>({
         path: `/update/release_notes`,
-        method: "OPTIONS",
+        method: 'OPTIONS',
         ...params,
       }),
 
@@ -6088,8 +6607,8 @@ export class Api<
     statusList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/update/status`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
 
@@ -6104,8 +6623,8 @@ export class Api<
     checkList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/update/check`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
 
@@ -6120,10 +6639,10 @@ export class Api<
     checkCreate: (data?: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/update/check`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -6138,10 +6657,10 @@ export class Api<
     installCreate: (data?: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/update/install`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -6156,7 +6675,7 @@ export class Api<
     progressList: (params: RequestParams = {}) =>
       this.request<void, any>({
         path: `/update/progress`,
-        method: "GET",
+        method: 'GET',
         ...params,
       }),
 
@@ -6171,8 +6690,8 @@ export class Api<
     channelsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/update/channels`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
 
@@ -6187,10 +6706,10 @@ export class Api<
     setChannelCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/update/set_channel`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -6205,8 +6724,8 @@ export class Api<
     changelogList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/update/changelog`,
-        method: "GET",
-        format: "json",
+        method: 'GET',
+        format: 'json',
         ...params,
       }),
   };
@@ -6228,11 +6747,11 @@ export class Api<
     ) =>
       this.request<object, any>({
         path: `/cli`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: "json",
+        format: 'json',
         ...params,
       }),
   };
@@ -6255,13 +6774,13 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins`,
-        method: "GET",
+        method: 'GET',
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -6285,11 +6804,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/catalogue`,
-        method: "GET",
+        method: 'GET',
         query: query,
         ...params,
       }),
@@ -6315,11 +6834,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/catalogue_install`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
         ...params,
@@ -6345,11 +6864,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/updates`,
-        method: "GET",
+        method: 'GET',
         query: query,
         ...params,
       }),
@@ -6374,11 +6893,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/update`,
-        method: "POST",
+        method: 'POST',
         body: data,
         type: ContentType.Json,
         ...params,
@@ -6414,11 +6933,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/progress`,
-        method: "GET",
+        method: 'GET',
         query: query,
         secure: true,
         ...params,
@@ -6444,11 +6963,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/settings`,
-        method: "GET",
+        method: 'GET',
         query: query,
         secure: true,
         ...params,
@@ -6477,11 +6996,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/settings`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -6508,11 +7027,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/runtime`,
-        method: "GET",
+        method: 'GET',
         query: query,
         secure: true,
         ...params,
@@ -6539,11 +7058,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/install`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.FormData,
@@ -6571,11 +7090,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/enable`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -6602,11 +7121,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/disable`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -6633,11 +7152,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/start`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -6664,11 +7183,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/stop`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -6695,11 +7214,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/restart`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -6732,14 +7251,14 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/logs`,
-        method: "GET",
+        method: 'GET',
         query: query,
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -6765,11 +7284,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/uninstall`,
-        method: "POST",
+        method: 'POST',
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -6793,13 +7312,13 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/${id}`,
-        method: "GET",
+        method: 'GET',
         secure: true,
-        format: "json",
+        format: 'json',
         ...params,
       }),
 
@@ -6825,11 +7344,11 @@ export class Api<
         void | {
           success: false;
           error: string;
-          outcome: "unknown";
+          outcome: 'unknown';
         }
       >({
         path: `/plugins/${id}`,
-        method: "DELETE",
+        method: 'DELETE',
         query: query,
         secure: true,
         ...params,

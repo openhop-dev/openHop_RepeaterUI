@@ -41,7 +41,7 @@ export type NavItemConfig = {
  * Adding a new `enabledWhen` value here is the only place you need to change
  * (plus registering it in Sidebar.vue's `capabilities` computed).
  */
-export const knownCapabilities = ['gps', 'sensors'] as const
+export const knownCapabilities = ['gps', 'sensors', 'mcp'] as const
 export type Capability = typeof knownCapabilities[number]
 
 export const navigationItems: NavItemConfig[] = [
@@ -91,6 +91,7 @@ export const navigationItems: NavItemConfig[] = [
               { id: 'config-advert',        label: 'Advert Limits', labelKey: 'navigation.config-advert',        icon: Megaphone, route: '/configuration', params: { tab: 'advert' },        activeOn: ['/configuration'] },
               { id: 'config-transport',     label: 'Regions/Keys', labelKey: 'navigation.config-transport',         icon: Globe,     route: '/configuration', params: { tab: 'transport' },     activeOn: ['/configuration'] },
               { id: 'config-api-tokens',    label: 'API Tokens', labelKey: 'navigation.config-api-tokens',           icon: KeyRound,  route: '/configuration', params: { tab: 'api-tokens' },    activeOn: ['/configuration'] },
+              { id: 'config-mcp',           label: 'MCP',                  icon: Bot,       route: '/configuration', params: { tab: 'mcp' },           activeOn: ['/configuration'], enabledWhen: 'mcp' },
               { id: 'config-web',           label: 'Web Options', labelKey: 'navigation.config-web',          icon: Globe,     route: '/configuration', params: { tab: 'web' },           activeOn: ['/configuration'] },
               { id: 'config-observer',      label: 'Observer', labelKey: 'navigation.config-observer',             icon: Eye,       route: '/configuration', params: { tab: 'observer' },      activeOn: ['/configuration'] },
               { id: 'config-policy-engine', label: 'Policies', labelKey: 'navigation.config-policy-engine',             icon: Scale,     route: '/configuration', params: { tab: 'policy-engine' }, activeOn: ['/configuration'] },
