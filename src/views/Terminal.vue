@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+const { t } = useI18n();
 import { ref, onMounted, onUnmounted, watch } from 'vue';
 import { Terminal } from '@xterm/xterm';
 import type { ITheme } from '@xterm/xterm';
@@ -831,29 +833,25 @@ const handleMobileBackspace = () => {
 </script>
 
 <template>
-  <div class="space-y-4 md:space-y-6">
+  <div class="screen-mobile-page space-y-4 md:space-y-6">
     <!-- Header -->
     <div
       class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-3 md:p-4"
     >
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between">
         <div>
           <h1
             class="text-content-primary text-lg md:text-xl font-semibold"
-          >
-            Terminal
-          </h1>
-          <p class="text-content-secondary dark:text-content-muted text-sm hidden md:block">
-            Interactive command-line interface
-          </p>
+          > {{ t('screens.Terminal.terminal') }} </h1>
+          <p class="text-content-secondary dark:text-content-muted text-sm hidden md:block"> {{ t('screens.Terminal.interactive_command_line_interface') }} </p>
         </div>
-        <div class="flex items-center gap-2 md:gap-3">
+        <div class="flex flex-wrap items-center gap-2 md:gap-3">
           <!-- Mobile: Use full window mode (better compatibility than native fullscreen) -->
           <button
             v-if="isMobileDevice"
             @click="toggleFullWindow"
             class="flex items-center gap-2 px-3 py-2 bg-accent-purple/opacity-medium hover:bg-accent-purple/opacity-medium text-accent-purple border border-accent-purple/opacity-heavy rounded-lg transition-colors"
-            :title="isFullWindow ? 'Exit fullscreen' : 'Enter fullscreen'"
+            :title="isFullWindow ? t('screens.Terminal.exit_fullscreen') : t('screens.Terminal.enter_fullscreen')"
           >
             <svg
               v-if="!isFullWindow"
@@ -877,7 +875,7 @@ const handleMobileBackspace = () => {
                 d="M6 18L18 6M6 6l12 12"
               ></path>
             </svg>
-            <span class="hidden sm:inline">{{ isFullWindow ? 'Exit' : 'Fullscreen' }}</span>
+            <span class="hidden sm:inline">{{ isFullWindow ? t('screens.Terminal.exit') : t('screens.Terminal.fullscreen') }}</span>
           </button>
 
           <!-- Desktop: Full Window button -->
@@ -885,7 +883,7 @@ const handleMobileBackspace = () => {
             v-if="!isMobileDevice"
             @click="toggleFullWindow"
             class="flex items-center gap-2 px-3 py-2 md:px-4 bg-accent-purple/opacity-medium hover:bg-accent-purple/opacity-medium text-accent-purple border border-accent-purple/opacity-heavy rounded-lg transition-colors"
-            :title="isFullWindow ? 'Exit full window' : 'Full window'"
+            :title="isFullWindow ? t('screens.Terminal.exit_full_window') : t('screens.Terminal.full_window')"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
@@ -895,7 +893,7 @@ const handleMobileBackspace = () => {
                 d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z"
               ></path>
             </svg>
-            <span class="hidden sm:inline">{{ isFullWindow ? 'Exit Window' : 'Full Window' }}</span>
+            <span class="hidden sm:inline">{{ isFullWindow ? t('screens.Terminal.exit_window') : t('screens.Terminal.full_window_2') }}</span>
           </button>
 
           <!-- Desktop: Fullscreen button -->
@@ -903,7 +901,7 @@ const handleMobileBackspace = () => {
             v-if="!isMobileDevice"
             @click="toggleFullScreen"
             class="flex items-center gap-2 px-3 py-2 md:px-4 bg-accent-purple/opacity-medium hover:bg-accent-purple/opacity-medium text-accent-purple border border-accent-purple/opacity-heavy rounded-lg transition-colors"
-            :title="isFullScreen ? 'Exit fullscreen' : 'Fullscreen'"
+            :title="isFullScreen ? t('screens.Terminal.exit_fullscreen') : t('screens.Terminal.fullscreen')"
           >
             <svg
               v-if="!isFullScreen"
@@ -927,7 +925,7 @@ const handleMobileBackspace = () => {
                 d="M6 18L18 6M6 6l12 12"
               ></path>
             </svg>
-            <span class="hidden sm:inline">{{ isFullScreen ? 'Exit Full' : 'Fullscreen' }}</span>
+            <span class="hidden sm:inline">{{ isFullScreen ? t('screens.Terminal.exit_full') : t('screens.Terminal.fullscreen') }}</span>
           </button>
           <button
             @click="showSearch = !showSearch"
@@ -941,7 +939,7 @@ const handleMobileBackspace = () => {
                 d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
               ></path>
             </svg>
-            <span class="hidden sm:inline">Search</span>
+            <span class="hidden sm:inline">{{ t('screens.Terminal.search') }}</span>
           </button>
           <!-- <button
             @click="handleClear"
@@ -958,26 +956,26 @@ const handleMobileBackspace = () => {
       v-if="showSearch"
       class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-4"
     >
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-3">
         <input
           v-model="searchQuery"
           @keydown.enter="performSearch"
           @keydown.esc="closeSearch"
           type="text"
-          placeholder="Search terminal output..."
+          :placeholder="t('screens.Terminal.search_terminal_output')"
           class="modal-input flex-1 px-4"
         />
         <button
           @click="searchPrev"
           class="px-3 py-2 bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light border border-stroke-subtle dark:border-stroke/opacity-light rounded-lg text-content-primary transition-colors"
-          title="Previous (Shift+Enter)"
+          :title="t('screens.Terminal.previous_shift_enter')"
         >
           ↑
         </button>
         <button
           @click="performSearch"
           class="px-3 py-2 bg-primary/opacity-medium hover:bg-primary/opacity-medium border border-primary/opacity-heavy rounded-lg text-primary transition-colors"
-          title="Next (Enter)"
+          :title="t('screens.Terminal.next_enter')"
         >
           ↓
         </button>
@@ -1001,7 +999,7 @@ const handleMobileBackspace = () => {
         v-if="isFullWindow && !isFullScreen"
         @click="exitFullWindow"
         class="absolute top-4 right-4 z-50 p-2 bg-black/80 backdrop-blur-sm hover:bg-black/80 text-white border border-white/opacity-medium rounded-lg transition-colors"
-        title="Exit full window (ESC)"
+        :title="t('screens.Terminal.exit_full_window_esc')"
       >
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path
@@ -1039,16 +1037,27 @@ const handleMobileBackspace = () => {
       <!-- Loading indicator -->
       <div
         v-if="isLoading"
-        class="absolute top-4 right-4 bg-black/80 backdrop-blur-sm px-3 py-2 rounded-lg border border-primary/opacity-medium flex items-center gap-2"
+        class="absolute top-4 right-4 bg-black/80 backdrop-blur-sm px-3 py-2 rounded-lg border border-primary/opacity-medium flex flex-wrap items-center gap-2"
       >
         <div class="w-2 h-2 bg-primary rounded-full animate-pulse"></div>
-        <span class="text-primary text-sm font-medium">Processing...</span>
+        <span class="text-primary text-sm font-medium">{{ t('screens.Terminal.processing') }}</span>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+.screen-mobile-page { min-width: 0; max-width: 100%; }
+.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 639px) {
+  .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
+  .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }
+  .screen-mobile-page :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  .screen-mobile-page .overflow-x-auto { max-height: 68dvh; overflow: auto; overscroll-behavior: contain; }
+  .screen-mobile-page label:has(input[type='checkbox']) { min-height: 44px; }
+  .screen-mobile-dialog { max-width: 100%; }
+}
+
 .terminal-container {
   height: calc(100vh - 220px);
   min-height: 400px;

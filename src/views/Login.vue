@@ -1,9 +1,10 @@
 <template>
   <div
-    class="min-h-screen bg-background dark:bg-background overflow-hidden relative flex items-start sm:items-center justify-center p-2 sm:p-4 pt-1"
+    class="min-h-screen bg-background dark:bg-background overflow-hidden relative flex items-start sm:items-center justify-center p-2 sm:p-4 pt-14 sm:pt-4"
   >
     <!-- Theme Toggle in top right -->
-    <div class="absolute top-4 right-4 z-20">
+    <div class="absolute top-4 right-4 z-20 flex items-center gap-2">
+      <LanguageSelector />
       <ThemeToggle />
     </div>
     <!-- Background gradient ellipses with animation -->
@@ -40,13 +41,13 @@
             />
           </div>
           <h1 class="text-content-primary text-xl sm:text-2xl font-heading font-bold mt-1 mb-1">
-            Repeater
+            {{ t('common.repeater') }}
           </h1>
           <p v-if="siteName" class="text-content-primary text-sm sm:text-base font-semibold mb-1">
             {{ siteName }}
           </p>
           <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm pt-2">
-            Sign in to access your dashboard
+            {{ t('login.intro') }}
           </p>
         </div>
 
@@ -58,7 +59,7 @@
               for="username"
               class="block text-content-secondary dark:text-content-primary/opacity-heavy text-xs sm:text-sm font-medium mb-2"
             >
-              Username
+              {{ t('common.username') }}
             </label>
             <div class="relative">
               <input
@@ -74,7 +75,7 @@
                 @blur="handleInputBlur"
                 required
                 class="input-glass w-full px-3 sm:px-4 py-2.5 sm:py-3.5 rounded-[12px] text-content-primary text-sm placeholder-content-muted dark:placeholder-content-muted focus:outline-none focus:border-primary/opacity-heavy transition-all duration-300"
-                placeholder="Enter username"
+                :placeholder="t('login.usernamePlaceholder')"
                 :disabled="loading || isRateLimited"
               />
               <div class="absolute inset-0 rounded-[12px] pointer-events-none input-glow"></div>
@@ -87,7 +88,7 @@
               for="password"
               class="block text-content-secondary dark:text-content-primary/opacity-heavy text-xs sm:text-sm font-medium mb-2"
             >
-              Password
+              {{ t('common.password') }}
             </label>
             <div class="relative">
               <input
@@ -103,7 +104,7 @@
                 @blur="handleInputBlur"
                 required
                 class="input-glass w-full px-3 sm:px-4 py-2.5 sm:py-3.5 rounded-[12px] text-content-primary text-sm placeholder-content-muted dark:placeholder-content-muted focus:outline-none focus:border-primary/opacity-heavy transition-all duration-300"
-                placeholder="Enter password"
+                :placeholder="t('login.passwordPlaceholder')"
                 :disabled="loading || isRateLimited"
               />
               <div class="absolute inset-0 rounded-[12px] pointer-events-none input-glow"></div>
@@ -112,11 +113,11 @@
 
           <!-- Error Message -->
           <div
-            v-if="errorMessage"
+            v-if="visibleError"
             class="bg-accent-red/opacity-light border border-accent-red/opacity-medium rounded-[12px] p-2.5 sm:p-3.5 backdrop-blur-sm animate-shake"
           >
             <p class="text-accent-red text-xs sm:text-sm font-medium">
-              {{ errorMessage }}
+              {{ visibleError }}
             </p>
           </div>
 
@@ -144,10 +145,10 @@
             <span class="relative">
               {{
                 loading
-                  ? 'Signing in...'
+                  ? t('login.signingIn')
                   : isRateLimited
-                    ? `Try again in ${rateLimitSeconds}s`
-                    : 'Sign In'
+                    ? t('login.retryIn', { seconds: rateLimitSeconds })
+                    : t('login.signIn')
               }}
             </span>
           </button>
@@ -157,7 +158,7 @@
         <div class="mt-4 sm:mt-5 pt-3 sm:pt-4 border-t border-stroke-subtle dark:border-stroke/opacity-light">
           <!-- Powered by MeshCore -->
           <div class="flex flex-col items-center justify-center mb-4">
-            <p class="text-content-muted text-[10px] sm:text-xs mb-1.5 tracking-wide uppercase opacity-60">Powered by</p>
+            <p class="text-content-muted text-[10px] sm:text-xs mb-1.5 tracking-wide uppercase opacity-60">{{ t('common.poweredBy') }}</p>
             <img
               src="@/assets/meshcore.svg"
               alt="MeshCore"
@@ -202,6 +203,8 @@
 
 <script setup lang="ts">
 import { ref, computed, onBeforeUnmount, onMounted } from 'vue';
+import { useI18n } from 'vue-i18n';
+import LanguageSelector from '@/components/ui/LanguageSelector.vue';
 import { useRouter } from 'vue-router';
 import { setToken, getClientId } from '@/utils/auth';
 import { authClient } from '@/utils/api';
@@ -228,6 +231,7 @@ interface LoginResponse {
 }
 
 const router = useRouter();
+const { t } = useI18n();
 const appRuntime = useAppRuntimeStore();
 const { theme } = useTheme();
 const logoSrc = computed(() => openHopLogo);
@@ -236,7 +240,11 @@ const username = ref('admin');
 const password = ref('');
 const loading = ref(false);
 const errorMessage = ref('');
+const errorKey = ref<string | null>(null);
 const rateLimitSeconds = ref(0);
+const visibleError = computed(() => errorMessage.value || (
+  errorKey.value ? t(errorKey.value, { seconds: rateLimitSeconds.value }) : ''
+));
 const showPasswordChangeModal = ref(false);
 const usedDefaultCredentials = ref(false);
 const siteName = ref('');
@@ -358,11 +366,13 @@ onMounted(async () => {
 
 const handleLogin = async () => {
   if (isRateLimited.value) {
-    errorMessage.value = `Too many login attempts. Please try again in ${rateLimitSeconds.value}s.`;
+    errorMessage.value = '';
+    errorKey.value = 'login.tooManyAttempts';
     return;
   }
 
   errorMessage.value = '';
+  errorKey.value = null;
   loading.value = true;
 
   try {
@@ -396,7 +406,8 @@ const handleLogin = async () => {
         await navigateToDashboard();
       }
     } else {
-      errorMessage.value = loginData.error || 'Login failed';
+      errorMessage.value = loginData.error || '';
+      errorKey.value = errorMessage.value ? null : 'login.failed';
     }
   } catch (error: unknown) {
     console.error('Login error:', error);
@@ -414,11 +425,11 @@ const handleLogin = async () => {
 
     if (status === 429 && retryAfter > 0) {
       startRateLimitCooldown(retryAfter);
-      errorMessage.value =
-        err.response?.data?.error ||
-        `Too many login attempts. Please try again in ${rateLimitSeconds.value}s.`;
+      errorMessage.value = err.response?.data?.error || '';
+      errorKey.value = errorMessage.value ? null : 'login.tooManyAttempts';
     } else {
-      errorMessage.value = err.response?.data?.error || 'Connection error. Please try again.';
+      errorMessage.value = err.response?.data?.error || '';
+      errorKey.value = errorMessage.value ? null : 'login.connectionError';
     }
   } finally {
     loading.value = false;

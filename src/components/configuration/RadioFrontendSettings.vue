@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useUiMessageRef, uiMessage, type UiMessage } from '@/composables/useScreenMessages';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { ApiService } from '@/utils/api';
 import type { RadioFrontendSettings, RadioFrontendStatus } from '@/generated/openapi';
 import { AGC_HOST_MAX_SEC } from '@/commands/radioFrontend';
+
+const { t } = useI18n();
 
 // RF front-end rows for one radio (KISS or openHop modem), shown inside Radio
 // Hardware under the selected radio and driven by that page's Edit / Save.
@@ -21,8 +25,8 @@ type GainChoice = 'on' | 'off' | '';
 
 const status = ref<RadioFrontendStatus | null>(null);
 const loading = ref(true);
-const errorMessage = ref('');
-const successMessage = ref('');
+const errorMessage = useUiMessageRef(t, '');
+const successMessage = useUiMessageRef(t, '');
 
 const agcInput = ref<number | null>(null);
 // On/off controls. Boosted RX gain is the radio chip's own (MeshCore radio.rxgain),
@@ -33,11 +37,11 @@ const gainInput = reactive<Record<GainKey, GainChoice>>({
   fem_tx_gain: '',
   rx_boosted_gain: '',
 });
-const gainRows: ReadonlyArray<{ key: GainKey; label: string; hint?: string }> = [
-  { key: 'fem_rx_gain', label: 'FEM RX Gain (LNA)' },
-  { key: 'fem_tx_gain', label: 'FEM TX Gain (PA)' },
-  { key: 'rx_boosted_gain', label: 'Radio RX Boosted Gain', hint: 'The LoRa chip’s own gain mode' },
-];
+const gainRows = computed<ReadonlyArray<{ key: GainKey; label: string; hint?: string }>>(() => [
+  { key: 'fem_rx_gain', label: t('settings.RadioFrontendSettings.femRxGainLna') },
+  { key: 'fem_tx_gain', label: t('settings.RadioFrontendSettings.femTxGainPa') },
+  { key: 'rx_boosted_gain', label: t('settings.RadioFrontendSettings.radioRxBoostedGain'), hint: t('settings.RadioFrontendSettings.theLoraChipSOwnGainMode') },
+]);
 
 const supports = computed(() => status.value?.supports);
 const hasAnyControl = computed(
@@ -59,8 +63,8 @@ const agcMax = computed(
 const agcStep = computed(() => status.value?.limits?.agc_reset_interval_seconds?.step ?? 1);
 const agcHint = computed(() =>
   agcStep.value > 1
-    ? `Seconds, 0-${agcMax.value}, rounded down to a multiple of ${agcStep.value}; 0 turns it off`
-    : `Seconds, 0-${agcMax.value}; 0 turns it off`,
+    ? t('settings.RadioFrontendSettings.seconds0ValueRoundedDownToAMultiple', { p0: agcMax.value, p1: agcStep.value })
+    : t('settings.RadioFrontendSettings.seconds0Value0TurnsItOff', { p0: agcMax.value }),
 );
 
 // A response for a radio that is no longer selected must not land on this one.
@@ -98,17 +102,17 @@ watch(
 );
 
 function agcLabel(seconds: number | undefined): string {
-  if (seconds === undefined) return 'Unknown';
-  return seconds === 0 ? 'Off' : `${seconds} s`;
+  if (seconds === undefined) return t('settings.RadioFrontendSettings.unknown');
+  return seconds === 0 ? t('settings.RadioFrontendSettings.off') : t('settings.RadioFrontendSettings.valueS', { p0: seconds });
 }
 
 function gainLabel(value: boolean | undefined): string {
-  if (value === undefined) return 'Unknown';
-  return value ? 'On' : 'Off';
+  if (value === undefined) return t('settings.RadioFrontendSettings.unknown');
+  return value ? t('settings.RadioFrontendSettings.on') : t('settings.RadioFrontendSettings.off');
 }
 
 function configuredNote(key: keyof RadioFrontendSettings): string {
-  return status.value?.configured[key] === undefined ? ' (board default)' : '';
+  return status.value?.configured[key] === undefined ? t('settings.RadioFrontendSettings.boardDefault') : '';
 }
 
 function gainChoice(value: boolean | undefined): GainChoice {
@@ -118,7 +122,7 @@ function gainChoice(value: boolean | undefined): GainChoice {
 function resetInputs() {
   const running = status.value?.running ?? {};
   agcInput.value = running.agc_reset_interval_seconds ?? null;
-  for (const { key } of gainRows) gainInput[key] = gainChoice(running[key]);
+  for (const { key } of gainRows.value) gainInput[key] = gainChoice(running[key]);
   errorMessage.value = '';
 }
 
@@ -135,18 +139,18 @@ watch(
 );
 
 /** Settings the operator changed from what the modem runs, or an error message. */
-function changes(): RadioFrontendSettings | string {
+function changes(): RadioFrontendSettings | UiMessage {
   if (!available.value) return {};
   const running = status.value?.running ?? {};
   const result: RadioFrontendSettings = {};
   if (supports.value?.agc_reset_interval_seconds && agcInput.value !== null) {
     const agc = Number(agcInput.value);
     if (!Number.isInteger(agc) || agc < 0 || agc > agcMax.value) {
-      return `AGC reset interval must be a whole number of seconds, 0-${agcMax.value}`;
+      return uiMessage('settings.RadioFrontendSettings.agcResetIntervalMustBeAWholeNumber', { p0: agcMax.value });
     }
     if (agc !== running.agc_reset_interval_seconds) result.agc_reset_interval_seconds = agc;
   }
-  for (const { key } of gainRows) {
+  for (const { key } of gainRows.value) {
     if (!supports.value?.[key] || !gainInput[key]) continue;
     const enabled = gainInput[key] === 'on';
     if (enabled !== running[key]) result[key] = enabled;
@@ -157,13 +161,13 @@ function changes(): RadioFrontendSettings | string {
 /** Check the inputs without sending anything; returns an error message or ''. */
 function validate(): string {
   const result = changes();
-  errorMessage.value = typeof result === 'string' ? result : '';
+  errorMessage.value = 'kind' in result ? result : '';
   return errorMessage.value;
 }
 
 function hasChanges(): boolean {
   const result = changes();
-  return typeof result !== 'string' && Object.keys(result).length > 0;
+  return !('kind' in result) && Object.keys(result).length > 0;
 }
 
 /**
@@ -172,7 +176,7 @@ function hasChanges(): boolean {
  */
 async function apply(): Promise<boolean> {
   const result = changes();
-  if (typeof result === 'string') {
+  if ('kind' in result) {
     errorMessage.value = result;
     return false;
   }
@@ -182,20 +186,20 @@ async function apply(): Promise<boolean> {
     const response = await ApiService.setRadioFrontend(result, props.radioId || undefined);
     if (response.data) status.value = response.data;
     if (!response.success) {
-      errorMessage.value = response.error || 'Failed to apply RF front-end settings';
+      errorMessage.value = response.error || uiMessage('settings.RadioFrontendSettings.failedToApplyRfFrontEndSettings');
       return false;
     }
     const agc = response.data?.applied.agc_reset_interval_seconds;
     successMessage.value =
       agc !== undefined && agc !== result.agc_reset_interval_seconds
-        ? `RF front end applied. The radio set the AGC reset interval to ${agc} s.`
-        : 'RF front end applied to the radio.';
+        ? uiMessage('settings.RadioFrontendSettings.rfFrontEndAppliedTheRadioSetThe', { p0: agc })
+        : uiMessage('settings.RadioFrontendSettings.rfFrontEndAppliedToTheRadio');
     setTimeout(() => (successMessage.value = ''), 4000);
     return true;
   } catch (error: unknown) {
     const e = error as { response?: { data?: { error?: string } }; message?: string };
     errorMessage.value =
-      e.response?.data?.error || e.message || 'Failed to apply RF front-end settings';
+      e.response?.data?.error || e.message || uiMessage('settings.RadioFrontendSettings.failedToApplyRfFrontEndSettings');
     return false;
   }
 }
@@ -211,8 +215,8 @@ defineExpose({ apply, validate, hasChanges, reload: load, available, configured 
 <template>
   <template v-if="available">
     <div class="pt-2 text-xs text-content-muted" data-testid="radio-frontend">
-      RF Front End
-      <span class="block text-[11px]">Applied to the modem on Save, without a restart.</span>
+      {{ t('settings.RadioFrontendSettings.rfFrontEnd') }}
+      <span class="block text-[11px]">{{ t('settings.RadioFrontendSettings.appliedToTheModemOnSaveWithoutA') }}</span>
     </div>
 
     <div
@@ -231,9 +235,7 @@ defineExpose({ apply, validate, hasChanges, reload: load, available, configured 
     </div>
 
     <p v-if="!hasAnyControl" class="text-xs text-content-muted py-2" data-testid="frontend-none">
-      This radio reports no front-end controls. They need MeshCore KISS firmware v2 or newer, or
-      openHop modem firmware with RF front-end support, and FEM gain also needs a board that exposes
-      it.
+      {{ t('settings.RadioFrontendSettings.thisRadioReportsNoFrontEndControlsThey') }}
     </p>
 
     <template v-else>
@@ -242,7 +244,7 @@ defineExpose({ apply, validate, hasChanges, reload: load, available, configured 
         class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1"
       >
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-          AGC Reset Interval
+          {{ t('settings.RadioFrontendSettings.agcResetInterval') }}
           <span class="block text-[11px] text-content-muted" data-testid="frontend-agc-hint">{{
             agcHint
           }}</span>
@@ -262,7 +264,7 @@ defineExpose({ apply, validate, hasChanges, reload: load, available, configured 
           min="0"
           :max="agcMax"
           :step="agcStep"
-          class="cfg-input w-full sm:w-40"
+          class="cfg-input min-h-11 w-full sm:w-40"
           data-testid="frontend-agc-input"
         />
       </div>
@@ -287,16 +289,16 @@ defineExpose({ apply, validate, hasChanges, reload: load, available, configured 
           <select
             v-else
             v-model="gainInput[row.key]"
-            class="cfg-select w-full sm:w-40"
+            class="cfg-select min-h-11 w-full sm:w-40"
             :data-testid="`frontend-${row.key}-input`"
           >
-            <option v-if="gainInput[row.key] === ''" value="" disabled>Unknown</option>
-            <option value="on">On</option>
-            <option value="off">Off</option>
+            <option v-if="gainInput[row.key] === ''" value="" disabled>{{ t('settings.RadioFrontendSettings.unknown') }}</option>
+            <option value="on">{{ t('settings.RadioFrontendSettings.on') }}</option>
+            <option value="off">{{ t('settings.RadioFrontendSettings.off') }}</option>
           </select>
         </template>
         <span v-else class="text-content-muted text-sm" :data-testid="`frontend-${row.key}`"
-          >Not available on this board</span
+          >{{ t('settings.RadioFrontendSettings.notAvailableOnThisBoard') }}</span
         >
       </div>
     </template>

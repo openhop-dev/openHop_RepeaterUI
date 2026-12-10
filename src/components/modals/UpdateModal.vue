@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from 'vue';
+import { computed, type ComputedRef, ref, watch, onUnmounted } from 'vue';
+import { useDialogFocus } from '@/composables/useDialogFocus';
+import { useI18n } from 'vue-i18n';
 import ApiService from '@/utils/api';
 import { getToken } from '@/utils/auth';
 import Spinner from '@/components/ui/Spinner.vue';
+
+const { t, locale } = useI18n();
+const localText = (key: string, params: Record<string, string | number> = {}) =>
+  computed(() => t(key, params));
 
 interface Props {
   show: boolean;
@@ -61,8 +67,8 @@ watch(
 // State
 const channels = ref<string[]>(['main']);
 const selectedChannel = ref<string>('main');
-const channelStatus = ref<string>('');
-const channelError = ref<string>('');
+const channelStatus = ref<string | ComputedRef<string>>('');
+const channelError = ref<string | ComputedRef<string>>('');
 const loadingChannels = ref(false);
 const checkingVersion = ref(false); // true while polling after channel switch
 
@@ -82,7 +88,7 @@ const changelogOpen = ref(true);
 const installState = ref<
   'idle' | 'installing' | 'restarting' | 'verified' | 'verify-failed' | 'complete' | 'error'
 >('idle');
-const installError = ref<string | null>(null);
+const installError = ref<string | ComputedRef<string> | null>(null);
 const logLines = ref<string[]>([]);
 const logContainer = ref<HTMLElement | null>(null);
 const logVisible = ref(false);
@@ -113,19 +119,21 @@ const canInstall = computed(
 const installButtonLabel = computed(() => {
   switch (installState.value) {
     case 'installing':
-      return 'Installing…';
+      return t('dialogs.update.installing');
     case 'restarting':
-      return 'Restarting…';
+      return t('dialogs.update.restarting');
     case 'verified':
-      return 'Installed ✓';
+      return t('dialogs.update.installedState');
     case 'verify-failed':
-      return 'Retry Install';
+      return t('dialogs.update.retryInstall');
     case 'complete':
-      return 'Installed ✓';
+      return t('dialogs.update.installedState');
     case 'error':
-      return 'Retry Install';
+      return t('dialogs.update.retryInstall');
     default:
-      return localHasUpdate.value ? 'Install Update' : 'Force Reinstall';
+      return localHasUpdate.value
+        ? t('dialogs.update.installUpdate')
+        : t('dialogs.update.forceReinstall');
   }
 });
 
@@ -184,7 +192,7 @@ async function fetchChannels() {
     }
   } catch {
     channels.value = ['main'];
-    channelError.value = 'Could not load channels from GitHub';
+    channelError.value = localText('dialogs.update.couldNotLoadChannelsFromGithub');
   } finally {
     loadingChannels.value = false;
   }
@@ -199,10 +207,12 @@ async function applyChannel() {
       channel: selectedChannel.value,
     })) as any;
     if (!res.success) {
-      channelError.value = res.error ?? 'Failed to set channel';
+      channelError.value = res.error ?? localText('dialogs.update.failedToSetChannel');
       return;
     }
-    channelStatus.value = `Switched to '${selectedChannel.value}' — checking version…`;
+    channelStatus.value = localText('dialogs.update.switchedChecking', {
+      channel: selectedChannel.value,
+    });
 
     // Reset install state so user can install on the new channel
     installState.value = 'idle';
@@ -222,7 +232,9 @@ async function applyChannel() {
           localCurrentVersion.value = status.current_version ?? localCurrentVersion.value;
           localLatestVersion.value = status.latest_version ?? '';
           localHasUpdate.value = !!status.has_update;
-          channelStatus.value = `Switched to '${selectedChannel.value}'`;
+          channelStatus.value = localText('dialogs.update.switched', {
+            channel: selectedChannel.value,
+          });
           emit('version-updated', {
             currentVersion: localCurrentVersion.value,
             latestVersion: localLatestVersion.value,
@@ -234,12 +246,14 @@ async function applyChannel() {
         await new Promise((r) => setTimeout(r, 500));
       }
     } catch {
-      channelStatus.value = `Switched to '${selectedChannel.value}' (version check failed)`;
+      channelStatus.value = localText('dialogs.update.switchedFailed', {
+        channel: selectedChannel.value,
+      });
     } finally {
       checkingVersion.value = false;
     }
   } catch (err: any) {
-    channelError.value = err?.message ?? 'Failed to set channel';
+    channelError.value = err?.message ?? localText('dialogs.update.failedToSetChannel');
   }
 }
 
@@ -259,12 +273,12 @@ async function startInstall() {
     const res = await ApiService.post('/update/install', { force: !localHasUpdate.value });
     if (!res.success) {
       installState.value = 'error';
-      installError.value = res.error ?? 'Failed to start install';
+      installError.value = res.error ?? localText('dialogs.update.failedToStartInstall');
       return;
     }
   } catch (err: any) {
     installState.value = 'error';
-    installError.value = err?.message ?? 'Network error';
+    installError.value = err?.message ?? localText('dialogs.update.networkError');
     return;
   }
 
@@ -297,7 +311,9 @@ async function startInstall() {
                 if (installState.value === 'installing' || installState.value === 'complete') {
                   stopEventSource();
                   installState.value = 'restarting';
-                  appendLine('[openHop updater] Service is restarting — waiting for it to come back…');
+                  appendLine(
+                    '[openHop updater] Service is restarting — waiting for it to come back…',
+                  );
                   waitForRestart();
                 }
               }, 8000);
@@ -351,7 +367,7 @@ async function startInstall() {
     }
     if (installState.value === 'installing') {
       installState.value = 'error';
-      installError.value = 'Progress stream disconnected';
+      installError.value = localText('dialogs.update.progressStreamDisconnected');
     }
   };
 }
@@ -423,7 +439,7 @@ async function waitForRestart() {
   // Timed out
   installState.value = 'verify-failed';
   restartPhase.value = null;
-  installError.value = 'Service did not respond after restart — check logs';
+  installError.value = localText('dialogs.update.serviceDidNotRespondAfterRestartCheck');
 }
 
 // ---------------------------------------------------------------------------
@@ -481,23 +497,33 @@ function handleBackdropClick(e: MouseEvent) {
 function reloadPage() {
   window.location.reload();
 }
+const dialog = ref<HTMLElement | null>(null);
+useDialogFocus(
+  computed(() => props.show),
+  dialog,
+  () => {
+    if (!['installing', 'restarting', 'verified'].includes(installState.value)) emit('close');
+  },
+);
 </script>
 
 <template>
   <Teleport to="body">
-    <div
-      v-if="props.show"
-      class="modal-backdrop"
-      @click="handleBackdropClick"
-    >
+    <div v-if="props.show" class="modal-backdrop" @click="handleBackdropClick">
       <div
-        class="bg-white dark:bg-surface-elevated rounded-[20px] w-full max-w-lg border border-stroke-subtle dark:border-white/opacity-light shadow-2xl flex flex-col max-h-[90vh]"
+        ref="dialog"
+        class="dialog-shell bg-white dark:bg-surface-elevated rounded-[20px] w-full max-w-lg border border-stroke-subtle dark:border-white/opacity-light shadow-2xl flex flex-col max-h-[90dvh]"
         @click.stop
+        role="dialog"
+        aria-modal="true"
+        :aria-label="t('dialogs.update.otaUpdate')"
       >
         <!-- Header -->
         <div class="flex items-center justify-between p-6 pb-0 shrink-0">
           <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-primary/opacity-light flex items-center justify-center">
+            <div
+              class="w-10 h-10 rounded-xl bg-primary/opacity-light flex items-center justify-center"
+            >
               <svg
                 class="w-5 h-5 text-primary"
                 fill="none"
@@ -514,17 +540,22 @@ function reloadPage() {
             </div>
             <div>
               <h3 class="text-lg font-semibold text-content-primary">
-                OTA Update
+                {{ t('dialogs.update.otaUpdate') }}
               </h3>
               <p class="text-xs text-content-muted">
-                Update over the air from GitHub
+                {{ t('dialogs.update.updateOverTheAirFromGithub') }}
               </p>
             </div>
           </div>
           <button
-            v-if="installState !== 'installing' && installState !== 'restarting' && installState !== 'verified'"
+            v-if="
+              installState !== 'installing' &&
+              installState !== 'restarting' &&
+              installState !== 'verified'
+            "
             @click="emit('close')"
             class="text-content-secondary hover:text-content-primary transition-colors"
+            :aria-label="t('dialogs.update.closeAction')"
           >
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
@@ -538,16 +569,14 @@ function reloadPage() {
         </div>
 
         <!-- Body -->
-        <div class="p-6 space-y-5 overflow-y-auto flex-1">
+        <div class="p-6 space-y-5 dialog-scroll">
           <!-- Version info -->
           <div class="grid grid-cols-2 gap-3">
             <div
               class="bg-background-mute dark:bg-background-mute rounded-xl p-3 border border-stroke-subtle dark:border-stroke/opacity-light"
             >
-              <p class="text-xs text-content-muted mb-1">Installed</p>
-              <p
-                class="text-sm font-mono font-medium text-content-primary"
-              >
+              <p class="text-xs text-content-muted mb-1">{{ t('dialogs.update.installed') }}</p>
+              <p class="text-sm font-mono font-medium text-content-primary">
                 {{ localCurrentVersion || '—' }}
               </p>
             </div>
@@ -559,10 +588,10 @@ function reloadPage() {
                   : 'border-l-2 border-l-accent-green'
               "
             >
-              <p class="text-xs text-content-muted mb-1">On GitHub</p>
+              <p class="text-xs text-content-muted mb-1">{{ t('dialogs.update.onGithub') }}</p>
               <div v-if="checkingVersion" class="flex items-center gap-1.5 mt-1">
                 <Spinner size="xs" class="inline-block" />
-                <span class="text-xs text-content-muted">Checking…</span>
+                <span class="text-xs text-content-muted">{{ t('dialogs.update.checking') }}</span>
               </div>
               <p
                 v-else
@@ -593,17 +622,18 @@ function reloadPage() {
               />
             </svg>
             <div class="text-xs text-accent-amber">
-              <p class="font-semibold mb-0.5">GitHub API rate limit reached</p>
+              <p class="font-semibold mb-0.5">
+                {{ t('dialogs.update.githubApiRateLimitReached') }}
+              </p>
               <p>
-                Version checks are paused until
+                {{ t('dialogs.update.versionChecksArePausedUntil') }}
                 <span class="font-mono font-semibold">{{
-                  new Date(props.rateLimitUntil).toLocaleTimeString([], {
+                  new Date(props.rateLimitUntil).toLocaleTimeString(locale, {
                     hour: '2-digit',
                     minute: '2-digit',
                   })
                 }}</span
-                >. This is a GitHub limit, not a software issue. You can still install or switch
-                channels manually.
+                >{{ t('dialogs.update.thisIsAGithubLimitNotA') }}
               </p>
             </div>
           </div>
@@ -621,20 +651,22 @@ function reloadPage() {
                 d="M5 13l4 4L19 7"
               />
             </svg>
-            You are up to date. To reinstall anyway, use the web updater's
-            <em class="mx-1">Force Reinstall</em> button. If the plugin manager doesn't start after
-            any upgrade, rerun the native upgrade helper from the host source checkout that
-            installed the repeater. If that checkout is missing or very old, clone a fresh copy
-            first; otherwise update the checkout and rerun the helper:
+            <p class="min-w-0">
+              {{ t('dialogs.update.youAreUpToDateToReinstall') }}
+              <em class="mx-1">{{ t('dialogs.update.forceReinstall') }}</em>
+              {{ t('dialogs.update.buttonIfThePluginManagerDoesnTLabel') }}
+            </p>
           </div>
-          <pre class="block rounded bg-black/10 px-3 py-2 text-xs leading-5 text-content-primary dark:bg-white/10 whitespace-pre-wrap overflow-x-auto">
+          <pre
+            class="block rounded bg-black/10 px-3 py-2 text-xs leading-5 text-content-primary dark:bg-white/10 whitespace-pre-wrap overflow-x-auto"
+          >
 cd openhop_repeater/
 sudo git pull
 git switch dev
 sudo ./manage.sh upgrade
           </pre>
           <div class="mt-2 text-xs text-content-secondary dark:text-content-muted">
-            That step installs the missing plugin-manager service unit before enabling it.
+            {{ t('dialogs.update.thatStepInstallsTheMissingPluginManager') }}
           </div>
 
           <!-- What's New / Changelog -->
@@ -643,12 +675,12 @@ sudo ./manage.sh upgrade
               @click="changelogOpen = !changelogOpen"
               class="flex items-center justify-between w-full text-xs font-medium text-content-secondary uppercase tracking-wide py-1 hover:text-content-primary transition-colors"
             >
-              <span>What's New</span>
+              <span>{{ t('dialogs.update.whatSNew') }}</span>
               <span class="flex items-center gap-1">
                 <Spinner v-if="changelogLoading" size="xs" class="inline-block" />
-                <span v-else class="text-content-muted"
-                  >{{ changelog.length }} commit{{ changelog.length !== 1 ? 's' : '' }}</span
-                >
+                <span v-else class="text-content-muted">{{
+                  t('dialogs.update.commits', { count: changelog.length })
+                }}</span>
                 <svg
                   class="w-3.5 h-3.5 text-content-muted transition-transform"
                   :class="changelogOpen ? 'rotate-180' : ''"
@@ -667,9 +699,7 @@ sudo ./manage.sh upgrade
               v-if="changelogOpen"
               class="bg-background-mute dark:bg-black/30 rounded-xl border border-stroke-subtle dark:border-stroke/opacity-light overflow-hidden"
             >
-              <div
-                class="max-h-52 overflow-y-auto divide-y divide-stroke-subtle dark:divide-stroke/10"
-              >
+              <div class="divide-y divide-stroke-subtle dark:divide-stroke/10">
                 <a
                   v-for="entry in changelog"
                   :key="entry.sha"
@@ -688,7 +718,7 @@ sudo ./manage.sh upgrade
                     </p>
                     <p class="text-[10px] text-content-muted mt-0.5">
                       {{ entry.author }} ·
-                      {{ entry.date ? new Date(entry.date).toLocaleDateString() : '' }}
+                      {{ entry.date ? new Date(entry.date).toLocaleDateString(locale) : '' }}
                     </p>
                   </div>
                   <svg
@@ -711,32 +741,40 @@ sudo ./manage.sh upgrade
 
           <!-- Channel selector -->
           <div class="space-y-2">
-            <label
-              class="text-xs font-medium text-content-secondary uppercase tracking-wide"
-            >
-              Release Channel
+            <label class="text-xs font-medium text-content-secondary uppercase tracking-wide">
+              {{ t('dialogs.update.releaseChannel') }}
             </label>
             <div class="flex gap-2">
               <select
                 v-model="selectedChannel"
-                :disabled="loadingChannels || installState === 'installing' || installState === 'verified' || checkingVersion"
+                :disabled="
+                  loadingChannels ||
+                  installState === 'installing' ||
+                  installState === 'verified' ||
+                  checkingVersion
+                "
                 class="flex-1 bg-background-mute dark:bg-surface border border-stroke-subtle dark:border-stroke/opacity-medium rounded-xl px-3 py-2 text-sm text-content-primary disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-primary"
               >
                 <option v-for="ch in channels" :key="ch" :value="ch">{{ ch }}</option>
               </select>
               <button
                 @click="applyChannel"
-                :disabled="loadingChannels || installState === 'installing' || installState === 'verified' || checkingVersion"
+                :disabled="
+                  loadingChannels ||
+                  installState === 'installing' ||
+                  installState === 'verified' ||
+                  checkingVersion
+                "
                 class="px-4 py-2 bg-primary/opacity-light hover:bg-primary/opacity-medium text-primary rounded-xl text-sm font-medium disabled:opacity-50 transition-colors"
               >
-                {{ loadingChannels || checkingVersion ? '…' : 'Apply' }}
+                {{ loadingChannels || checkingVersion ? '…' : t('dialogs.update.apply') }}
               </button>
             </div>
             <p v-if="channelStatus" class="text-xs text-accent-green">{{ channelStatus }}</p>
             <p v-if="channelError" class="text-xs text-accent-red">{{ channelError }}</p>
             <p class="text-xs text-content-muted">
-              <em>main</em> = stable releases &nbsp;|&nbsp; <em>dev</em> = latest commits (may be
-              unstable)
+              <em>main</em> {{ t('dialogs.update.stableReleases') }} | <em>dev</em>
+              {{ t('dialogs.update.latestCommitsMayBeUnstable') }}
             </p>
           </div>
 
@@ -750,39 +788,45 @@ sudo ./manage.sh upgrade
             class="space-y-2"
           >
             <div class="flex items-center justify-between">
-              <label class="text-xs font-medium text-content-secondary uppercase tracking-wide"
-                >Install Log</label
-              >
+              <label class="text-xs font-medium text-content-secondary uppercase tracking-wide">{{
+                t('dialogs.update.installLog')
+              }}</label>
               <span
                 v-if="installState === 'installing'"
                 class="flex items-center gap-1 text-xs text-primary"
               >
                 <span class="inline-block w-2 h-2 rounded-full bg-primary animate-pulse"></span>
-                Running…
+                {{ t('dialogs.update.running') }}
               </span>
               <span
                 v-else-if="installState === 'restarting' && restartPhase === 'verifying'"
                 class="flex items-center gap-1 text-xs text-primary"
               >
                 <span class="inline-block w-2 h-2 rounded-full bg-primary animate-pulse"></span>
-                Checking version…
+                {{ t('dialogs.update.checkingVersion') }}
               </span>
               <span
                 v-else-if="installState === 'restarting'"
                 class="flex items-center gap-1 text-xs text-accent-amber"
               >
-                <span class="inline-block w-2 h-2 rounded-full bg-accent-amber/opacity-light animate-pulse"></span>
-                {{ restartPhase === 'going-down' ? 'Stopping service…' : 'Waiting for service…' }}
+                <span
+                  class="inline-block w-2 h-2 rounded-full bg-accent-amber/opacity-light animate-pulse"
+                ></span>
+                {{
+                  restartPhase === 'going-down'
+                    ? t('dialogs.update.stoppingService')
+                    : t('dialogs.update.waitingForService')
+                }}
               </span>
               <span
                 v-else-if="installState === 'verified'"
                 class="text-xs text-accent-green font-medium"
-                >Complete ✓</span
+                >{{ t('dialogs.update.complete') }}</span
               >
               <span
                 v-else-if="installState === 'verify-failed' || installState === 'error'"
                 class="text-xs text-accent-red font-medium"
-                >Failed ✗</span
+                >{{ t('dialogs.update.failed') }}</span
               >
             </div>
             <div
@@ -815,7 +859,7 @@ sudo ./manage.sh upgrade
                 class="flex items-center gap-2 mt-2 text-primary"
               >
                 <Spinner size="xs" class="inline-block" />
-                Service is back — verifying version…
+                {{ t('dialogs.update.serviceIsBackVerifyingVersion') }}
               </div>
               <div
                 v-else-if="installState === 'restarting'"
@@ -824,15 +868,15 @@ sudo ./manage.sh upgrade
                 <Spinner size="xs" class="inline-block" />
                 {{
                   restartPhase === 'going-down'
-                    ? 'Waiting for service to stop…'
-                    : 'Waiting for service to come back up…'
+                    ? t('dialogs.update.waitingForServiceToStop')
+                    : t('dialogs.update.waitingForServiceToComeBackUp')
                 }}
               </div>
               <div
                 v-if="logLines.length === 0 && installState === 'installing'"
                 class="text-content-muted animate-pulse"
               >
-                Waiting for output…
+                {{ t('dialogs.update.waitingForOutput') }}
               </div>
             </div>
             <p v-if="installError" class="text-xs text-accent-red">{{ installError }}</p>
@@ -845,9 +889,9 @@ sudo ./manage.sh upgrade
           >
             <Spinner size="sm" class="shrink-0" />
             <div>
-              <p class="font-medium">Checking version…</p>
+              <p class="font-medium">{{ t('dialogs.update.checkingVersion') }}</p>
               <p class="text-xs opacity-70 mt-0.5">
-                Confirming the installed version matches the target
+                {{ t('dialogs.update.confirmingTheInstalledVersionMatchesTheTarget') }}
               </p>
             </div>
           </div>
@@ -858,13 +902,17 @@ sudo ./manage.sh upgrade
               <Spinner size="sm" class="shrink-0" />
               <div>
                 <p class="font-medium">
-                  {{ restartPhase === 'going-down' ? 'Stopping service…' : 'Starting service…' }}
+                  {{
+                    restartPhase === 'going-down'
+                      ? t('dialogs.update.stoppingService')
+                      : t('dialogs.update.startingService')
+                  }}
                 </p>
                 <p class="text-xs opacity-70 mt-0.5">
                   {{
                     restartPhase === 'going-down'
-                      ? 'Waiting for the old process to exit'
-                      : 'Waiting for the service to become healthy'
+                      ? t('dialogs.update.waitingForTheOldProcessToExit')
+                      : t('dialogs.update.waitingForTheServiceToBecomeHealthy')
                   }}
                 </p>
               </div>
@@ -896,19 +944,16 @@ sudo ./manage.sh upgrade
               </div>
               <div>
                 <p class="font-semibold text-content-primary">
-                  Installed successfully!
+                  {{ t('dialogs.update.installedSuccessfully') }}
                 </p>
                 <p class="text-xs text-content-muted mt-0.5">
-                  Running version
+                  {{ t('dialogs.update.runningVersion') }}
                   <span class="font-mono font-semibold">{{ postRestartVersion }}</span>
                 </p>
               </div>
             </div>
-            <button
-              @click="reloadPage"
-              class="modal-btn-primary w-full mt-3 text-sm font-semibold"
-            >
-              Refresh Page to Load New Version
+            <button @click="reloadPage" class="modal-btn-primary w-full mt-3 text-sm font-semibold">
+              {{ t('dialogs.update.refreshPageToLoadNewVersion') }}
             </button>
           </div>
 
@@ -936,9 +981,11 @@ sudo ./manage.sh upgrade
                 </svg>
               </div>
               <div class="flex-1 min-w-0">
-                <p class="font-semibold text-accent-red">Installation may have failed</p>
+                <p class="font-semibold text-accent-red">
+                  {{ t('dialogs.update.installationMayHaveFailed') }}
+                </p>
                 <p class="text-xs text-accent-red/opacity-heavy mt-0.5">
-                  {{ installError || 'Version mismatch after restart' }}
+                  {{ installError || t('dialogs.update.versionMismatchAfterRestart') }}
                 </p>
               </div>
             </div>
@@ -947,15 +994,15 @@ sudo ./manage.sh upgrade
               class="grid grid-cols-2 gap-2 text-xs"
             >
               <div class="bg-white/opacity-heavy dark:bg-black/opacity-medium rounded-lg px-3 py-2">
-                <p class="text-content-muted mb-0.5">Expected</p>
+                <p class="text-content-muted mb-0.5">{{ t('dialogs.update.expected') }}</p>
                 <p class="font-mono font-semibold text-content-primary">
                   {{ localLatestVersion || '—' }}
                 </p>
               </div>
               <div class="bg-white/opacity-heavy dark:bg-black/opacity-medium rounded-lg px-3 py-2">
-                <p class="text-content-muted mb-0.5">Reported</p>
+                <p class="text-content-muted mb-0.5">{{ t('dialogs.update.reported') }}</p>
                 <p class="font-mono font-semibold text-accent-red">
-                  {{ postRestartVersion || 'unknown' }}
+                  {{ postRestartVersion || t('dialogs.update.unknown') }}
                 </p>
               </div>
             </div>
@@ -964,7 +1011,9 @@ sudo ./manage.sh upgrade
               @click="logVisible = !logVisible"
               class="w-full text-xs text-accent-red/opacity-heavy hover:text-accent-red underline underline-offset-2 hover:no-underline transition-all"
             >
-              {{ logVisible ? 'Hide install log' : 'View install log' }}
+              {{
+                logVisible ? t('dialogs.update.hideInstallLog') : t('dialogs.update.viewInstallLog')
+              }}
             </button>
           </div>
         </div>
@@ -990,26 +1039,80 @@ sudo ./manage.sh upgrade
               class="flex items-center justify-center gap-2"
             >
               <Spinner size="sm" color="white" />
-              Installing…
+              {{ t('dialogs.update.installing') }}
             </span>
             <span
               v-else-if="installState === 'restarting'"
               class="flex items-center justify-center gap-2"
             >
               <Spinner size="sm" />
-              Restarting service…
+              {{ t('dialogs.update.restartingService') }}
             </span>
             <span v-else>{{ installButtonLabel }}</span>
           </button>
           <button
-            v-if="installState !== 'installing' && installState !== 'restarting' && installState !== 'verified'"
+            v-if="
+              installState !== 'installing' &&
+              installState !== 'restarting' &&
+              installState !== 'verified'
+            "
             @click="emit('close')"
             class="px-6 py-3 rounded-xl border border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary hover:text-content-primary hover:bg-background-mute transition-colors text-sm"
           >
-            Close
+            {{ t('dialogs.update.close') }}
           </button>
         </div>
       </div>
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+.dialog-shell {
+  max-height: 90dvh;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.dialog-shell > :not(.dialog-scroll):not(form):not(.dialog-form) {
+  flex-shrink: 0;
+}
+.dialog-shell [data-dialog-form],
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.dialog-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1 1 auto;
+}
+.dialog-shell button {
+  min-height: 44px;
+}
+.dialog-shell button:has(> svg:only-child) {
+  min-width: 44px;
+  flex-shrink: 0;
+}
+.dialog-shell button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.dialog-shell .modal-actions {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+@media (max-width: 639px) {
+  .dialog-shell {
+    padding: 1rem;
+  }
+  .dialog-shell .modal-actions > button {
+    min-width: 7rem;
+  }
+}
+</style>

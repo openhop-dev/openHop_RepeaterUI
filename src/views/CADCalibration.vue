@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { uiMessage, useUiMessageRef, UiMessageError, resolveUiMessage, type ScreenMessage } from '@/composables/useScreenMessages';
+import { useI18n } from 'vue-i18n';
+const { t, locale } = useI18n();
 import { ref, onUnmounted, onMounted, computed } from 'vue';
 import { ApiService, API_SERVER_URL } from '@/utils/api';
 import { useSystemStore } from '@/stores/system';
@@ -72,7 +75,7 @@ interface CalibrationUpdate {
 
 interface LogEvent {
   level: 'info' | 'progress' | 'error';
-  text: string;
+  text: ScreenMessage;
   ts: number;
 }
 
@@ -84,7 +87,7 @@ const bestCalibrationResult = ref<CalibrationResult | null>(null);
 const backendRecommendedResult = ref<CalibrationResult | null>(null);
 const processLog = ref<LogEvent[]>([]);
 
-const statusMessage = ref('Ready to start calibration');
+const statusMessage = useUiMessageRef(t, uiMessage('screens.CADCalibration.ready_to_start_calibration'));
 const progressCurrent = ref(0);
 const progressTotal = ref(0);
 const testsCompleted = ref(0);
@@ -99,7 +102,7 @@ const totalErrors = ref(0);
 const quietModeInvalid = ref(false);
 const quietModeInvalidReason = ref('');
 const knownSignalPresent = ref(false);
-const recommendationMessage = ref('');
+const recommendationMessage = useUiMessageRef(t, '');
 const showActivityPrompt = ref(false);
 const activityPromptContext = ref<'prestart' | 'no-detection' | 'limited-data' | 'no-known-signal'>('prestart');
 const showNoDetectionGuidance = ref(false);
@@ -164,35 +167,35 @@ const rankedCandidates = computed(() =>
 );
 
 const validationStatus = computed(() => {
-  if (isRunning.value) return { label: 'Running', style: 'text-primary bg-primary/opacity-light border-primary/opacity-medium' };
-  if (!showResults.value) return { label: 'Not started', style: 'text-content-secondary bg-background-mute/opacity-light border-stroke-subtle/20' };
+  if (isRunning.value) return { label: t('screens.CADCalibration.running'), style: 'text-primary bg-primary/opacity-light border-primary/opacity-medium' };
+  if (!showResults.value) return { label: t('screens.CADCalibration.not_started'), style: 'text-content-secondary bg-background-mute/opacity-light border-stroke-subtle/20' };
 
   const knownSignal = rangeInfo.value?.known_signal_present ?? knownSignalPresent.value;
   if (!knownSignal) {
-    return { label: 'Partially validated (quiet-channel)', style: 'text-content-secondary bg-background-mute/opacity-light border-stroke-subtle/20' };
+    return { label: t('screens.CADCalibration.partially_validated_quiet_channel'), style: 'text-content-secondary bg-background-mute/opacity-light border-stroke-subtle/20' };
   }
 
   if (totalDetections.value > 0 && totalErrors.value === 0) {
-    return { label: 'Validated with known signal', style: 'text-accent-green bg-accent-green/opacity-light border-accent-green/opacity-medium' };
+    return { label: t('screens.CADCalibration.validated_with_known_signal'), style: 'text-accent-green bg-accent-green/opacity-light border-accent-green/opacity-medium' };
   }
 
-  return { label: 'Known-signal run inconclusive', style: 'text-accent-red bg-accent-red/opacity-light border-accent-red/opacity-medium' };
+  return { label: t('screens.CADCalibration.known_signal_run_inconclusive'), style: 'text-accent-red bg-accent-red/opacity-light border-accent-red/opacity-medium' };
 });
 
 const guidanceCardTitle = computed(() =>
   activityPromptContext.value === 'no-known-signal'
-    ? 'No known compatible signal confirmed'
+    ? t('screens.CADCalibration.no_known_compatible_signal_confirmed')
     : activityPromptContext.value === 'limited-data'
-    ? 'Calibration data is limited'
-    : 'No CAD detections were observed',
+    ? t('screens.CADCalibration.calibration_data_is_limited')
+    : t('screens.CADCalibration.no_cad_detections_were_observed'),
 );
 
 const guidanceCardBody = computed(() =>
   activityPromptContext.value === 'no-known-signal'
-    ? 'Calibration completed without known-signal validation. Please send compatible traffic on the same freq/SF/BW/CR, then run a guided validation rerun.'
+    ? t('screens.CADCalibration.calibration_completed_without_known_signal_validation_please_send')
     : activityPromptContext.value === 'limited-data'
-    ? 'Please generate more compatible LoRa traffic on the same freq/SF/BW/CR, then run a guided validation rerun to improve reading quality.'
-    : 'Generate compatible LoRa activity from another device on the same freq/SF/BW/CR, then run a guided validation rerun.',
+    ? t('screens.CADCalibration.please_generate_more_compatible_lora_traffic_on_the')
+    : t('screens.CADCalibration.generate_compatible_lora_activity_from_another_device_on'),
 );
 
 const topCandidate = computed(() => rankedCandidates.value[0] ?? null);
@@ -241,18 +244,18 @@ const diagnosticsSummary = computed(() => {
   const mode = (rangeInfo.value?.known_signal_present ?? knownSignalPresent.value)
     ? 'known-signal'
     : 'quiet';
-  const sf = rangeInfo.value?.spreading_factor ?? 'n/a';
+  const sf = rangeInfo.value?.spreading_factor ?? t('screens.CADCalibration.not_available');
   const bw = rangeInfo.value?.bandwidth
-    ? `${(rangeInfo.value.bandwidth / 1000).toFixed(1)}kHz`
-    : 'n/a';
+    ? t('screens.CADCalibration.value1_khz', { value1: (rangeInfo.value.bandwidth / 1000).toFixed(1) })
+    : t('screens.CADCalibration.not_available');
   const freq = rangeInfo.value?.frequency
-    ? `${(rangeInfo.value.frequency / 1000000).toFixed(3)}MHz`
-    : 'n/a';
+    ? t('screens.CADCalibration.value1_mhz', { value1: (rangeInfo.value.frequency / 1000000).toFixed(3) })
+    : t('screens.CADCalibration.not_available');
   const best =
     summaryCandidate.value
-      ? `recommended P${summaryCandidate.value.det_peak}/M${summaryCandidate.value.det_min} ${summaryCandidate.value.detection_rate.toFixed(1)}%`
-      : 'recommended n/a';
-  return `mode ${mode} • SF${sf} • BW ${bw} • Freq ${freq} • attempts ${totalAttempts.value} • det ${totalDetections.value} • timeout ${totalTimeouts.value} • err ${totalErrors.value} • ${best}`;
+      ? t('screens.CADCalibration.recommended_p_value1_m_value2_value3', { value1: summaryCandidate.value.det_peak, value2: summaryCandidate.value.det_min, value3: summaryCandidate.value.detection_rate.toFixed(1) })
+      : t('screens.CADCalibration.recommended_n_a');
+  return t('screens.CADCalibration.mode_value1_sf_value2_bw_value3_freq_value4', { value1: mode, value2: sf, value3: bw, value4: freq, value5: totalAttempts.value, value6: totalDetections.value, value7: totalTimeouts.value, value8: totalErrors.value, value9: best });
 });
 
 const manualDetectionRate = computed(() =>
@@ -271,10 +274,10 @@ const manualProgressFillStyle = computed(() => ({
 
 const manualQuality = computed(() => {
   const rate = manualWindowDetectionRate.value;
-  if (rate < 15) return { label: 'Poor', style: 'text-accent-red border-accent-red/opacity-medium bg-accent-red/opacity-light' };
-  if (rate < 40) return { label: 'Fair', style: 'text-orange-400 border-orange-400/40 bg-orange-400/10' };
-  if (rate < 70) return { label: 'Good', style: 'text-primary border-primary/opacity-medium bg-primary/opacity-light' };
-  return { label: 'Strong', style: 'text-accent-green border-accent-green/opacity-medium bg-accent-green/opacity-light' };
+  if (rate < 15) return { label: t('screens.CADCalibration.poor'), style: 'text-accent-red border-accent-red/opacity-medium bg-accent-red/opacity-light' };
+  if (rate < 40) return { label: t('screens.CADCalibration.fair'), style: 'text-orange-400 border-orange-400/40 bg-orange-400/10' };
+  if (rate < 70) return { label: t('screens.CADCalibration.good'), style: 'text-primary border-primary/opacity-medium bg-primary/opacity-light' };
+  return { label: t('screens.CADCalibration.strong'), style: 'text-accent-green border-accent-green/opacity-medium bg-accent-green/opacity-light' };
 });
 
 const recommendedActions = computed(() => {
@@ -286,17 +289,17 @@ const recommendedActions = computed(() => {
   }
 
   if (!knownSignal) {
-    actions.push('This run tuned quiet-channel stability only.');
-    actions.push('For real CAD validation, re-run while sending traffic on the same freq/SF/BW/CR.');
+    actions.push(t('screens.CADCalibration.this_run_tuned_quiet_channel_stability_only'));
+    actions.push(t('screens.CADCalibration.for_real_cad_validation_re_run_while_sending'));
     return actions;
   }
 
   if (totalDetections.value <= 0) {
-    actions.push('No CAD detections observed during known-signal test.');
-    actions.push('Verify transmitter matches exact freq/SF/BW/CR and increase activity rate.');
+    actions.push(t('screens.CADCalibration.no_cad_detections_observed_during_known_signal_test'));
+    actions.push(t('screens.CADCalibration.verify_transmitter_matches_exact_freq_sf_bw_cr'));
   } else {
-    actions.push('Known-signal detections observed. Repeat once more to confirm consistency.');
-    actions.push('If stable, save settings and monitor timeout/error counters in normal operation.');
+    actions.push(t('screens.CADCalibration.known_signal_detections_observed_repeat_once_more_to'));
+    actions.push(t('screens.CADCalibration.if_stable_save_settings_and_monitor_timeout_error'));
   }
 
   return actions;
@@ -304,30 +307,30 @@ const recommendedActions = computed(() => {
 
 const activityPromptTitle = computed(() =>
   activityPromptContext.value === 'no-detection'
-    ? 'Improve calibration accuracy with more detections'
+    ? t('screens.CADCalibration.improve_calibration_accuracy_with_more_detections')
     : activityPromptContext.value === 'no-known-signal'
-      ? 'No known signal during calibration'
+      ? t('screens.CADCalibration.no_known_signal_during_calibration')
     : activityPromptContext.value === 'limited-data'
-      ? 'Limited calibration data detected'
-    : 'Create channel activity now',
+      ? t('screens.CADCalibration.limited_calibration_data_detected')
+    : t('screens.CADCalibration.create_channel_activity_now'),
 );
 
 const activityPromptBody = computed(() =>
   activityPromptContext.value === 'no-detection'
-    ? 'This run needs more CAD detections for stronger accuracy. Use another compatible device to transmit on the same freq/SF/BW/CR, then continue with a known-signal validation rerun.'
+    ? t('screens.CADCalibration.this_run_needs_more_cad_detections_for_stronger')
     : activityPromptContext.value === 'no-known-signal'
-      ? 'Calibration completed without known-signal confirmation. Please try sending a compatible signal on the same freq/SF/BW/CR to improve readings, then rerun validation.'
+      ? t('screens.CADCalibration.calibration_completed_without_known_signal_confirmation_please_try')
     : activityPromptContext.value === 'limited-data'
-      ? 'Calibration completed but data is limited. Please try sending a compatible signal on the same freq/SF/BW/CR to improve readings, then rerun validation.'
-    : 'Known-signal validation works best with active compatible LoRa traffic on this exact channel (freq/SF/BW/CR). Start traffic now, then continue calibration.',
+      ? t('screens.CADCalibration.calibration_completed_but_data_is_limited_please_try')
+    : t('screens.CADCalibration.known_signal_validation_works_best_with_active_compatible'),
 );
 
 const activityPromptConfirmLabel = computed(() =>
   activityPromptContext.value === 'no-detection' ||
     activityPromptContext.value === 'limited-data' ||
     activityPromptContext.value === 'no-known-signal'
-    ? 'Signal active — Start validation rerun'
-    : 'Activity started — Begin calibration',
+    ? t('screens.CADCalibration.signal_active_start_validation_rerun')
+    : t('screens.CADCalibration.activity_started_begin_calibration'),
 );
 
 const CAD_INFO_COOKIE_NAME = 'cad_calibration_info_dismissed';
@@ -356,7 +359,7 @@ function closeCadInfoModal() {
   showCadInfoDetails.value = false;
 }
 
-function pushLog(level: LogEvent['level'], text: string) {
+function pushLog(level: LogEvent['level'], text: ScreenMessage) {
   processLog.value.unshift({ level, text, ts: Date.now() });
   if (processLog.value.length > 80) {
     processLog.value.length = 80;
@@ -422,7 +425,7 @@ async function runManualCadCheckIteration() {
     });
     const payload = result.data;
     if (!result.success || !payload) {
-      throw new Error(result.error || 'Manual CAD check failed');
+      throw new UiMessageError(result.error || uiMessage('screens.CADCalibration.manual_cad_check_failed'));
     }
 
     manualAttempts.value += payload.attempts || 1;
@@ -504,7 +507,7 @@ async function startCalibrationInternal(forceStart = false) {
       recommendationMessage.value = '';
       processLog.value = [];
 
-      pushLog('info', `Calibration started (${knownSignalPresent.value ? 'known-signal mode' : 'quiet-channel mode'}).`);
+      pushLog('info', uiMessage('screens.CADCalibration.calibration_started_value1', { value1: knownSignalPresent.value ? uiMessage('screens.CADCalibration.known_signal_mode') : uiMessage('screens.CADCalibration.quiet_channel_mode') }));
 
       elapsedTimer = setInterval(() => {
         if (startTime.value) {
@@ -514,10 +517,10 @@ async function startCalibrationInternal(forceStart = false) {
 
       connectEventSource();
     } else {
-      throw new Error(result.error || 'Failed to start calibration');
+      throw new UiMessageError(result.error || uiMessage('screens.CADCalibration.failed_to_start_calibration'));
     }
   } catch (error) {
-    statusMessage.value = `Error: ${error instanceof Error ? error.message : 'Unknown error'}`;
+    statusMessage.value = uiMessage('screens.CADCalibration.error_value1', { value1: error instanceof UiMessageError ? error.uiMessage : error instanceof Error ? error.message : uiMessage('screens.CADCalibration.unknown_error') });
     pushLog('error', statusMessage.value);
   }
 }
@@ -542,7 +545,7 @@ async function stopCalibration() {
     if (result.success) {
       isRunning.value = false;
       systemStore.setCadCalibrationRunning(false);
-      pushLog('info', 'Calibration stopped by user.');
+      pushLog('info', uiMessage('screens.CADCalibration.calibration_stopped_by_user'));
 
       if (eventSource.value) {
         eventSource.value.close();
@@ -591,20 +594,20 @@ function connectEventSource() {
 function handleCalibrationUpdate(data: CalibrationUpdate) {
   switch (data.type) {
     case 'status':
-      statusMessage.value = data.message || 'Status update';
+      statusMessage.value = data.message || uiMessage('screens.CADCalibration.status_update');
       pushLog('info', statusMessage.value);
       if (data.test_ranges) {
         rangeInfo.value = data.test_ranges;
         showRangeInfo.value = true;
         const bw = data.test_ranges.bandwidth
-          ? `${(data.test_ranges.bandwidth / 1000).toFixed(1)}kHz`
-          : 'n/a';
+          ? t('screens.CADCalibration.value1_khz', { value1: (data.test_ranges.bandwidth / 1000).toFixed(1) })
+          : t('screens.CADCalibration.not_available');
         const freq = data.test_ranges.frequency
-          ? `${(data.test_ranges.frequency / 1000000).toFixed(3)}MHz`
-          : 'n/a';
+          ? t('screens.CADCalibration.value1_mhz', { value1: (data.test_ranges.frequency / 1000000).toFixed(3) })
+          : t('screens.CADCalibration.not_available');
         pushLog(
           'info',
-          `Config SF${data.test_ranges.spreading_factor} BW ${bw} Freq ${freq} sym ${data.test_ranges.cad_symbol_num ?? 2} mode ${data.test_ranges.known_signal_present ? 'known-signal' : 'quiet'} ranges P${data.test_ranges.peak_min}-${data.test_ranges.peak_max}/M${data.test_ranges.min_min}-${data.test_ranges.min_max}`,
+          uiMessage('screens.CADCalibration.config_sf_value1_bw_value2_freq_value3_sym', { value1: data.test_ranges.spreading_factor, value2: bw, value3: freq, value4: data.test_ranges.cad_symbol_num ?? 2, value5: data.test_ranges.known_signal_present ? 'known-signal' : 'quiet', value6: data.test_ranges.peak_min, value7: data.test_ranges.peak_max, value8: data.test_ranges.min_min, value9: data.test_ranges.min_max }),
         );
       }
       break;
@@ -614,7 +617,7 @@ function handleCalibrationUpdate(data: CalibrationUpdate) {
       progressTotal.value = data.total || 0;
       testsCompleted.value = data.current || 0;
       if (progressCurrent.value > 0 && progressCurrent.value % 5 === 0) {
-        pushLog('progress', `Progress ${progressCurrent.value}/${progressTotal.value}`);
+        pushLog('progress', uiMessage('screens.CADCalibration.progress_value1_value2', { value1: progressCurrent.value, value2: progressTotal.value }));
       }
       break;
 
@@ -649,7 +652,7 @@ function handleCalibrationUpdate(data: CalibrationUpdate) {
         ) {
           pushLog(
             'progress',
-            `Result P${data.det_peak}/M${data.det_min} det ${data.detections}/${data.attempts} (${data.detection_rate.toFixed(1)}%) to ${data.timeouts} err ${data.errors}`,
+            uiMessage('screens.CADCalibration.result_p_value1_m_value2_det_value3_value4', { value1: data.det_peak, value2: data.det_min, value3: data.detections, value4: data.attempts, value5: data.detection_rate.toFixed(1), value6: data.timeouts, value7: data.errors }),
           );
         }
       }
@@ -658,7 +661,7 @@ function handleCalibrationUpdate(data: CalibrationUpdate) {
     case 'complete':
     case 'completed':
       isRunning.value = false;
-      statusMessage.value = data.message || 'Calibration completed';
+      statusMessage.value = data.message || uiMessage('screens.CADCalibration.calibration_completed');
       if (data.results?.qualification) {
         statusMessage.value = `${statusMessage.value} — ${data.results.qualification}`;
       }
@@ -682,12 +685,12 @@ function handleCalibrationUpdate(data: CalibrationUpdate) {
       if (summaryCandidate.value) {
         pushLog(
           'info',
-          `Summary attempts ${totalAttempts.value} det ${totalDetections.value} non ${totalNonDetections.value} to ${totalTimeouts.value} err ${totalErrors.value} recommended P${summaryCandidate.value.det_peak}/M${summaryCandidate.value.det_min} ${summaryCandidate.value.detection_rate.toFixed(1)}%`,
+          uiMessage('screens.CADCalibration.summary_attempts_value1_det_value2_non_value3_to', { value1: totalAttempts.value, value2: totalDetections.value, value3: totalNonDetections.value, value4: totalTimeouts.value, value5: totalErrors.value, value6: summaryCandidate.value.det_peak, value7: summaryCandidate.value.det_min, value8: summaryCandidate.value.detection_rate.toFixed(1) }),
         );
       } else {
         pushLog(
           'info',
-          `Summary attempts ${totalAttempts.value} det ${totalDetections.value} non ${totalNonDetections.value} to ${totalTimeouts.value} err ${totalErrors.value}`,
+          uiMessage('screens.CADCalibration.summary_attempts_value1_det_value2_non_value3_to_2', { value1: totalAttempts.value, value2: totalDetections.value, value3: totalNonDetections.value, value4: totalTimeouts.value, value5: totalErrors.value }),
         );
       }
       const backendDetections =
@@ -733,10 +736,10 @@ function handleCalibrationUpdate(data: CalibrationUpdate) {
         pushLog(
           'info',
           noDetectionsObserved
-            ? 'No CAD detections found. Prompting for real signal generation before validation rerun.'
+            ? uiMessage('screens.CADCalibration.no_cad_detections_found_prompting_for_real_signal')
             : noKnownSignalValidation
-              ? 'No known-signal validation was confirmed. Prompting for guided validation rerun.'
-            : 'Limited CAD data observed. Prompting for stronger signal activity before validation rerun.',
+              ? uiMessage('screens.CADCalibration.no_known_signal_validation_was_confirmed_prompting_for')
+            : uiMessage('screens.CADCalibration.limited_cad_data_observed_prompting_for_stronger_signal'),
         );
       }
 
@@ -752,7 +755,7 @@ function handleCalibrationUpdate(data: CalibrationUpdate) {
       break;
 
     case 'error':
-      statusMessage.value = `Error: ${data.message}`;
+      statusMessage.value = uiMessage('screens.CADCalibration.error_value1', { value1: data.message });
       pushLog('error', statusMessage.value);
       systemStore.setCadCalibrationRunning(false);
       stopCalibration();
@@ -801,12 +804,12 @@ const showRestartModal = ref(false);
 
 async function saveSettings() {
   if (!bestCalibrationResult.value) {
-    statusMessage.value = 'Error: No calibration results to save';
+    statusMessage.value = uiMessage('screens.CADCalibration.error_no_calibration_results_to_save');
     pushLog('error', statusMessage.value);
     return;
   }
   if (quietModeInvalid.value) {
-    statusMessage.value = `Error: ${quietModeInvalidReason.value || 'Quiet baseline run is invalid due to channel activity. Re-run quiet mode in an idle channel before saving.'}`;
+    statusMessage.value = uiMessage('screens.CADCalibration.error_value1', { value1: quietModeInvalidReason.value || uiMessage('screens.CADCalibration.quiet_baseline_invalid') });
     pushLog('error', statusMessage.value);
     return;
   }
@@ -821,10 +824,10 @@ async function saveSettings() {
     if (result.success) {
       showRestartModal.value = true;
     } else {
-      throw new Error(result.error || 'Failed to save settings');
+      throw new UiMessageError(result.error || uiMessage('screens.CADCalibration.failed_to_save_settings'));
     }
   } catch (error) {
-    statusMessage.value = `Error: Failed to save settings: ${error instanceof Error ? error.message : 'Unknown error'}`;
+    statusMessage.value = uiMessage('screens.CADCalibration.error_failed_to_save_settings_value1', { value1: error instanceof UiMessageError ? error.uiMessage : error instanceof Error ? error.message : uiMessage('screens.CADCalibration.unknown_error') });
     pushLog('error', statusMessage.value);
   }
 }
@@ -847,14 +850,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="h-[calc(100vh-5rem)] overflow-hidden p-4 flex flex-col gap-4">
+  <div class="screen-mobile-page h-[calc(100vh-5rem)] overflow-hidden p-4 flex flex-col gap-4">
     <div class="shrink-0">
-      <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary">
-        CAD Calibration Tool
-      </h1>
-      <p class="text-content-secondary dark:text-content-muted mt-1 sm:mt-2 text-ui-label sm:text-ui-body">
-        Default-anchored calibration with real-time process feedback
-      </p>
+      <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary"> {{ t('screens.CADCalibration.cad_calibration_tool') }} </h1>
+      <p class="text-content-secondary dark:text-content-muted mt-1 sm:mt-2 text-ui-label sm:text-ui-body"> {{ t('screens.CADCalibration.default_anchored_calibration_with_real_time_process_feedback') }} </p>
     </div>
 
     <div
@@ -865,16 +864,12 @@ onMounted(() => {
       <p class="text-sm text-content-secondary dark:text-content-muted">
         {{ guidanceCardBody }}
       </p>
-      <div class="flex gap-3">
-        <button class="btn-primary" @click="startGuidedValidation">
-          Start guided validation now
-        </button>
+      <div class="flex flex-wrap gap-3">
+        <button class="btn-primary" @click="startGuidedValidation"> {{ t('screens.CADCalibration.start_guided_validation_now') }} </button>
         <button
           class="px-4 py-2 rounded-lg border border-stroke-subtle/30 text-content-secondary hover:bg-background-mute/opacity-light"
           @click="showNoDetectionGuidance = false"
-        >
-          Dismiss
-        </button>
+        > {{ t('screens.CADCalibration.dismiss') }} </button>
       </div>
     </div>
 
@@ -888,9 +883,7 @@ onMounted(() => {
               : 'text-primary bg-primary/opacity-light'"
             :disabled="isRunning"
             @click="knownSignalPresent = false"
-          >
-            Quiet baseline
-          </button>
+          > {{ t('screens.CADCalibration.quiet_baseline') }} </button>
           <button
             class="px-3 py-1.5 text-xs font-medium transition-colors border-l border-stroke-subtle/30"
             :class="knownSignalPresent
@@ -898,22 +891,16 @@ onMounted(() => {
               : 'text-content-secondary bg-background-mute/opacity-light'"
             :disabled="isRunning"
             @click="knownSignalPresent = true"
-          >
-            Known-signal validation
-          </button>
+          > {{ t('screens.CADCalibration.known_signal_validation') }} </button>
         </div>
 
         <span class="px-3 py-1 rounded-full border text-xs font-medium" :class="validationStatus.style">
           {{ validationStatus.label }}
         </span>
       </div>
-      <div class="text-xs text-content-muted">
-        Current mode:
-        <strong>{{ knownSignalPresent ? 'Known-signal validation' : 'Quiet baseline' }}</strong>.
-        Known-signal mode tests Semtech defaults first, then escalates only if required.
-      </div>
+      <div class="text-xs text-content-muted"> {{ t('screens.CADCalibration.current_mode') }} <strong>{{ knownSignalPresent ? t('screens.CADCalibration.known_signal_validation') : t('screens.CADCalibration.quiet_baseline') }}</strong>{{ t('screens.CADCalibration.known_signal_mode_tests_semtech_defaults_first_then') }} </div>
 
-      <div class="flex gap-4">
+      <div class="flex flex-wrap gap-4">
         <button
           @click="startCalibration"
           :disabled="isRunning"
@@ -923,8 +910,8 @@ onMounted(() => {
             <polygon points="5 3 19 12 5 21 5 3"></polygon>
           </svg>
           <div class="text-left">
-            <div class="font-medium">Start Calibration</div>
-            <div class="text-xs opacity-80">Run CAD test sequence</div>
+            <div class="font-medium">{{ t('screens.CADCalibration.start_calibration') }}</div>
+            <div class="text-xs opacity-80">{{ t('screens.CADCalibration.run_cad_test_sequence') }}</div>
           </div>
         </button>
         <button
@@ -936,8 +923,8 @@ onMounted(() => {
             <path d="M3 13h4l3 8 4-16 3 8h4"></path>
           </svg>
           <div class="text-left">
-            <div class="font-medium">Manual CAD Check</div>
-            <div class="text-xs opacity-80">Quick live detection gauge</div>
+            <div class="font-medium">{{ t('screens.CADCalibration.manual_cad_check') }}</div>
+            <div class="text-xs opacity-80">{{ t('screens.CADCalibration.quick_live_detection_gauge') }}</div>
           </div>
         </button>
         <button
@@ -949,8 +936,8 @@ onMounted(() => {
             <rect x="6" y="6" width="12" height="12"></rect>
           </svg>
           <div class="text-left">
-            <div class="font-medium">Stop</div>
-            <div class="text-xs opacity-80">Halt calibration</div>
+            <div class="font-medium">{{ t('screens.CADCalibration.stop') }}</div>
+            <div class="text-xs opacity-80">{{ t('screens.CADCalibration.halt_calibration') }}</div>
           </div>
         </button>
       </div>
@@ -967,36 +954,29 @@ onMounted(() => {
           ></div>
         </div>
         <div class="text-content-secondary dark:text-content-muted text-sm">
-          {{ progressCurrent }} / {{ progressTotal }} parameter sets completed
-        </div>
+          {{ t('screens.CADCalibration.value1_value2_parameter_sets_completed', { value1: progressCurrent, value2: progressTotal }) }} </div>
       </div>
 
       <div
         class="px-4 py-3 bg-primary/opacity-light border border-primary/opacity-medium rounded-lg text-sm text-content-primary"
         v-if="showRangeInfo && rangeInfo"
       >
-        <strong>Runtime:</strong>
-        SF{{ rangeInfo.spreading_factor }} |
-        BW: {{ rangeInfo.bandwidth ? `${(rangeInfo.bandwidth / 1000).toFixed(1)}kHz` : 'n/a' }} |
-        Freq: {{ rangeInfo.frequency ? `${(rangeInfo.frequency / 1000000).toFixed(3)}MHz` : 'n/a' }} |
-        CAD symbols: {{ rangeInfo.cad_symbol_num ?? 2 }} |
-        Peak {{ rangeInfo.peak_min }}–{{ rangeInfo.peak_max }} |
-        Min {{ rangeInfo.min_min }}–{{ rangeInfo.min_max }}
+        <strong>{{ t('screens.CADCalibration.runtime') }}</strong> {{ t('screens.CADCalibration.sf_value1_bw_value2_freq_value3_cad_symbols', { value1: rangeInfo.spreading_factor, value2: rangeInfo.bandwidth ? `${(rangeInfo.bandwidth / 1000).toFixed(1)}kHz` : t('screens.CADCalibration.not_available'), value3: rangeInfo.frequency ? `${(rangeInfo.frequency / 1000000).toFixed(3)}MHz` : t('screens.CADCalibration.not_available'), value4: rangeInfo.cad_symbol_num ?? 2, value5: rangeInfo.peak_min, value6: rangeInfo.peak_max, value7: rangeInfo.min_min, value8: rangeInfo.min_max }) }}
       </div>
     </div>
 
     <div class="grid shrink-0 grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
       <div class="glass-card rounded-[15px] p-3 text-center">
         <div class="text-2xl font-bold text-primary">{{ testsCompleted }}</div>
-        <div class="text-content-secondary dark:text-content-muted text-sm">Tested Sets</div>
+        <div class="text-content-secondary dark:text-content-muted text-sm">{{ t('screens.CADCalibration.tested_sets') }}</div>
       </div>
       <div class="glass-card rounded-[15px] p-3 text-center">
-        <div class="text-2xl font-bold text-primary">{{ elapsedTime }}s</div>
-        <div class="text-content-secondary dark:text-content-muted text-sm">Elapsed</div>
+        <div class="text-2xl font-bold text-primary">{{ t('screens.CADCalibration.value1_s', { value1: elapsedTime }) }}</div>
+        <div class="text-content-secondary dark:text-content-muted text-sm">{{ t('screens.CADCalibration.elapsed') }}</div>
       </div>
       <div class="glass-card rounded-[15px] p-4 text-center">
         <div class="text-2xl font-bold text-primary">{{ totalAttempts }}</div>
-        <div class="text-content-secondary dark:text-content-muted text-sm">Attempts</div>
+        <div class="text-content-secondary dark:text-content-muted text-sm">{{ t('screens.CADCalibration.attempts') }}</div>
       </div>
       <div class="glass-card rounded-[15px] p-4 text-center">
         <div class="text-2xl font-bold text-accent-green">{{ totalDetections }}</div>
@@ -1004,40 +984,32 @@ onMounted(() => {
       </div>
       <div class="glass-card rounded-[15px] p-4 text-center">
         <div class="text-2xl font-bold text-primary">{{ totalNonDetections }}</div>
-        <div class="text-content-secondary dark:text-content-muted text-sm">Non-detect</div>
+        <div class="text-content-secondary dark:text-content-muted text-sm">{{ t('screens.CADCalibration.non_detect') }}</div>
       </div>
       <div class="glass-card rounded-[15px] p-4 text-center">
         <div class="text-2xl font-bold text-primary">{{ totalTimeouts }}</div>
-        <div class="text-content-secondary dark:text-content-muted text-sm">Timeouts</div>
+        <div class="text-content-secondary dark:text-content-muted text-sm">{{ t('screens.CADCalibration.timeouts') }}</div>
       </div>
       <div class="glass-card rounded-[15px] p-4 text-center">
         <div class="text-2xl font-bold text-accent-red">{{ totalErrors }}</div>
-        <div class="text-content-secondary dark:text-content-muted text-sm">Errors</div>
+        <div class="text-content-secondary dark:text-content-muted text-sm">{{ t('screens.CADCalibration.errors') }}</div>
       </div>
       <div class="glass-card rounded-[15px] p-4 text-center">
         <div class="text-2xl font-bold text-primary">{{ bestRate.toFixed(1) }}%</div>
-        <div class="text-content-secondary dark:text-content-muted text-sm">Best Rate</div>
+        <div class="text-content-secondary dark:text-content-muted text-sm">{{ t('screens.CADCalibration.best_rate') }}</div>
       </div>
     </div>
 
     <div class="min-h-0 flex-1 grid lg:grid-cols-2 gap-4 overflow-hidden">
       <div class="glass-card rounded-[15px] p-4 space-y-3 overflow-auto">
-        <h2 class="text-lg font-semibold text-content-primary">Recommendation</h2>
-        <div v-if="showBestResult && bestCalibrationResult" class="text-sm text-content-primary">
-          Peak <strong>{{ bestCalibrationResult.det_peak }}</strong>,
-          Min <strong>{{ bestCalibrationResult.det_min }}</strong>,
-          Detection rate <strong>{{ bestCalibrationResult.detection_rate.toFixed(1) }}%</strong>,
-          Samples <strong>{{ bestCalibrationResult.attempts || bestCalibrationResult.samples }}</strong>
+        <h2 class="text-lg font-semibold text-content-primary">{{ t('screens.CADCalibration.recommendation') }}</h2>
+        <div v-if="showBestResult && bestCalibrationResult" class="text-sm text-content-primary"> {{ t('screens.CADCalibration.peak') }} <strong>{{ bestCalibrationResult.det_peak }}</strong>{{ t('screens.CADCalibration.min') }} <strong>{{ bestCalibrationResult.det_min }}</strong>{{ t('screens.CADCalibration.detection_rate') }} <strong>{{ bestCalibrationResult.detection_rate.toFixed(1) }}%</strong>{{ t('screens.CADCalibration.samples') }} <strong>{{ bestCalibrationResult.attempts || bestCalibrationResult.samples }}</strong>
           <span
             v-if="isCandidatePenalized(bestCalibrationResult)"
             class="ml-2 inline-flex items-center rounded-full border border-orange-400/40 bg-orange-400/10 px-2 py-0.5 text-xs text-orange-400"
-          >
-            Penalized: over-sensitive
-          </span>
+          > {{ t('screens.CADCalibration.penalized_over_sensitive') }} </span>
         </div>
-        <div v-else class="text-sm text-content-muted">
-          No recommendation yet. Run calibration to generate candidates.
-        </div>
+        <div v-else class="text-sm text-content-muted"> {{ t('screens.CADCalibration.no_recommendation_yet_run_calibration_to_generate_candidates') }} </div>
         <div v-if="recommendationMessage" class="text-sm text-content-secondary dark:text-content-muted">
           {{ recommendationMessage }}
         </div>
@@ -1052,34 +1024,30 @@ onMounted(() => {
         >
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-          </svg>
-          Save Settings
-        </button>
+          </svg> {{ t('screens.CADCalibration.save_settings') }} </button>
         <div
           v-if="quietModeInvalid"
           class="text-xs text-accent-red"
         >
-          {{ quietModeInvalidReason || 'Quiet baseline run is invalid due to observed channel activity. Re-run quiet mode in an idle channel before saving.' }}
+          {{ quietModeInvalidReason || t('screens.CADCalibration.quiet_baseline_run_is_invalid_due_to_observed') }}
         </div>
       </div>
 
       <div class="glass-card rounded-[15px] p-4 space-y-3 overflow-auto">
-        <h2 class="text-lg font-semibold text-content-primary">Top candidate settings</h2>
-        <div v-if="rankedCandidates.length === 0" class="text-sm text-content-muted">
-          Candidates appear here as tests complete.
-        </div>
+        <h2 class="text-lg font-semibold text-content-primary">{{ t('screens.CADCalibration.top_candidate_settings') }}</h2>
+        <div v-if="rankedCandidates.length === 0" class="text-sm text-content-muted"> {{ t('screens.CADCalibration.candidates_appear_here_as_tests_complete') }} </div>
         <div v-else class="max-h-64 overflow-auto">
           <table class="w-full text-sm">
             <thead class="text-content-secondary dark:text-content-muted">
               <tr class="border-b border-stroke-subtle/30">
-                <th class="text-left py-2">Peak</th>
-                <th class="text-left py-2">Min</th>
-                <th class="text-left py-2">Rate</th>
-                <th class="text-left py-2">Samples</th>
-                <th class="text-left py-2">Detections</th>
-                <th class="text-left py-2">Timeouts</th>
-                <th class="text-left py-2">Errors</th>
-                <th class="text-left py-2">Flags</th>
+                <th class="text-left py-2">{{ t('screens.CADCalibration.peak') }}</th>
+                <th class="text-left py-2">{{ t('screens.CADCalibration.min_2') }}</th>
+                <th class="text-left py-2">{{ t('screens.CADCalibration.rate') }}</th>
+                <th class="text-left py-2">{{ t('screens.CADCalibration.samples_2') }}</th>
+                <th class="text-left py-2">{{ t('screens.CADCalibration.detections') }}</th>
+                <th class="text-left py-2">{{ t('screens.CADCalibration.timeouts') }}</th>
+                <th class="text-left py-2">{{ t('screens.CADCalibration.errors') }}</th>
+                <th class="text-left py-2">{{ t('screens.CADCalibration.flags') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -1099,9 +1067,7 @@ onMounted(() => {
                   <span
                     v-if="isCandidatePenalized(candidate)"
                     class="inline-flex items-center rounded-full border border-orange-400/40 bg-orange-400/10 px-2 py-0.5 text-xs text-orange-400"
-                  >
-                    Over-sensitive penalty
-                  </span>
+                  > {{ t('screens.CADCalibration.over_sensitive_penalty') }} </span>
                 </td>
               </tr>
             </tbody>
@@ -1111,13 +1077,13 @@ onMounted(() => {
     </div>
 
     <div class="glass-card shrink-0 rounded-[15px] p-4 space-y-3">
-      <div class="flex items-center justify-between gap-3">
-        <h2 class="text-lg font-semibold text-content-primary">Calibration process log</h2>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-lg font-semibold text-content-primary">{{ t('screens.CADCalibration.calibration_process_log') }}</h2>
         <button
           class="px-3 py-1.5 rounded-lg border border-stroke-subtle/30 text-content-secondary text-sm hover:bg-background-mute/opacity-light"
           @click="toggleProcessLog"
         >
-          {{ showProcessLogExpanded ? 'Collapse' : 'Expand' }}
+          {{ showProcessLogExpanded ? t('screens.CADCalibration.collapse') : t('screens.CADCalibration.expand') }}
         </button>
       </div>
 
@@ -1128,15 +1094,13 @@ onMounted(() => {
       <div
         class="flex flex-wrap gap-2 text-xs text-content-secondary dark:text-content-muted"
       >
-        <span class="px-2 py-1 rounded border border-stroke-subtle/30">entries {{ processLog.length }}</span>
-        <span class="px-2 py-1 rounded border border-stroke-subtle/30">progress {{ progressCurrent }}/{{ progressTotal }}</span>
-        <span class="px-2 py-1 rounded border border-stroke-subtle/30">best {{ bestRate.toFixed(1) }}%</span>
+        <span class="px-2 py-1 rounded border border-stroke-subtle/30">{{ t('screens.CADCalibration.entries_value1', { value1: processLog.length }) }}</span>
+        <span class="px-2 py-1 rounded border border-stroke-subtle/30">{{ t('screens.CADCalibration.progress_value1_value2_2', { value1: progressCurrent, value2: progressTotal }) }}</span>
+        <span class="px-2 py-1 rounded border border-stroke-subtle/30">{{ t('screens.CADCalibration.best_value1', { value1: bestRate.toFixed(1) }) }}</span>
       </div>
 
       <div v-if="showProcessLogExpanded">
-        <div v-if="processLog.length === 0" class="text-sm text-content-muted">
-          Process events will appear here while calibration runs.
-        </div>
+        <div v-if="processLog.length === 0" class="text-sm text-content-muted"> {{ t('screens.CADCalibration.process_events_will_appear_here_while_calibration_runs') }} </div>
         <div v-else class="max-h-64 overflow-auto space-y-2">
           <div
             v-for="entry in processLog"
@@ -1148,7 +1112,7 @@ onMounted(() => {
               'border-stroke-subtle/30 text-content-secondary bg-background-mute/opacity-light': entry.level === 'info'
             }"
           >
-            {{ new Date(entry.ts).toLocaleTimeString() }} — {{ entry.text }}
+            {{ new Date(entry.ts).toLocaleTimeString(locale) }} — {{ resolveUiMessage(t, entry.text) }}
           </div>
         </div>
       </div>
@@ -1157,37 +1121,31 @@ onMounted(() => {
 
   <div
     v-if="showManualCadModal"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+    class="screen-mobile-page fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
   >
-    <div class="glass-card w-full max-w-2xl rounded-[15px] p-6 space-y-5">
-      <div class="flex items-start justify-between gap-4">
+    <div class="screen-mobile-dialog glass-card w-full max-w-2xl rounded-[15px] p-6 space-y-5">
+      <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h3 class="text-lg font-semibold text-content-primary">Manual CAD check</h3>
-          <p class="text-sm text-content-secondary dark:text-content-muted">
-            Fine-tune CAD settings and watch live detection quality before running full calibration.
-          </p>
+          <h3 class="text-lg font-semibold text-content-primary">{{ t('screens.CADCalibration.manual_cad_check_2') }}</h3>
+          <p class="text-sm text-content-secondary dark:text-content-muted"> {{ t('screens.CADCalibration.fine_tune_cad_settings_and_watch_live_detection') }} </p>
         </div>
         <button
           class="px-3 py-1.5 rounded-lg border border-stroke-subtle/30 text-content-secondary hover:bg-background-mute/opacity-light"
           @click="showManualCadModal = false; stopManualCadCheck()"
-        >
-          Close
-        </button>
+        > {{ t('screens.CADCalibration.close') }} </button>
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-content-secondary dark:text-content-muted">
-        <span>Tip: Start with the recommended Peak/Min, then adjust slowly while traffic is active.</span>
+        <span>{{ t('screens.CADCalibration.tip_start_with_the_recommended_peak_min_then') }}</span>
         <button
           class="px-2.5 py-1 rounded-md border border-stroke-subtle/30 hover:bg-background-mute/opacity-light"
           @click="resetManualCadInputs"
-        >
-          Reset inputs
-        </button>
+        > {{ t('screens.CADCalibration.reset_inputs') }} </button>
       </div>
 
       <div class="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
         <label class="space-y-1">
-          <span class="text-content-secondary dark:text-content-muted">Peak threshold</span>
+          <span class="text-content-secondary dark:text-content-muted">{{ t('screens.CADCalibration.peak_threshold') }}</span>
           <input
             v-model.number="manualDetPeak"
             type="number"
@@ -1197,7 +1155,7 @@ onMounted(() => {
           />
         </label>
         <label class="space-y-1">
-          <span class="text-content-secondary dark:text-content-muted">Min threshold</span>
+          <span class="text-content-secondary dark:text-content-muted">{{ t('screens.CADCalibration.min_threshold') }}</span>
           <input
             v-model.number="manualDetMin"
             type="number"
@@ -1207,7 +1165,7 @@ onMounted(() => {
           />
         </label>
         <label class="space-y-1">
-          <span class="text-content-secondary dark:text-content-muted">CAD symbols</span>
+          <span class="text-content-secondary dark:text-content-muted">{{ t('screens.CADCalibration.cad_symbols') }}</span>
           <select
             v-model.number="manualCadSymbolNum"
             class="w-full rounded-lg border border-stroke-subtle/30 bg-background-mute/opacity-light px-3 py-2 text-content-primary"
@@ -1220,7 +1178,7 @@ onMounted(() => {
           </select>
         </label>
         <label class="space-y-1">
-          <span class="text-content-secondary dark:text-content-muted">Timeout (ms)</span>
+          <span class="text-content-secondary dark:text-content-muted">{{ t('screens.CADCalibration.timeout_ms') }}</span>
           <input
             v-model.number="manualCadTimeoutMs"
             type="number"
@@ -1230,7 +1188,7 @@ onMounted(() => {
           />
         </label>
         <label class="space-y-1">
-          <span class="text-content-secondary dark:text-content-muted">Interval (ms)</span>
+          <span class="text-content-secondary dark:text-content-muted">{{ t('screens.CADCalibration.interval_ms') }}</span>
           <input
             v-model.number="manualIntervalMs"
             type="number"
@@ -1246,14 +1204,10 @@ onMounted(() => {
           v-model="manualApplyLive"
           type="checkbox"
           class="rounded border-stroke-subtle"
-        />
-        Live apply thresholds to radio while checking (real-time effect)
-      </label>
+        /> {{ t('screens.CADCalibration.live_apply_thresholds_to_radio_while_checking_real') }} </label>
       <div class="space-y-3">
-        <div class="flex items-center justify-between gap-3">
-          <div class="text-sm text-content-primary font-medium">
-            Instant window quality (last {{ manualRecentOutcomes.length || 0 }})
-          </div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="text-sm text-content-primary font-medium"> {{ t('screens.CADCalibration.instant_window_quality_last_value1', { value1: manualRecentOutcomes.length || 0 }) }} </div>
           <span class="px-3 py-1 rounded-full border text-xs font-medium" :class="manualQuality.style">
             {{ manualQuality.label }}
           </span>
@@ -1270,7 +1224,7 @@ onMounted(() => {
             :style="manualProgressFillStyle"
           ></div>
         </div>
-        <div class="flex justify-between text-[11px] text-content-muted">
+        <div class="flex flex-wrap justify-between text-[11px] text-content-muted">
           <span>0%</span>
           <span>15%</span>
           <span>40%</span>
@@ -1281,128 +1235,96 @@ onMounted(() => {
 
       <div class="space-y-2 text-sm">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-content-secondary dark:text-content-muted">
-          <span class="px-2 py-1 rounded border border-stroke-subtle/30">
-            Instant window {{ manualWindowDetectionRate.toFixed(1) }}%
-          </span>
-          <span class="px-2 py-1 rounded border border-stroke-subtle/30">
-            Session average {{ manualDetectionRate.toFixed(1) }}%
-          </span>
+          <span class="px-2 py-1 rounded border border-stroke-subtle/30"> {{ t('screens.CADCalibration.instant_window_value1', { value1: manualWindowDetectionRate.toFixed(1) }) }} </span>
+          <span class="px-2 py-1 rounded border border-stroke-subtle/30"> {{ t('screens.CADCalibration.session_average_value1', { value1: manualDetectionRate.toFixed(1) }) }} </span>
         </div>
         <div class="grid grid-cols-2 md:grid-cols-5 gap-2 text-content-secondary dark:text-content-muted">
-          <span class="px-2 py-1 rounded border border-stroke-subtle/30">Attempts {{ manualAttempts }}</span>
-          <span class="px-2 py-1 rounded border border-stroke-subtle/30">Detections {{ manualDetections }}</span>
-          <span class="px-2 py-1 rounded border border-stroke-subtle/30">Timeouts {{ manualTimeouts }}</span>
-          <span class="px-2 py-1 rounded border border-stroke-subtle/30">Errors {{ manualErrors }}</span>
-          <span class="px-2 py-1 rounded border border-stroke-subtle/30">Window size {{ manualWindowSize }}</span>
+          <span class="px-2 py-1 rounded border border-stroke-subtle/30">{{ t('screens.CADCalibration.attempts_value1', { value1: manualAttempts }) }}</span>
+          <span class="px-2 py-1 rounded border border-stroke-subtle/30">{{ t('screens.CADCalibration.detections_value1', { value1: manualDetections }) }}</span>
+          <span class="px-2 py-1 rounded border border-stroke-subtle/30">{{ t('screens.CADCalibration.timeouts_value1', { value1: manualTimeouts }) }}</span>
+          <span class="px-2 py-1 rounded border border-stroke-subtle/30">{{ t('screens.CADCalibration.errors_value1', { value1: manualErrors }) }}</span>
+          <span class="px-2 py-1 rounded border border-stroke-subtle/30">{{ t('screens.CADCalibration.window_size_value1', { value1: manualWindowSize }) }}</span>
         </div>
-        <div class="flex gap-3">
-          <button class="btn-primary" :disabled="manualCheckRunning" @click="startManualCadCheck">
-            Start
-          </button>
+        <div class="flex flex-wrap gap-3">
+          <button class="btn-primary" :disabled="manualCheckRunning" @click="startManualCadCheck"> {{ t('screens.CADCalibration.start') }} </button>
           <button
             class="px-4 py-2 rounded-lg border border-stroke-subtle/30 text-content-secondary hover:bg-background-mute/opacity-light disabled:opacity-50"
             :disabled="!manualCheckRunning"
             @click="stopManualCadCheck"
-          >
-            Stop
-          </button>
+          > {{ t('screens.CADCalibration.stop') }} </button>
           <button
             class="px-4 py-2 rounded-lg border border-stroke-subtle/30 text-content-secondary hover:bg-background-mute/opacity-light"
             @click="manualAttempts = 0; manualDetections = 0; manualTimeouts = 0; manualErrors = 0; manualRecentOutcomes = []"
-          >
-            Clear counters
-          </button>
+          > {{ t('screens.CADCalibration.clear_counters') }} </button>
         </div>
-        <div class="text-xs text-content-muted">
-          Aim for higher and stable detection quality with low timeouts/errors before saving thresholds.
-        </div>
+        <div class="text-xs text-content-muted"> {{ t('screens.CADCalibration.aim_for_higher_and_stable_detection_quality_with') }} </div>
       </div>
     </div>
   </div>
 
   <div
     v-if="showCadInfoModal"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+    class="screen-mobile-page fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
   >
-    <div class="glass-card w-full max-w-2xl rounded-[15px] p-6 space-y-4">
-      <h3 class="text-lg font-semibold text-content-primary">CAD Calibration overview (Experimental)</h3>
-      <p class="text-sm text-content-secondary dark:text-content-muted">
-        This tool is <strong>experimental</strong>. It helps tune CAD thresholds and symbol settings using live channel observations, but results can vary with traffic and RF conditions.
-      </p>
+    <div class="screen-mobile-dialog glass-card w-full max-w-2xl rounded-[15px] p-6 space-y-4">
+      <h3 class="text-lg font-semibold text-content-primary">{{ t('screens.CADCalibration.cad_calibration_overview_experimental') }}</h3>
+      <p class="text-sm text-content-secondary dark:text-content-muted"> {{ t('screens.CADCalibration.this_tool_is') }} <strong>{{ t('screens.CADCalibration.experimental') }}</strong>{{ t('screens.CADCalibration.it_helps_tune_cad_thresholds_and_symbol_settings') }} </p>
       <div class="grid md:grid-cols-2 gap-3 text-sm">
         <div class="rounded-lg border border-stroke-subtle/30 bg-background-mute/opacity-light p-3 space-y-1">
-          <div class="font-medium text-content-primary">Quiet baseline mode</div>
-          <p class="text-content-secondary dark:text-content-muted">
-            Use when no intentional signal is present. Goal: minimize false CAD detections and instability (timeouts/errors).
-          </p>
+          <div class="font-medium text-content-primary">{{ t('screens.CADCalibration.quiet_baseline_mode') }}</div>
+          <p class="text-content-secondary dark:text-content-muted"> {{ t('screens.CADCalibration.use_when_no_intentional_signal_is_present_goal') }} </p>
         </div>
         <div class="rounded-lg border border-stroke-subtle/30 bg-background-mute/opacity-light p-3 space-y-1">
-          <div class="font-medium text-content-primary">Known-signal validation mode</div>
-          <p class="text-content-secondary dark:text-content-muted">
-            Use while generating compatible traffic on the same freq/SF/BW/CR. Goal: confirm reliable CAD detections with stable behavior.
-          </p>
+          <div class="font-medium text-content-primary">{{ t('screens.CADCalibration.known_signal_validation_mode') }}</div>
+          <p class="text-content-secondary dark:text-content-muted"> {{ t('screens.CADCalibration.use_while_generating_compatible_traffic_on_the_same') }} </p>
         </div>
       </div>
-      <div class="text-sm text-content-secondary dark:text-content-muted">
-        Recommended flow: run Quiet baseline first, then run Known-signal validation (default-first escalation) before saving settings.
-      </div>
-      <div class="flex justify-start">
+      <div class="text-sm text-content-secondary dark:text-content-muted"> {{ t('screens.CADCalibration.recommended_flow_run_quiet_baseline_first_then_run') }} </div>
+      <div class="flex flex-wrap justify-start">
         <button
           class="px-4 py-2 rounded-lg border border-stroke-subtle/30 text-content-secondary hover:bg-background-mute/opacity-light"
           @click="showCadInfoDetails = !showCadInfoDetails"
         >
-          {{ showCadInfoDetails ? 'Hide detailed explanation' : 'Expand: how it works' }}
+          {{ showCadInfoDetails ? t('screens.CADCalibration.hide_detailed_explanation') : t('screens.CADCalibration.expand_how_it_works') }}
         </button>
       </div>
       <div
         v-if="showCadInfoDetails"
         class="rounded-lg border border-stroke-subtle/30 bg-background-mute/opacity-light p-4 space-y-2 text-sm text-content-secondary dark:text-content-muted"
       >
-        <p>
-          Known-signal calibration starts at Semtech defaults and checks if they already meet a strict stability/performance target.
-        </p>
-        <p>
-          If defaults fail, the tool performs bounded one-step escalation (slightly more sensitive each step) and stops at the first stable candidate that qualifies.
-        </p>
-        <p>
-          Quiet baseline still focuses on minimizing false detections and instability. Manual CAD check lets you tune values live before saving.
-        </p>
+        <p> {{ t('screens.CADCalibration.known_signal_calibration_starts_at_semtech_defaults_and') }} </p>
+        <p> {{ t('screens.CADCalibration.if_defaults_fail_the_tool_performs_bounded_one') }} </p>
+        <p> {{ t('screens.CADCalibration.quiet_baseline_still_focuses_on_minimizing_false_detections') }} </p>
       </div>
       <label class="flex items-center gap-2 text-sm text-content-secondary dark:text-content-muted">
         <input
           v-model="dontShowCadInfoAgain"
           type="checkbox"
           class="rounded border-stroke-subtle"
-        />
-        Don’t show again
-      </label>
-      <div class="flex justify-end">
+        /> {{ t('screens.CADCalibration.don_t_show_again') }} </label>
+      <div class="flex flex-wrap justify-end">
         <button
           class="btn-primary"
           @click="closeCadInfoModal"
-        >
-          Continue
-        </button>
+        > {{ t('screens.CADCalibration.continue') }} </button>
       </div>
     </div>
   </div>
 
   <div
     v-if="showActivityPrompt"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+    class="screen-mobile-page fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
   >
-    <div class="glass-card w-full max-w-lg rounded-[15px] p-6 space-y-4">
+    <div class="screen-mobile-dialog glass-card w-full max-w-lg rounded-[15px] p-6 space-y-4">
       <h3 class="text-lg font-semibold text-content-primary">{{ activityPromptTitle }}</h3>
       <p class="text-sm text-content-secondary dark:text-content-muted">
         {{ activityPromptBody }}
       </p>
-      <div class="flex justify-end gap-3">
+      <div class="flex flex-wrap justify-end gap-3">
         <button
           class="px-4 py-2 rounded-lg border border-stroke-subtle/30 text-content-secondary hover:bg-background-mute/opacity-light"
           @click="showActivityPrompt = false"
-        >
-          Cancel
-        </button>
+        > {{ t('screens.CADCalibration.cancel') }} </button>
         <button
           class="btn-primary"
           @click="confirmActivityAndStart"
@@ -1413,14 +1335,25 @@ onMounted(() => {
     </div>
   </div>
 
-  <RestartModal
+  <RestartModal class="screen-mobile-page"
     v-model="showRestartModal"
-    title="CAD Calibration Saved: Restart Required"
-    message="In order for the CAD Calibration settings to take effect and the noise floor to return to normal, the service needs to be restarted."
+    :title="t('screens.CADCalibration.cad_calibration_saved_restart_required')"
+    :message="t('screens.CADCalibration.in_order_for_the_cad_calibration_settings_to')"
   />
 </template>
 
 <style scoped>
+.screen-mobile-page { min-width: 0; max-width: 100%; }
+.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 639px) {
+  .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
+  .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }
+  .screen-mobile-page :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  .screen-mobile-page .overflow-x-auto { max-height: 68dvh; overflow: auto; overscroll-behavior: contain; }
+  .screen-mobile-page label:has(input[type='checkbox']) { min-height: 44px; }
+  .screen-mobile-dialog { max-width: 100%; }
+}
+
 .glass-card {
   background: var(--color-glass-bg);
   backdrop-filter: blur(10px);

@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useUiMessageRef, uiMessage } from '@/composables/useScreenMessages';
 import { computed, ref } from 'vue';
 import { useSystemStore } from '@/stores/system';
 import ApiService from '@/utils/api';
 import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+
+const { t } = useI18n();
 
 const systemStore = useSystemStore();
 
@@ -11,18 +15,18 @@ const dutyCycleConfig = computed(() => systemStore.stats?.config?.duty_cycle || 
 
 const maxAirtimePercent = computed(() => {
   const maxAirtime = dutyCycleConfig.value.max_airtime_percent;
-  return typeof maxAirtime === 'number' ? maxAirtime.toFixed(1) + '%' : 'Not set';
+  return typeof maxAirtime === 'number' ? maxAirtime.toFixed(1) + '%' : t('settings.DutyCycle.notSet');
 });
 
 const enforcement = computed(() => {
-  return dutyCycleConfig.value.enforcement_enabled ? 'Enabled' : 'Disabled';
+  return dutyCycleConfig.value.enforcement_enabled ? t('settings.DutyCycle.enabled') : t('settings.DutyCycle.disabled');
 });
 
 // Edit mode state
 const isEditing = ref(false);
 const isSaving = ref(false);
-const successMessage = ref('');
-const errorMessage = ref('');
+const successMessage = useUiMessageRef(t, '');
+const errorMessage = useUiMessageRef(t, '');
 
 // Edit form values
 const maxAirtimeInput = ref(0);
@@ -67,7 +71,7 @@ const saveChanges = async () => {
 
     const data = response.data as { message?: string; persisted?: boolean; error?: string } | undefined;
     if (data?.message || data?.persisted) {
-      successMessage.value = data?.message || 'Settings saved successfully';
+      successMessage.value = data?.message || uiMessage('settings.DutyCycle.settingsSavedSuccessfully');
       isEditing.value = false;
 
       // Refresh stats to show updated values
@@ -78,11 +82,11 @@ const saveChanges = async () => {
         successMessage.value = '';
       }, 3000);
     } else {
-      errorMessage.value = data?.error || 'Failed to save settings';
+      errorMessage.value = data?.error || uiMessage('settings.DutyCycle.failedToSaveSettings');
     }
   } catch (error: any) {
     console.error('Failed to save duty cycle settings:', error);
-    errorMessage.value = error.response?.data?.error || 'Failed to save settings';
+    errorMessage.value = error.response?.data?.error || uiMessage('settings.DutyCycle.failedToSaveSettings');
   } finally {
     isSaving.value = false;
   }
@@ -93,41 +97,41 @@ const saveChanges = async () => {
   <UnsavedChangesModal
     :show="showUnsavedModal"
     :is-saving="isSaving"
-    label="Duty Cycle settings"
+    :label="t('settings.DutyCycle.dutyCycleSettings')"
     @discard="handleDiscard"
     @save="handleSave"
     @cancel="handleCancel"
   />
 
-  <div class="space-y-12">
+  <div class="min-w-0 max-w-full space-y-12">
     <!-- Page Heading -->
     <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div>
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">Duty Cycle</h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">Configure duty cycle limits for channel activity</p>
+      <div class="min-w-0">
+        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.DutyCycle.dutyCycle') }}</h3>
+        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.DutyCycle.configureDutyCycleLimitsForChannelActivity') }}</p>
       </div>
-      <div class="flex items-center gap-2 flex-shrink-0">
+      <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0">
         <button
           v-if="!isEditing"
           @click="startEditing"
-          class="cfg-btn-primary"
+          class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
         >
-          Edit Settings
+          {{ t('settings.DutyCycle.editSettings') }}
         </button>
         <template v-else>
           <button
             @click="cancelEditing"
             :disabled="isSaving"
-            class="cfg-btn-secondary"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-secondary"
           >
-            Cancel
+            {{ t('settings.DutyCycle.cancel') }}
           </button>
           <button
             @click="saveChanges"
             :disabled="isSaving"
-            class="cfg-btn-primary"
+            class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
           >
-            {{ isSaving ? 'Saving...' : 'Save Changes' }}
+            {{ isSaving ? t('settings.DutyCycle.saving') : t('settings.DutyCycle.saveChanges') }}
           </button>
         </template>
       </div>
@@ -148,12 +152,12 @@ const saveChanges = async () => {
     </div>
 
     <!-- Duty Cycle Settings -->
-    <div class="cfg-section"><div class="space-y-3">
+    <div class="cfg-section min-w-0 max-w-full"><div class="space-y-3">
       <div
         class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-1"
       >
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-          >Max Airtime %</span
+          >{{ t('settings.DutyCycle.maxAirtime') }}</span
         >
         <div
           v-if="!isEditing"
@@ -168,13 +172,13 @@ const saveChanges = async () => {
           step="0.1"
           min="0.1"
           max="100"
-          class="cfg-input w-full sm:w-32"
+          class="cfg-input min-h-11 w-full sm:w-32"
         />
       </div>
 
       <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 gap-1">
         <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm"
-          >Enforcement</span
+          >{{ t('settings.DutyCycle.enforcement') }}</span
         >
         <div
           v-if="!isEditing"
@@ -185,10 +189,10 @@ const saveChanges = async () => {
         <select
           v-else
           v-model="enforcementInput"
-          class="cfg-select w-full sm:w-32"
+          class="cfg-select min-h-11 w-full sm:w-32"
         >
-          <option :value="true">Enabled</option>
-          <option :value="false">Disabled</option>
+          <option :value="true">{{ t('settings.DutyCycle.enabled') }}</option>
+          <option :value="false">{{ t('settings.DutyCycle.disabled') }}</option>
         </select>
       </div>
     </div></div>

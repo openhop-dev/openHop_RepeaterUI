@@ -10,6 +10,40 @@
  * ---------------------------------------------------------------
  */
 
+export interface ReleaseNotes {
+  schema_version: 1;
+  /** Stable identifier persisted as seen by the browser */
+  id: string;
+  version: string;
+  core_version: string;
+  content: {
+    en: ReleaseContent;
+    de: ReleaseContent;
+  };
+  contributors: {
+    login: string;
+    url: string;
+  }[];
+  /** External GitHub HTTPS links are rendered only after client validation */
+  changelog_url: string;
+}
+
+export interface ReleaseContent {
+  summary: string;
+  highlights: {
+    /** Known icon IDs are languages, mobile, radio and features; others use a generic icon */
+    id: string;
+    title: string;
+    description: string;
+  }[];
+  fixes: string[];
+  changes: {
+    text: string;
+    url?: string;
+  }[];
+  thanks: string;
+}
+
 export interface NetworkUsageInterface {
   /** Interface name in the current network namespace. */
   source: string;
@@ -116,10 +150,15 @@ export interface SensorMetricDescriptor {
   data_key: string;
   label: string;
   unit: string | null;
-  kind: 'number' | 'boolean';
-  category: 'measurement' | 'diagnostic' | 'configuration' | 'status';
+  kind: "number" | "boolean";
+  category: "measurement" | "diagnostic" | "configuration" | "status";
   available: boolean;
-  reason?: 'null' | 'missing' | 'source_unavailable' | 'invalid' | 'read_failed';
+  reason?:
+    | "null"
+    | "missing"
+    | "source_unavailable"
+    | "invalid"
+    | "read_failed";
 }
 
 export interface SensorReading {
@@ -171,7 +210,13 @@ export interface PluginStatus {
   name?: string;
   version?: string;
   enabled?: boolean;
-  state?: 'DISABLED' | 'STOPPED' | 'STARTING' | 'RUNNING' | 'STOPPING' | 'FAILED';
+  state?:
+    | "DISABLED"
+    | "STOPPED"
+    | "STARTING"
+    | "RUNNING"
+    | "STOPPING"
+    | "FAILED";
   pid?: number | null;
   has_runtime?: boolean;
   has_ui?: boolean;
@@ -256,7 +301,7 @@ export interface NeighborScopeRecord {
   /** Epoch seconds of the answer `scopes` came from */
   responded_at?: number | null;
   /** Outcome of the most recent query */
-  status: 'responded' | 'timeout' | 'send_failed';
+  status: "responded" | "timeout" | "send_failed";
   /** Epoch seconds of the most recent query */
   queried_at: number;
 }
@@ -838,7 +883,7 @@ export interface Identity {
    * - room_server: Room server for group chat
    * @example "room_server"
    */
-  type: 'repeater' | 'room_server';
+  type: "repeater" | "room_server";
   /**
    * 1-byte identity hash (used in radio packets)
    * @pattern ^0x[0-9a-fA-F]{2}$
@@ -902,7 +947,7 @@ export interface ACLClient {
    * - guest: Base telemetry only (repeater guests, read-only logins)
    * @example "admin"
    */
-  permissions: 'admin' | 'read_write' | 'read_only' | 'guest';
+  permissions: "admin" | "read_write" | "read_only" | "guest";
   /**
    * Unix timestamp of last activity
    * @example 1766065148
@@ -927,7 +972,7 @@ export interface ACLClient {
    * Type of identity
    * @example "room_server"
    */
-  identity_type?: 'repeater' | 'room_server';
+  identity_type?: "repeater" | "room_server";
   /**
    * Hash of the identity
    * @pattern ^0x[0-9a-fA-F]{2}$
@@ -964,9 +1009,9 @@ export interface ACLClient {
 }
 
 export type QueryParamsType = Record<string | number, any>;
-export type ResponseFormat = keyof Omit<Body, 'body' | 'bodyUsed'>;
+export type ResponseFormat = keyof Omit<Body, "body" | "bodyUsed">;
 
-export interface FullRequestParams extends Omit<RequestInit, 'body'> {
+export interface FullRequestParams extends Omit<RequestInit, "body"> {
   /** set parameter to `true` for call `securityWorker` for this request */
   secure?: boolean;
   /** request path */
@@ -985,18 +1030,22 @@ export interface FullRequestParams extends Omit<RequestInit, 'body'> {
   cancelToken?: CancelToken;
 }
 
-export type RequestParams = Omit<FullRequestParams, 'body' | 'method' | 'query' | 'path'>;
+export type RequestParams = Omit<
+  FullRequestParams,
+  "body" | "method" | "query" | "path"
+>;
 
 export interface ApiConfig<SecurityDataType = unknown> {
   baseUrl?: string;
-  baseApiParams?: Omit<RequestParams, 'baseUrl' | 'cancelToken' | 'signal'>;
+  baseApiParams?: Omit<RequestParams, "baseUrl" | "cancelToken" | "signal">;
   securityWorker?: (
     securityData: SecurityDataType | null,
   ) => Promise<RequestParams | void> | RequestParams | void;
   customFetch?: typeof fetch;
 }
 
-export interface HttpResponse<D extends unknown, E extends unknown = unknown> extends Response {
+export interface HttpResponse<D extends unknown, E extends unknown = unknown>
+  extends Response {
   data: D;
   error: E;
 }
@@ -1004,25 +1053,26 @@ export interface HttpResponse<D extends unknown, E extends unknown = unknown> ex
 type CancelToken = Symbol | string | number;
 
 export enum ContentType {
-  Json = 'application/json',
-  JsonApi = 'application/vnd.api+json',
-  FormData = 'multipart/form-data',
-  UrlEncoded = 'application/x-www-form-urlencoded',
-  Text = 'text/plain',
+  Json = "application/json",
+  JsonApi = "application/vnd.api+json",
+  FormData = "multipart/form-data",
+  UrlEncoded = "application/x-www-form-urlencoded",
+  Text = "text/plain",
 }
 
 export class HttpClient<SecurityDataType = unknown> {
-  public baseUrl: string = '/api';
+  public baseUrl: string = "/api";
   private securityData: SecurityDataType | null = null;
-  private securityWorker?: ApiConfig<SecurityDataType>['securityWorker'];
+  private securityWorker?: ApiConfig<SecurityDataType>["securityWorker"];
   private abortControllers = new Map<CancelToken, AbortController>();
-  private customFetch = (...fetchParams: Parameters<typeof fetch>) => fetch(...fetchParams);
+  private customFetch = (...fetchParams: Parameters<typeof fetch>) =>
+    fetch(...fetchParams);
 
   private baseApiParams: RequestParams = {
-    credentials: 'same-origin',
+    credentials: "same-origin",
     headers: {},
-    redirect: 'follow',
-    referrerPolicy: 'no-referrer',
+    redirect: "follow",
+    referrerPolicy: "no-referrer",
   };
 
   constructor(apiConfig: ApiConfig<SecurityDataType> = {}) {
@@ -1035,7 +1085,7 @@ export class HttpClient<SecurityDataType = unknown> {
 
   protected encodeQueryParam(key: string, value: any) {
     const encodedKey = encodeURIComponent(key);
-    return `${encodedKey}=${encodeURIComponent(typeof value === 'number' ? value : `${value}`)}`;
+    return `${encodedKey}=${encodeURIComponent(typeof value === "number" ? value : `${value}`)}`;
   }
 
   protected addQueryParam(query: QueryParamsType, key: string) {
@@ -1044,37 +1094,41 @@ export class HttpClient<SecurityDataType = unknown> {
 
   protected addArrayQueryParam(query: QueryParamsType, key: string) {
     const value = query[key];
-    return value.map((v: any) => this.encodeQueryParam(key, v)).join('&');
+    return value.map((v: any) => this.encodeQueryParam(key, v)).join("&");
   }
 
   protected toQueryString(rawQuery?: QueryParamsType): string {
     const query = rawQuery || {};
-    const keys = Object.keys(query).filter((key) => 'undefined' !== typeof query[key]);
+    const keys = Object.keys(query).filter(
+      (key) => "undefined" !== typeof query[key],
+    );
     return keys
       .map((key) =>
         Array.isArray(query[key])
           ? this.addArrayQueryParam(query, key)
           : this.addQueryParam(query, key),
       )
-      .join('&');
+      .join("&");
   }
 
   protected addQueryParams(rawQuery?: QueryParamsType): string {
     const queryString = this.toQueryString(rawQuery);
-    return queryString ? `?${queryString}` : '';
+    return queryString ? `?${queryString}` : "";
   }
 
   private contentFormatters: Record<ContentType, (input: any) => any> = {
     [ContentType.Json]: (input: any) =>
-      input !== null && (typeof input === 'object' || typeof input === 'string')
+      input !== null && (typeof input === "object" || typeof input === "string")
         ? JSON.stringify(input)
         : input,
     [ContentType.JsonApi]: (input: any) =>
-      input !== null && (typeof input === 'object' || typeof input === 'string')
+      input !== null && (typeof input === "object" || typeof input === "string")
         ? JSON.stringify(input)
         : input,
     [ContentType.Text]: (input: any) =>
-      input !== null && typeof input !== 'string' ? JSON.stringify(input) : input,
+      input !== null && typeof input !== "string"
+        ? JSON.stringify(input)
+        : input,
     [ContentType.FormData]: (input: any) => {
       if (input instanceof FormData) {
         return input;
@@ -1086,7 +1140,7 @@ export class HttpClient<SecurityDataType = unknown> {
           key,
           property instanceof Blob
             ? property
-            : typeof property === 'object' && property !== null
+            : typeof property === "object" && property !== null
               ? JSON.stringify(property)
               : `${property}`,
         );
@@ -1096,7 +1150,10 @@ export class HttpClient<SecurityDataType = unknown> {
     [ContentType.UrlEncoded]: (input: any) => this.toQueryString(input),
   };
 
-  protected mergeRequestParams(params1: RequestParams, params2?: RequestParams): RequestParams {
+  protected mergeRequestParams(
+    params1: RequestParams,
+    params2?: RequestParams,
+  ): RequestParams {
     return {
       ...this.baseApiParams,
       ...params1,
@@ -1109,7 +1166,9 @@ export class HttpClient<SecurityDataType = unknown> {
     };
   }
 
-  protected createAbortSignal = (cancelToken: CancelToken): AbortSignal | undefined => {
+  protected createAbortSignal = (
+    cancelToken: CancelToken,
+  ): AbortSignal | undefined => {
     if (this.abortControllers.has(cancelToken)) {
       const abortController = this.abortControllers.get(cancelToken);
       if (abortController) {
@@ -1144,7 +1203,7 @@ export class HttpClient<SecurityDataType = unknown> {
     ...params
   }: FullRequestParams): Promise<HttpResponse<T, E>> => {
     const secureParams =
-      ((typeof secure === 'boolean' ? secure : this.baseApiParams.secure) &&
+      ((typeof secure === "boolean" ? secure : this.baseApiParams.secure) &&
         this.securityWorker &&
         (await this.securityWorker(this.securityData))) ||
       {};
@@ -1154,15 +1213,23 @@ export class HttpClient<SecurityDataType = unknown> {
     const responseFormat = format || requestParams.format;
 
     return this.customFetch(
-      `${baseUrl || this.baseUrl || ''}${path}${queryString ? `?${queryString}` : ''}`,
+      `${baseUrl || this.baseUrl || ""}${path}${queryString ? `?${queryString}` : ""}`,
       {
         ...requestParams,
         headers: {
           ...(requestParams.headers || {}),
-          ...(type && type !== ContentType.FormData ? { 'Content-Type': type } : {}),
+          ...(type && type !== ContentType.FormData
+            ? { "Content-Type": type }
+            : {}),
         },
-        signal: (cancelToken ? this.createAbortSignal(cancelToken) : requestParams.signal) || null,
-        body: typeof body === 'undefined' || body === null ? null : payloadFormatter(body),
+        signal:
+          (cancelToken
+            ? this.createAbortSignal(cancelToken)
+            : requestParams.signal) || null,
+        body:
+          typeof body === "undefined" || body === null
+            ? null
+            : payloadFormatter(body),
       },
     ).then(async (response) => {
       const r = response as HttpResponse<T, E>;
@@ -1213,7 +1280,9 @@ export class HttpClient<SecurityDataType = unknown> {
  * - CAD calibration
  * - Noise floor monitoring
  */
-export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDataType> {
+export class Api<
+  SecurityDataType extends unknown,
+> extends HttpClient<SecurityDataType> {
   auth = {
     /**
      * @description Authenticate with username/password and receive JWT token
@@ -1252,10 +1321,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void
       >({
         path: `/auth/login`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -1284,11 +1353,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/auth/refresh`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -1311,9 +1380,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/auth/verify`,
-        method: 'GET',
+        method: "GET",
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -1340,7 +1409,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<void, void>({
         path: `/auth/change_password`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -1372,9 +1441,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/auth/tokens`,
-        method: 'GET',
+        method: "GET",
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -1409,11 +1478,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/auth/tokens`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -1429,7 +1498,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     tokensDelete: (tokenId: number, params: RequestParams = {}) =>
       this.request<void, void>({
         path: `/auth/tokens/${tokenId}`,
-        method: 'DELETE',
+        method: "DELETE",
         secure: true,
         ...params,
       }),
@@ -1463,8 +1532,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/stats`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -1494,9 +1563,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
             /** Configured repeater latitude/longitude, when set to a non-zero coordinate */
             manual_position?: object | null;
             position_meta?: {
-              source?: 'gps' | 'manual_config';
+              source?: "gps" | "manual_config";
               source_label?: string;
-              policy?: 'manual_until_gps_fix' | 'gps_only';
+              policy?: "manual_until_gps_fix" | "gps_only";
               manual_config_available?: boolean;
               gps_fix_valid?: boolean;
             };
@@ -1507,14 +1576,14 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
             time_sync?: {
               enabled?: boolean;
               state?:
-                | 'disabled'
-                | 'waiting_for_fix'
-                | 'waiting_for_time'
-                | 'ready'
-                | 'in_sync'
-                | 'synced'
-                | 'error'
-                | 'ignored';
+                | "disabled"
+                | "waiting_for_fix"
+                | "waiting_for_time"
+                | "ready"
+                | "in_sync"
+                | "synced"
+                | "error"
+                | "ignored";
               last_attempt?: string | null;
               last_success?: string | null;
               last_error?: string | null;
@@ -1525,14 +1594,14 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
             location_update?: {
               enabled?: boolean;
               state?:
-                | 'disabled'
-                | 'unconfigured'
-                | 'waiting_for_fix'
-                | 'waiting_for_position'
-                | 'ready'
-                | 'updated'
-                | 'skipped'
-                | 'error';
+                | "disabled"
+                | "unconfigured"
+                | "waiting_for_fix"
+                | "waiting_for_position"
+                | "ready"
+                | "updated"
+                | "skipped"
+                | "error";
               last_attempt?: string | null;
               last_success?: string | null;
               last_error?: string | null;
@@ -1547,9 +1616,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/gps`,
-        method: 'GET',
+        method: "GET",
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -1565,7 +1634,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     gpsStreamList: (params: RequestParams = {}) =>
       this.request<string, any>({
         path: `/gps_stream`,
-        method: 'GET',
+        method: "GET",
         ...params,
       }),
   };
@@ -1584,16 +1653,16 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
          * Advert send mode label for UI/workflow selection.
          * @default "flood"
          */
-        mode?: 'flood' | 'direct';
+        mode?: "flood" | "direct";
       },
       params: RequestParams = {},
     ) =>
       this.request<SuccessResponse, void>({
         path: `/send_advert`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -1620,8 +1689,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/logs`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -1643,7 +1712,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<string, any>({
         path: `/logs_stream`,
-        method: 'GET',
+        method: "GET",
         query: query,
         ...params,
       }),
@@ -1667,8 +1736,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/hardware_stats`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -1684,8 +1753,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     hardwareProcessesList: (params: RequestParams = {}) =>
       this.request<object[], any>({
         path: `/hardware_processes`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -1702,9 +1771,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     restartServiceCreate: (params: RequestParams = {}) =>
       this.request<SuccessResponse, any>({
         path: `/restart_service`,
-        method: 'POST',
+        method: "POST",
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -1744,9 +1813,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/validate_config`,
-        method: 'GET',
+        method: "GET",
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -1762,8 +1831,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     openapiList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/openapi`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -1784,16 +1853,16 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
          * - no_tx: Do not repeat; no local TX (receive-only)
          * @example "forward"
          */
-        mode: 'forward' | 'monitor' | 'no_tx';
+        mode: "forward" | "monitor" | "no_tx";
       },
       params: RequestParams = {},
     ) =>
       this.request<SuccessResponse, ErrorResponse>({
         path: `/set_mode`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -1829,10 +1898,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<NetworkUsage, ErrorResponse | void>({
         path: `/network_usage`,
-        method: 'GET',
+        method: "GET",
         query: query,
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -1890,9 +1959,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/packet_stats`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -1917,10 +1986,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/set_duty_cycle`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -1949,10 +2018,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         ErrorResponse
       >({
         path: `/radio_frontend`,
-        method: 'GET',
+        method: "GET",
         query: query,
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -1983,12 +2052,12 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         ErrorResponse
       >({
         path: `/radio_frontend`,
-        method: 'POST',
+        method: "POST",
         query: query,
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2014,11 +2083,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/update_duty_cycle_config`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2053,11 +2122,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/update_radio_config`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2081,7 +2150,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
               description?: string;
               settings?: {
                 key?: string;
-                type?: 'string' | 'integer' | 'number';
+                type?: "string" | "integer" | "number";
                 label?: string;
                 default?: object;
                 help?: string;
@@ -2092,8 +2161,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/sensors_types`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -2128,8 +2197,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/sensors_config`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -2174,11 +2243,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/sensors_config_update`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2203,8 +2272,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/sensors_read`,
-        method: 'POST',
-        format: 'json',
+        method: "POST",
+        format: "json",
         ...params,
       }),
   };
@@ -2237,9 +2306,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/recent_packets`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2261,7 +2330,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<void, any>({
         path: `/packet_by_hash`,
-        method: 'GET',
+        method: "GET",
         query: query,
         ...params,
       }),
@@ -2284,7 +2353,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<void, any>({
         path: `/packet_by_id`,
-        method: 'GET',
+        method: "GET",
         query: query,
         ...params,
       }),
@@ -2310,9 +2379,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<object, any>({
         path: `/packet_type_stats`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2365,9 +2434,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/route_stats`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2408,9 +2477,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<object, any>({
         path: `/filtered_packets`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2443,9 +2512,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<NeighborLinksResponse, any>({
         path: `/neighbor_links`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2496,9 +2565,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<NeighborLinkHistoryResponse, any>({
         path: `/neighbor_link_history`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2526,8 +2595,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/rrd_data`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -2548,7 +2617,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
          */
         hours?: number;
         /** @default "average" */
-        resolution?: 'average' | 'max' | 'min';
+        resolution?: "average" | "max" | "min";
         /**
          * Comma-separated packet types or 'all'
          * @default "all"
@@ -2576,9 +2645,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/packet_type_graph_data`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2599,7 +2668,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
          */
         hours?: number;
         /** @default "average" */
-        resolution?: 'average' | 'max' | 'min';
+        resolution?: "average" | "max" | "min";
         /**
          * Comma-separated metric names or 'all'
          * @default "all"
@@ -2627,9 +2696,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/metrics_graph_data`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2685,9 +2754,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/lbt_diagnostics`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2741,9 +2810,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/noise_floor_history`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2787,9 +2856,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/noise_floor_stats`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2814,9 +2883,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<object, any>({
         path: `/noise_floor_chart_data`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2852,10 +2921,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/cad_calibration_start`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2871,8 +2940,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     cadCalibrationStopCreate: (params: RequestParams = {}) =>
       this.request<SuccessResponse, any>({
         path: `/cad_calibration_stop`,
-        method: 'POST',
-        format: 'json',
+        method: "POST",
+        format: "json",
         ...params,
       }),
   };
@@ -2949,10 +3018,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/cad_manual_check`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -2992,11 +3061,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/save_cad_settings`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3012,7 +3081,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     cadCalibrationStreamList: (params: RequestParams = {}) =>
       this.request<string, any>({
         path: `/cad_calibration_stream`,
-        method: 'GET',
+        method: "GET",
         ...params,
       }),
   };
@@ -3044,9 +3113,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<object, any>({
         path: `/adverts_by_contact_type`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3068,9 +3137,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<object, any>({
         path: `/advert`,
-        method: 'DELETE',
+        method: "DELETE",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3093,9 +3162,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/transport_keys`,
-        method: 'GET',
+        method: "GET",
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -3117,11 +3186,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/transport_keys`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3144,10 +3213,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<object, any>({
         path: `/transport_key`,
-        method: 'GET',
+        method: "GET",
         query: query,
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -3169,7 +3238,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         /** Updated key name */
         name?: string;
         /** Updated flood policy */
-        flood_policy?: 'allow' | 'deny';
+        flood_policy?: "allow" | "deny";
         /** Updated transport key hex */
         transport_key?: string;
         /** Updated parent transport key ID */
@@ -3184,12 +3253,12 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/transport_key`,
-        method: 'PUT',
+        method: "PUT",
         query: query,
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -3211,10 +3280,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/transport_key`,
-        method: 'DELETE',
+        method: "DELETE",
         query: query,
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3231,11 +3300,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     unscopedFloodPolicyCreate: (data: object, params: RequestParams = {}) =>
       this.request<SuccessResponse, any>({
         path: `/unscoped_flood_policy`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3262,9 +3331,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/default_region`,
-        method: 'GET',
+        method: "GET",
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -3286,11 +3355,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/default_region`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3334,11 +3403,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/ping_neighbor`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3392,11 +3461,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/trace`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3423,9 +3492,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/trace_info`,
-        method: 'GET',
+        method: "GET",
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3485,10 +3554,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/discover_neighbors_start`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3513,7 +3582,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<string, any>({
         path: `/discover_neighbors_stream`,
-        method: 'GET',
+        method: "GET",
         query: query,
         secure: true,
         ...params,
@@ -3551,11 +3620,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/add_discovered_neighbor`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3583,9 +3652,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/policy`,
-        method: 'GET',
+        method: "GET",
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -3601,11 +3670,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     policyCreate: (data: object, params: RequestParams = {}) =>
       this.request<SuccessResponse, any>({
         path: `/policy`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3632,11 +3701,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/policy_validate`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3653,7 +3722,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     policyGroupsList: (
       query?: {
         /** Optional group kind filter. */
-        kind?: 'channel_hashes' | 'pubkeys';
+        kind?: "channel_hashes" | "pubkeys";
       },
       params: RequestParams = {},
     ) =>
@@ -3665,10 +3734,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/policy_groups`,
-        method: 'GET',
+        method: "GET",
         query: query,
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -3683,7 +3752,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      */
     policyGroupsCreate: (
       data: {
-        kind: 'channel_hashes' | 'pubkeys';
+        kind: "channel_hashes" | "pubkeys";
         group_id?: string;
         friendly_name?: string;
         description?: string;
@@ -3692,11 +3761,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/policy_groups`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -3711,18 +3780,18 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      */
     policyGroupsDelete: (
       data: {
-        kind: 'channel_hashes' | 'pubkeys';
+        kind: "channel_hashes" | "pubkeys";
         group_id: string;
       },
       params: RequestParams = {},
     ) =>
       this.request<SuccessResponse, any>({
         path: `/policy_groups`,
-        method: 'DELETE',
+        method: "DELETE",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3738,7 +3807,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      */
     policyGroupEntriesList: (
       query: {
-        kind: 'channel_hashes' | 'pubkeys';
+        kind: "channel_hashes" | "pubkeys";
         group_id: string;
       },
       params: RequestParams = {},
@@ -3751,10 +3820,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/policy_group_entries`,
-        method: 'GET',
+        method: "GET",
         query: query,
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -3769,7 +3838,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      */
     policyGroupEntriesCreate: (
       data: {
-        kind: 'channel_hashes' | 'pubkeys';
+        kind: "channel_hashes" | "pubkeys";
         group_id: string;
         value: string;
         entry_id?: string;
@@ -3779,11 +3848,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/policy_group_entries`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -3798,7 +3867,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      */
     policyGroupEntriesDelete: (
       data: {
-        kind: 'channel_hashes' | 'pubkeys';
+        kind: "channel_hashes" | "pubkeys";
         group_id: string;
         entry_id?: string;
         value?: string;
@@ -3807,11 +3876,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/policy_group_entries`,
-        method: 'DELETE',
+        method: "DELETE",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3846,7 +3915,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
          * - room_server: Room server for group chat
          * @example "room_server"
          */
-        type: 'companion' | 'room_server';
+        type: "companion" | "room_server";
         /** Type-specific settings */
         settings?: {
           /**
@@ -3919,10 +3988,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         ErrorResponse
       >({
         path: `/create_identity`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3946,8 +4015,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/identities`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -3975,9 +4044,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/identity`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -3994,7 +4063,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     updateIdentityUpdate: (
       data: {
         /** @default "room_server" */
-        type?: 'room_server' | 'companion';
+        type?: "room_server" | "companion";
         /** Current identity registration name (required for room_server; optional for companion if lookup fields are set) */
         name?: string;
         /**
@@ -4015,11 +4084,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/update_identity`,
-        method: 'PUT',
+        method: "PUT",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -4038,7 +4107,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         /** Identity registration name to delete (required for room_server) */
         name?: string;
         /** Identity kind (default room_server) */
-        type?: 'room_server' | 'companion';
+        type?: "room_server" | "companion";
         /** Companion only: hex identity key (full or unique prefix, min 8 hex chars) when `name` is omitted. */
         lookup_identity_key?: string;
         /** Companion only: public key hex prefix (min 8 hex chars) when `name` is omitted. */
@@ -4048,10 +4117,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/delete_identity`,
-        method: 'DELETE',
+        method: "DELETE",
         query: query,
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -4093,11 +4162,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/send_room_server_advert`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -4119,7 +4188,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
               /** @example "repeater" */
               name?: string;
               /** @example "repeater" */
-              type?: 'repeater' | 'room_server';
+              type?: "repeater" | "room_server";
               /**
                * @pattern ^0x[0-9a-fA-F]{2}$
                * @example "0x42"
@@ -4167,8 +4236,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/acl_info`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -4219,9 +4288,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/acl_clients`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -4260,10 +4329,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<SuccessResponse, any>({
         path: `/acl_remove_client`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -4307,9 +4376,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
           error?: string;
           data?: {
             identity_name?: string;
-            identity_type?: 'repeater' | 'room_server';
+            identity_type?: "repeater" | "room_server";
             client_pubkey?: string;
-            permissions?: 'admin' | 'read_write' | 'read_only' | 'guest';
+            permissions?: "admin" | "read_write" | "read_only" | "guest";
             permissions_value?: number;
             /** Whether the entry survives a restart */
             persisted?: boolean;
@@ -4318,10 +4387,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/acl_set_permissions`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -4358,8 +4427,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/acl_stats`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -4427,9 +4496,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         ErrorResponse
       >({
         path: `/room_messages`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -4500,10 +4569,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         ErrorResponse
       >({
         path: `/room_post_message`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -4576,9 +4645,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         ErrorResponse
       >({
         path: `/room_stats`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -4619,9 +4688,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         ErrorResponse
       >({
         path: `/room_clients`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -4644,7 +4713,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<void, any>({
         path: `/room_message`,
-        method: 'DELETE',
+        method: "DELETE",
         query: query,
         ...params,
       }),
@@ -4675,9 +4744,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/room_messages_clear`,
-        method: 'DELETE',
+        method: "DELETE",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -4693,8 +4762,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     needsSetupList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/needs_setup`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -4710,8 +4779,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     siteInfoList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/site_info`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -4727,8 +4796,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     hardwareOptionsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/hardware_options`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -4744,8 +4813,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     radioPresetsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/radio_presets`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -4761,8 +4830,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     serialPortsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/serial_ports`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -4778,10 +4847,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     setupWizardCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/setup_wizard`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -4797,8 +4866,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     webFrontendsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/web_frontends`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -4814,8 +4883,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     checkPymcConsoleList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/check_pymc_console`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -4853,8 +4922,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/mqtt_status`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -4870,8 +4939,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     brokerPresetsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/broker_presets`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -4888,9 +4957,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     publishNeighborsCreate: (params: RequestParams = {}) =>
       this.request<SuccessResponse, void>({
         path: `/publish_neighbors`,
-        method: 'POST',
+        method: "POST",
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -4919,9 +4988,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/neighbor_scopes`,
-        method: 'GET',
+        method: "GET",
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -4948,7 +5017,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
           error?: string;
           data?: {
             pubkey: string;
-            status: 'responded' | 'timeout' | 'send_failed';
+            status: "responded" | "timeout" | "send_failed";
             /** Comma-separated scope names; empty when unscoped */
             scopes: string;
             /** Whether the request actually reached the air */
@@ -4960,11 +5029,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void
       >({
         path: `/query_neighbor_scopes`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -4981,11 +5050,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     updateWebConfigCreate: (data: object, params: RequestParams = {}) =>
       this.request<SuccessResponse, any>({
         path: `/update_web_config`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -5002,11 +5071,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     updateMqttConfigCreate: (data: object, params: RequestParams = {}) =>
       this.request<SuccessResponse, any>({
         path: `/update_mqtt_config`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -5020,14 +5089,17 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @request POST:/update_advert_rate_limit_config
      * @secure
      */
-    updateAdvertRateLimitConfigCreate: (data: object, params: RequestParams = {}) =>
+    updateAdvertRateLimitConfigCreate: (
+      data: object,
+      params: RequestParams = {},
+    ) =>
       this.request<SuccessResponse, any>({
         path: `/update_advert_rate_limit_config`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -5053,9 +5125,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<object, any>({
         path: `/bulk_packets`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -5079,9 +5151,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<object, any>({
         path: `/airtime_data`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -5125,9 +5197,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/radio_packet_rates`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -5199,9 +5271,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/airtime_chart_data`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -5223,9 +5295,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<object, any>({
         path: `/adverts_count_by_contact_type`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -5241,8 +5313,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     advertRateLimitStatsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/advert_rate_limit_stats`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -5277,9 +5349,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/crc_error_count`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -5316,9 +5388,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/crc_error_history`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -5334,8 +5406,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     memoryDebugList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/memory_debug`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
 
@@ -5349,16 +5421,16 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      */
     memoryDebugCreate: (
       data: {
-        action?: 'start' | 'stop';
+        action?: "start" | "stop";
       },
       params: RequestParams = {},
     ) =>
       this.request<object, any>({
         path: `/memory_debug`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -5395,9 +5467,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/config_export`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -5413,10 +5485,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     configImportCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/config_import`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -5444,8 +5516,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/identity_export`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -5483,10 +5555,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/generate_vanity_key`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -5519,8 +5591,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/db_stats`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -5550,10 +5622,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/db_purge`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -5580,8 +5652,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         any
       >({
         path: `/db_vacuum`,
-        method: 'POST',
-        format: 'json',
+        method: "POST",
+        format: "json",
         ...params,
       }),
   };
@@ -5597,7 +5669,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     docsList: (params: RequestParams = {}) =>
       this.request<void, any>({
         path: `/docs`,
-        method: 'GET',
+        method: "GET",
         ...params,
       }),
   };
@@ -5613,8 +5685,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     authTokensList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/api/auth/tokens`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
 
@@ -5629,10 +5701,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     authTokensCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/api/auth/tokens`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -5647,8 +5719,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     authTokensDelete: (tokenId: number, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/api/auth/tokens/${tokenId}`,
-        method: 'DELETE',
-        format: 'json',
+        method: "DELETE",
+        format: "json",
         ...params,
       }),
   };
@@ -5664,8 +5736,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     companionList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
 
@@ -5680,8 +5752,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     selfInfoList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/self_info`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
 
@@ -5696,8 +5768,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     contactsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/contacts`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
 
@@ -5717,9 +5789,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<object, any>({
         path: `/companion/contact`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -5734,10 +5806,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     importRepeaterContactsCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/import_repeater_contacts`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -5752,8 +5824,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     channelsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/channels`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
 
@@ -5768,8 +5840,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     statsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/stats`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
 
@@ -5807,9 +5879,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void
       >({
         path: `/companion/messages`,
-        method: 'GET',
+        method: "GET",
         query: query,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -5824,10 +5896,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     sendTextCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/send_text`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -5842,10 +5914,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     sendChannelMessageCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/send_channel_message`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -5860,10 +5932,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     loginCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/login`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -5878,8 +5950,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     requestStatusCreate: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/request_status`,
-        method: 'POST',
-        format: 'json',
+        method: "POST",
+        format: "json",
         ...params,
       }),
 
@@ -5894,8 +5966,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     requestTelemetryCreate: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/request_telemetry`,
-        method: 'POST',
-        format: 'json',
+        method: "POST",
+        format: "json",
         ...params,
       }),
 
@@ -5910,10 +5982,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     sendCommandCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/send_command`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -5928,8 +6000,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     resetPathCreate: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/reset_path`,
-        method: 'POST',
-        format: 'json',
+        method: "POST",
+        format: "json",
         ...params,
       }),
 
@@ -5944,10 +6016,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     setAdvertNameCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/set_advert_name`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -5962,10 +6034,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     setAdvertLocationCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/companion/set_advert_location`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -5980,11 +6052,52 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     eventsList: (params: RequestParams = {}) =>
       this.request<void, any>({
         path: `/companion/events`,
-        method: 'GET',
+        method: "GET",
         ...params,
       }),
   };
   update = {
+    /**
+     * @description Returns null when the resource is missing or malformed. Applicable is true only for an exact stable installed version match, ignoring an optional v prefix. Development, prerelease and local versions are preview only.
+     *
+     * @tags System
+     * @name ReleaseNotesList
+     * @summary Get offline release notes bundled with this installation
+     * @request GET:/update/release_notes
+     * @secure
+     */
+    releaseNotesList: (params: RequestParams = {}) =>
+      this.request<
+        {
+          success: true;
+          installed: string;
+          applicable: boolean;
+          release: ReleaseNotes | null;
+        },
+        void
+      >({
+        path: `/update/release_notes`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags System
+     * @name OptionsUpdate
+     * @summary Release notes CORS preflight
+     * @request OPTIONS:/update/release_notes
+     */
+    optionsUpdate: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/update/release_notes`,
+        method: "OPTIONS",
+        ...params,
+      }),
+
     /**
      * No description
      *
@@ -5996,8 +6109,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     statusList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/update/status`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
 
@@ -6012,8 +6125,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     checkList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/update/check`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
 
@@ -6028,10 +6141,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     checkCreate: (data?: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/update/check`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -6046,10 +6159,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     installCreate: (data?: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/update/install`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -6064,7 +6177,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     progressList: (params: RequestParams = {}) =>
       this.request<void, any>({
         path: `/update/progress`,
-        method: 'GET',
+        method: "GET",
         ...params,
       }),
 
@@ -6079,8 +6192,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     channelsList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/update/channels`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
 
@@ -6095,10 +6208,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     setChannelCreate: (data: object, params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/update/set_channel`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -6113,8 +6226,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     changelogList: (params: RequestParams = {}) =>
       this.request<object, any>({
         path: `/update/changelog`,
-        method: 'GET',
-        format: 'json',
+        method: "GET",
+        format: "json",
         ...params,
       }),
   };
@@ -6136,11 +6249,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     ) =>
       this.request<object, any>({
         path: `/cli`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
-        format: 'json',
+        format: "json",
         ...params,
       }),
   };
@@ -6163,13 +6276,13 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins`,
-        method: 'GET',
+        method: "GET",
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -6193,11 +6306,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/catalogue`,
-        method: 'GET',
+        method: "GET",
         query: query,
         ...params,
       }),
@@ -6223,11 +6336,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/catalogue_install`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
         ...params,
@@ -6253,11 +6366,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/updates`,
-        method: 'GET',
+        method: "GET",
         query: query,
         ...params,
       }),
@@ -6282,11 +6395,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/update`,
-        method: 'POST',
+        method: "POST",
         body: data,
         type: ContentType.Json,
         ...params,
@@ -6322,11 +6435,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/progress`,
-        method: 'GET',
+        method: "GET",
         query: query,
         secure: true,
         ...params,
@@ -6352,11 +6465,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/settings`,
-        method: 'GET',
+        method: "GET",
         query: query,
         secure: true,
         ...params,
@@ -6385,11 +6498,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/settings`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -6416,11 +6529,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/runtime`,
-        method: 'GET',
+        method: "GET",
         query: query,
         secure: true,
         ...params,
@@ -6447,11 +6560,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/install`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.FormData,
@@ -6479,11 +6592,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/enable`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -6510,11 +6623,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/disable`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -6541,11 +6654,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/start`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -6572,11 +6685,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/stop`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -6603,11 +6716,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/restart`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -6640,14 +6753,14 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/logs`,
-        method: 'GET',
+        method: "GET",
         query: query,
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -6673,11 +6786,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/uninstall`,
-        method: 'POST',
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -6701,13 +6814,13 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/${id}`,
-        method: 'GET',
+        method: "GET",
         secure: true,
-        format: 'json',
+        format: "json",
         ...params,
       }),
 
@@ -6733,11 +6846,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         void | {
           success: false;
           error: string;
-          outcome: 'unknown';
+          outcome: "unknown";
         }
       >({
         path: `/plugins/${id}`,
-        method: 'DELETE',
+        method: "DELETE",
         query: query,
         secure: true,
         ...params,
