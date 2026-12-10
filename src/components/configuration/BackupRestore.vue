@@ -593,13 +593,8 @@ async function importConfig() {
   try {
     const res = await ApiService.importConfig(importPreview.value.config);
     if (res.success) {
-      const data = res.data as {
-        sections_updated?: string[];
-        restart_required?: boolean;
-        message?: string;
-      };
-      const message = res.message || data?.message || uiMessage('settings.BackupRestore.configurationImported');
-      importSuccess.value = data?.restart_required
+      const message = res.message || uiMessage('settings.BackupRestore.configurationImported');
+      importSuccess.value = res.restart_required
         ? uiMessage('settings.BackupRestore.importedRestart', { message })
         : message;
       showImportConfirm.value = false;

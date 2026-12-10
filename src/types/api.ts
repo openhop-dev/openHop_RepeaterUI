@@ -1,3 +1,5 @@
+import type { MCPHealth } from '@/generated/openapi';
+
 // Packet related types
 export interface PacketStats {
   total_packets: number;
@@ -235,6 +237,7 @@ export interface SystemStats {
   radio_status?: string;
   radio_error?: string;
   modem_disconnected?: string[];
+  mcp?: MCPHealth;
   last_packet_time?: number;
   noise_floor_dbm?: number;
   /** The other radios' latest samples; present only on a node with two or more. */

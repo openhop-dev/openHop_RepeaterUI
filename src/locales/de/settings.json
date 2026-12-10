@@ -255,7 +255,7 @@
     "invalidJsonFile": "Ungültige JSON-Datei.",
     "configurationImported": "Konfiguration importiert.",
     "importFailed": "Import fehlgeschlagen",
-    "importedRestart": "{message} Ein Neustart des Dienstes ist erforderlich, damit Funkänderungen wirksam werden.",
+    "importedRestart": "{message} Ein Neustart des Dienstes ist erforderlich, damit die importierten Einstellungen wirksam werden.",
     "insecureHelp": "Diese Seite wird über {http} statt HTTPS bereitgestellt. Exportierte Daten (einschließlich Identitätsschlüsseln) werden im {plainText} übertragen. Verwenden Sie diese Funktionen nur in einem vertrauenswürdigen lokalen Netzwerk.",
     "redactedExportHelp": "Aktuelle Konfiguration als JSON-Datei herunterladen. Passwörter, JWT-Geheimnisse und Identitätsschlüssel sind {redacted}. Die Datei kann sicher geteilt oder als Vorlage für andere Geräte verwendet werden.",
     "fullBackupHelp": "Vollständige Sicherung herunterladen, einschließlich {secrets}. Erforderlich für die Wiederherstellung auf einem neuen Gerät oder nach dem Ausfall einer SD-Karte.",
