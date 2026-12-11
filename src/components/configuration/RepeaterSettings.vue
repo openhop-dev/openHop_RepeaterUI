@@ -329,14 +329,14 @@ defineExpose({ requestLeave, isEditing });
     @cancel="handleCancel"
   />
 
-  <div class="min-w-0 max-w-full space-y-12">
+  <div class="min-w-0 max-w-full cfg-panel">
     <!-- Page Heading -->
-    <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.RepeaterSettings.repeaterSettings') }}</h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RepeaterSettings.configureRepeaterIdentityLocationAndNetworkSettings') }}</p>
+    <div class="cfg-page-heading">
+      <div class="min-w-0 cfg-heading-copy">
+        <h2 class="cfg-section-title">{{ t('settings.RepeaterSettings.repeaterSettings') }}</h2>
+        <p class="cfg-section-description">{{ t('settings.RepeaterSettings.configureRepeaterIdentityLocationAndNetworkSettings') }}</p>
       </div>
-      <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0">
+      <div class="flex flex-wrap max-w-full items-center gap-2 cfg-heading-actions">
         <button
           v-if="!isEditing"
           @click="startEditing"
@@ -381,7 +381,7 @@ defineExpose({ requestLeave, isEditing });
 
     <!-- General Settings -->
     <div class="cfg-section min-w-0 max-w-full space-y-3">
-      <h3 class="text-lg font-semibold text-content-primary pb-2">{{ t('settings.RepeaterSettings.generalSettings') }}</h3>
+      <h3 class="pb-2 cfg-block-title">{{ t('settings.RepeaterSettings.generalSettings') }}</h3>
 
       <!-- Node Name -->
       <div
@@ -434,7 +434,7 @@ defineExpose({ requestLeave, isEditing });
           <button
             v-if="isEditing"
             @click="openKeygenDialog"
-            class="min-h-11 min-w-11 max-w-full flex-shrink-0 px-2 py-1 text-xs bg-primary/opacity-light hover:bg-primary/opacity-medium text-content-secondary dark:text-content-muted rounded border border-primary/opacity-medium transition-colors whitespace-nowrap"
+            class="min-h-11 min-w-11 max-w-full flex-shrink-0 px-2 py-1 text-xs bg-primary/opacity-light hover:bg-primary/opacity-medium text-content-secondary dark:text-content-muted rounded border border-primary/opacity-medium transition-colors whitespace-nowrap ui-action-compact"
           >
             {{ t('settings.RepeaterSettings.generateNewKey') }}
           </button>
@@ -536,7 +536,7 @@ defineExpose({ requestLeave, isEditing });
     <!-- Location Settings -->
     <div class="cfg-section min-w-0 max-w-full space-y-3">
       <div class="pb-2">
-        <h3 class="text-lg font-semibold text-content-primary mb-3">{{ t('settings.RepeaterSettings.locationSettings') }}</h3>
+        <h3 class="mb-3 cfg-block-title">{{ t('settings.RepeaterSettings.locationSettings') }}</h3>
         <button
           v-if="isEditing"
           @click="openMapPicker"
@@ -599,13 +599,13 @@ defineExpose({ requestLeave, isEditing });
     <Teleport to="body">
       <div
         v-if="showKeygenDialog"
-        class="modal-backdrop"
+        class="modal-backdrop ui-dialog-backdrop"
         @click.self="showKeygenDialog = false"
       >
         <div
-          class="bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] shadow-2xl w-full max-w-md p-6 space-y-4 max-h-[calc(100dvh-2rem)] overflow-y-auto"
+          class="bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] shadow-2xl w-full max-w-md space-y-4 overflow-y-auto ui-dialog ui-dialog-padding ui-dialog-scroll"
         >
-          <h3 class="text-xl font-semibold text-content-primary">
+          <h3 class="text-content-primary ui-dialog-title">
             {{ t('settings.RepeaterSettings.generateVanityIdentityKey') }}
           </h3>
           <p class="text-xs text-content-muted">
@@ -642,7 +642,7 @@ defineExpose({ requestLeave, isEditing });
             <button
               @click="keygenAdvanced = !keygenAdvanced"
               :disabled="keygenGenerating"
-              class="min-h-11 min-w-11 max-w-full text-xs text-content-muted hover:text-content-secondary dark:hover:text-content-secondary transition-colors disabled:opacity-50 flex items-center gap-1"
+              class="min-h-11 min-w-11 max-w-full text-xs text-content-muted hover:text-content-secondary dark:hover:text-content-secondary transition-colors disabled:opacity-50 flex items-center gap-1 ui-action-compact"
             >
               <svg
                 class="w-3 h-3 transition-transform"
@@ -721,18 +721,18 @@ defineExpose({ requestLeave, isEditing });
             <p class="text-accent-amber text-xs mt-1">
               {{ t('settings.RepeaterSettings.yourNodeAddressAndPublicKeyWillChange') }}
             </p>
-            <div class="flex flex-wrap gap-2 mt-3">
+            <div class="flex flex-wrap gap-2 mt-3 ui-dialog-actions">
               <button
                 @click="applyGeneratedKey"
                 :disabled="keygenApplying"
-                class="min-h-11 min-w-11 max-w-full px-3 py-1.5 bg-accent-red/opacity-light hover:bg-accent-red/opacity-light text-white rounded-lg text-xs transition-colors disabled:opacity-50"
+                class="min-h-11 min-w-11 max-w-full px-3 py-1.5 bg-accent-red/opacity-light hover:bg-accent-red/opacity-light text-white rounded-lg text-xs transition-colors disabled:opacity-50 ui-action-compact"
               >
                 {{ keygenApplying ? t('settings.RepeaterSettings.applying') : t('settings.RepeaterSettings.confirmReplaceKey') }}
               </button>
               <button
                 @click="showApplyConfirm = false"
                 :disabled="keygenApplying"
-                class="min-h-11 min-w-11 max-w-full btn-secondary-xs"
+                class="min-h-11 min-w-11 max-w-full btn-secondary-xs ui-action-compact"
               >
                 {{ t('settings.RepeaterSettings.cancel') }}
               </button>
@@ -740,7 +740,7 @@ defineExpose({ requestLeave, isEditing });
           </div>
 
           <!-- Action Buttons -->
-          <div class="flex flex-wrap justify-end gap-3 mt-6">
+          <div class="flex flex-wrap justify-end gap-3 mt-6 ui-dialog-actions">
             <button
               @click="showKeygenDialog = false"
               :disabled="keygenGenerating"

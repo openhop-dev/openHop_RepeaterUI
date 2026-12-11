@@ -53,7 +53,7 @@ const options = computed(() => [
         v-for="option in options"
         :key="option.value"
         type="button"
-        class="min-h-11 break-all px-3 py-1.5 transition-colors"
+        class="min-h-11 break-all px-3 py-1.5 transition-colors ui-action-compact"
         :class="
           option.value === modelValue
             ? 'bg-primary/opacity-medium text-primary'

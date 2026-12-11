@@ -258,17 +258,17 @@ const tierBadgeClass = computed(() => {
     @cancel="handleCancel"
   />
 
-  <div ref="rootEl" class="min-w-0 max-w-full space-y-12">
+  <div ref="rootEl" class="min-w-0 max-w-full cfg-panel">
     <!-- Page Heading -->
-    <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.AdvertSettings.advertLimits') }}</h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.AdvertSettings.configureAdvertisementRateLimitingAndAdaptiveControls') }}</p>
+    <div class="cfg-page-heading">
+      <div class="min-w-0 cfg-heading-copy">
+        <h2 class="cfg-section-title">{{ t('settings.AdvertSettings.advertLimits') }}</h2>
+        <p class="cfg-section-description">{{ t('settings.AdvertSettings.configureAdvertisementRateLimitingAndAdaptiveControls') }}</p>
       </div>
-      <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0">
+      <div class="flex flex-wrap max-w-full items-center gap-2 cfg-heading-actions">
         <button
           @click="showHelp = true"
-          class="min-h-11 min-w-11 max-w-full self-stretch flex items-center justify-center px-3 text-xs bg-primary/opacity-light hover:bg-primary/opacity-medium text-primary rounded-lg border border-primary/opacity-medium transition-colors"
+          class="min-h-11 min-w-11 max-w-full self-stretch flex items-center justify-center px-3 text-xs bg-primary/opacity-light hover:bg-primary/opacity-medium text-primary rounded-lg border border-primary/opacity-medium transition-colors ui-action-compact ui-icon-button"
           :title="t('settings.AdvertSettings.howRateLimitingWorks')"
         >
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -322,7 +322,7 @@ const tierBadgeClass = computed(() => {
 
     <!-- Current Status Card -->
     <div class="cfg-section min-w-0 max-w-full space-y-3">
-      <h3 class="text-lg font-semibold text-content-primary">
+      <h3 class="cfg-block-title">
         {{ t('settings.AdvertSettings.currentStatus') }}
       </h3>
 
@@ -445,7 +445,7 @@ const tierBadgeClass = computed(() => {
     <!-- Rate Limit Settings -->
     <div class="cfg-section min-w-0 max-w-full space-y-3">
       <h3
-        class="text-lg font-semibold text-content-primary flex items-center gap-2"
+        class="flex items-center gap-2 cfg-block-title"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path
@@ -572,7 +572,7 @@ const tierBadgeClass = computed(() => {
     <!-- Penalty Box Settings -->
     <div class="cfg-section min-w-0 max-w-full space-y-3">
       <h3
-        class="text-lg font-semibold text-content-primary flex items-center gap-2"
+        class="flex items-center gap-2 cfg-block-title"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path
@@ -726,7 +726,7 @@ const tierBadgeClass = computed(() => {
     <!-- Adaptive Settings -->
     <div class="cfg-section min-w-0 max-w-full space-y-3">
       <h3
-        class="text-lg font-semibold text-content-primary flex items-center gap-2"
+        class="flex items-center gap-2 cfg-block-title"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path
@@ -860,22 +860,22 @@ const tierBadgeClass = computed(() => {
     <!-- Help Dialog -->
     <div
       v-if="showHelp"
-      class="fixed inset-0 bg-black/opacity-heavy flex items-start justify-center z-50 p-4 overflow-y-auto"
+      class="fixed inset-0 bg-black/opacity-heavy flex items-start justify-center z-50 overflow-y-auto ui-dialog-backdrop"
       @click.self="showHelp = false"
     >
       <div
-        class="bg-background dark:bg-background-dark rounded-lg shadow-xl max-w-3xl w-full my-0 sm:my-8 max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        class="bg-background dark:bg-background-dark rounded-lg shadow-xl max-w-3xl w-full my-0 sm:my-8 overflow-y-auto ui-dialog ui-dialog-scroll"
         @click.stop
       >
-        <div class="p-6 space-y-4">
+        <div class="space-y-4 ui-dialog-padding">
           <!-- Header -->
-          <div class="flex justify-between items-start">
-            <h2 class="text-xl font-semibold text-content-primary">
+          <div class="flex justify-between items-start ui-dialog-header">
+            <h2 class="text-content-primary ui-dialog-title">
               {{ t('settings.AdvertSettings.howAdvertRateLimitingWorks') }}
             </h2>
             <button
               @click="showHelp = false"
-              class="min-h-11 min-w-11 max-w-full text-content-muted hover:text-content-primary dark:text-content-muted dark:hover:text-content-primary"
+              class="min-h-11 min-w-11 max-w-full text-content-muted hover:text-content-primary dark:text-content-muted dark:hover:text-content-primary ui-icon-button"
             >
               <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path

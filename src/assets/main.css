@@ -4,11 +4,16 @@
 @import '../themes/index.css';
 
 @import 'tailwindcss';
+@import './controls.css';
 
 @config '../../tailwind.config.js';
 /* ── Mobile shell baseline ─────────────────────────────────────────────────── */
 
 :root {
+  /* Page edges belong to DashboardLayout; pages only own their internal gaps. */
+  --ui-page-padding: 1rem;
+  --ui-section-gap: 1rem;
+  --ui-card-padding: 1rem;
   --app-safe-area-top: 0px;
   --app-safe-area-right: 0px;
   --app-safe-area-bottom: 0px;
@@ -41,7 +46,56 @@ html.is-mobile-app {
   --app-safe-area-left: env(safe-area-inset-left, 0px);
 }
 
+@media (min-width: 640px) {
+  :root {
+    --ui-page-padding: 1.5rem;
+    --ui-section-gap: 1.5rem;
+    --ui-card-padding: 1.5rem;
+  }
+}
+
+@media (min-width: 640px) {
+  .cfg-heading-copy { flex: 1 1 16rem; }
+  .cfg-heading-actions { margin-inline-start: auto; }
+}
+
 @layer utilities {
+  .ui-app-main {
+    scrollbar-gutter: stable;
+    padding: var(--ui-page-padding);
+    padding-inline-start: calc(var(--ui-page-padding) + var(--app-safe-area-left));
+    padding-inline-end: calc(var(--ui-page-padding) + var(--app-safe-area-right));
+    padding-bottom: calc(var(--ui-page-padding) + var(--app-safe-area-bottom));
+  }
+
+  .ui-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-section-gap);
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .ui-page-header {
+    @apply flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between;
+    min-width: 0;
+  }
+
+  .ui-page-title {
+    @apply text-ui-title sm:text-ui-title-lg font-semibold text-content-primary;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-page-description {
+    @apply mt-1 text-ui-label sm:text-ui-body text-content-secondary;
+    overflow-wrap: anywhere;
+  }
+
+  /* Opt in on padded panels; maps, table bodies and compact metrics keep their layout. */
+  .ui-card-padding {
+    padding: var(--ui-card-padding);
+  }
+
   .glass-card {
     @apply rounded-[10px] backdrop-blur-[50px];
     background: color-mix(in srgb, var(--color-surface) 75%, transparent);
@@ -76,12 +130,50 @@ html.is-mobile-app {
     background-color: color-mix(in srgb, var(--color-accent-red) 35%, transparent);
   }
 
+  .cfg-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-section-gap);
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .cfg-page-heading {
-    @apply pb-2;
+    @apply flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between;
+    min-width: 0;
+  }
+
+  .cfg-heading-copy {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .cfg-heading-actions {
+    @apply flex flex-wrap items-center gap-2;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .cfg-section-title {
+    @apply text-ui-section sm:text-ui-title font-semibold text-content-primary;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .cfg-section-description {
+    @apply text-ui-label text-content-secondary;
+    margin: 0.25rem 0 0;
+    overflow-wrap: anywhere;
+  }
+
+  .cfg-block-title {
+    @apply text-ui-body sm:text-ui-section font-semibold text-content-primary;
+    overflow-wrap: anywhere;
   }
 
   .cfg-section {
-    @apply bg-transparent dark:bg-white/opacity-subtle rounded-lg p-8 border border-stroke-subtle dark:border-stroke/opacity-light;
+    @apply bg-transparent dark:bg-white/opacity-subtle rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light;
+    padding: var(--ui-card-padding);
   }
 
   /* Padding-free variant — use when the caller controls padding/overflow */

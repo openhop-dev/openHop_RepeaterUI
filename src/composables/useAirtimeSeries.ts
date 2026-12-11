@@ -60,6 +60,8 @@ export interface RadioPanelData {
   radioId: string;
   profile: RadioAirtimeProfile | null;
   samples: UtilSample[];
+  averageRx: number;
+  averageTx: number;
   rxTotal: number;
   txTotal: number;
   peakUtil: number;
@@ -207,6 +209,16 @@ export function axisLabelDecimals(yAxisMax: number, divisions = 5): number {
   return increment >= 0.1 ? 1 : 2;
 }
 
+function windowAverages(buckets: AirtimeBucket[], grid: SeriesGrid) {
+  // Average the raw, dense grid: smoothing and downsampling change the mean.
+  const samples = bucketsToSamples(buckets, grid);
+  const count = samples.length || 1;
+  return {
+    averageRx: samples.reduce((sum, sample) => sum + sample.rxUtil, 0) / count,
+    averageTx: samples.reduce((sum, sample) => sum + sample.txUtil, 0) / count,
+  };
+}
+
 /**
  * Normalize a response into per-radio panels.
  *
@@ -229,6 +241,7 @@ export function toRadioPanels(
         radioId: fallback.radioId,
         profile: fallback.profile,
         samples,
+        ...windowAverages(payload?.buckets ?? [], grid),
         rxTotal: payload?.rx_total ?? 0,
         txTotal: payload?.tx_total ?? 0,
         peakUtil: peakUtilization(samples),
@@ -243,6 +256,7 @@ export function toRadioPanels(
       radioId: String(radio.radio_id ?? fallback.radioId),
       profile: radio.profile ?? null,
       samples,
+      ...windowAverages(radio.buckets ?? [], grid),
       rxTotal: radio.rx_total ?? 0,
       txTotal: radio.tx_total ?? 0,
       peakUtil: peakUtilization(samples),

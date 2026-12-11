@@ -844,11 +844,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="screen-mobile-page space-y-5" data-testid="neighbour-links-page">
-    <header class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+  <section class="ui-page screen-mobile-page" data-testid="neighbour-links-page">
+    <header class="ui-page-header">
       <div>
-        <h2 class="text-xl sm:text-2xl font-bold text-content-primary">{{ t('screens.NeighbourLinks.neighbour_link_analytics') }}</h2>
-        <p class="text-sm text-content-secondary mt-1"> {{ t('screens.NeighbourLinks.observation_only_metrics_for_directly_observed_upstream_flood') }} </p>
+        <h2 class="ui-page-title">{{ t('screens.NeighbourLinks.neighbour_link_analytics') }}</h2>
+        <p class="ui-page-description"> {{ t('screens.NeighbourLinks.observation_only_metrics_for_directly_observed_upstream_flood') }} </p>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -919,14 +919,14 @@ onBeforeUnmount(() => {
       status="Loading neighbour links..."
       @retry="fetchLinks"
     >
-      <div class="glass-card rounded-[15px] p-4 h-[320px]">
+      <div class="glass-card rounded-[15px] h-[320px] ui-card-padding">
         <div class="text-sm font-semibold text-content-primary mb-3">{{ t('screens.NeighbourLinks.rx_score_and_duplicate_observations') }}</div>
         <canvas ref="scatterCanvasRef" :aria-label="t('screens.NeighbourLinks.neighbour_links_scatter_plot')" role="img" />
         <p class="text-xs text-content-secondary mt-2"> {{ t('screens.NeighbourLinks.this_chart_shows_association_only_duplicate_observations_do') }} </p>
       </div>
     </ChartCard>
 
-    <div class="glass-card rounded-[15px] p-4" data-testid="links-table-wrapper">
+    <div class="glass-card rounded-[15px] ui-card-padding" data-testid="links-table-wrapper">
       <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-3">
         <h3 class="text-base font-semibold text-content-primary">{{ t('screens.NeighbourLinks.live_links') }}</h3>
         <div class="flex flex-wrap items-center gap-2">
@@ -1028,7 +1028,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-if="selectedLink" class="grid grid-cols-1 xl:grid-cols-3 gap-4">
-      <div class="glass-card rounded-[15px] p-4 xl:col-span-2">
+      <div class="glass-card rounded-[15px] xl:col-span-2 ui-card-padding">
         <h3 class="text-base font-semibold text-content-primary">{{ t('screens.NeighbourLinks.selected_link') }}</h3>
         <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
           <div class="text-content-secondary">{{ t('screens.NeighbourLinks.peer') }}</div>
@@ -1082,7 +1082,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="glass-card rounded-[15px] p-4" data-testid="stability-panel">
+      <div class="glass-card rounded-[15px] ui-card-padding" data-testid="stability-panel">
         <h3 class="text-base font-semibold text-content-primary">{{ t('screens.NeighbourLinks.rx_observation_variability') }}</h3>
         <div class="mt-2 text-xl font-semibold text-content-primary" data-testid="stability-status">
           {{ selectedHistorySummary.status }}
@@ -1104,7 +1104,7 @@ onBeforeUnmount(() => {
         status="Loading history..."
         @retry="fetchHistory"
       >
-        <div class="glass-card rounded-[15px] p-4 h-[280px]">
+        <div class="glass-card rounded-[15px] h-[280px] ui-card-padding">
           <h3 class="text-sm font-semibold text-content-primary mb-2">{{ t('screens.NeighbourLinks.rssi_dbm') }}</h3>
           <canvas ref="rssiCanvasRef" role="img" :aria-label="t('screens.NeighbourLinks.rssi_history_chart')" />
         </div>
@@ -1117,7 +1117,7 @@ onBeforeUnmount(() => {
         status="Loading history..."
         @retry="fetchHistory"
       >
-        <div class="glass-card rounded-[15px] p-4 h-[280px]">
+        <div class="glass-card rounded-[15px] h-[280px] ui-card-padding">
           <h3 class="text-sm font-semibold text-content-primary mb-2">{{ t('screens.NeighbourLinks.snr_db') }}</h3>
           <canvas ref="snrCanvasRef" role="img" :aria-label="t('screens.NeighbourLinks.snr_history_chart')" />
         </div>
@@ -1130,7 +1130,7 @@ onBeforeUnmount(() => {
         status="Loading history..."
         @retry="fetchHistory"
       >
-        <div class="glass-card rounded-[15px] p-4 h-[280px]">
+        <div class="glass-card rounded-[15px] h-[280px] ui-card-padding">
           <h3 class="text-sm font-semibold text-content-primary mb-2">{{ t('screens.NeighbourLinks.rx_score_history') }}</h3>
           <canvas ref="scoreCanvasRef" role="img" :aria-label="t('screens.NeighbourLinks.score_history_chart')" />
         </div>
@@ -1144,16 +1144,16 @@ onBeforeUnmount(() => {
     <Teleport to="body">
       <div
         v-if="showRxScoreInfoModal"
-        class="modal-backdrop"
+        class="modal-backdrop ui-dialog-backdrop"
         @click.self="showRxScoreInfoModal = false"
         data-testid="rx-score-info-modal"
       >
-        <div class="modal-card max-w-2xl">
-          <div class="flex flex-wrap items-center justify-between mb-4">
-            <h3 class="text-xl font-semibold text-content-primary">{{ t('screens.NeighbourLinks.neighbour_link_analytics') }}</h3>
+        <div class="modal-card max-w-2xl ui-dialog ui-dialog-padding ui-dialog-scroll">
+          <div class="flex flex-wrap items-center justify-between mb-4 ui-dialog-header">
+            <h3 class="text-content-primary ui-dialog-title">{{ t('screens.NeighbourLinks.neighbour_link_analytics') }}</h3>
             <button
               type="button"
-              class="text-content-secondary hover:text-content-primary transition-colors"
+              class="text-content-secondary hover:text-content-primary transition-colors ui-icon-button"
               :aria-label="t('screens.NeighbourLinks.close_rx_score_details')"
               @click="showRxScoreInfoModal = false"
             >
@@ -1180,7 +1180,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .screen-mobile-page { min-width: 0; max-width: 100%; }
-.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+.screen-mobile-dialog { overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 639px) {
   .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
   .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }

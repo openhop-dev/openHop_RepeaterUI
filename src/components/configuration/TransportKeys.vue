@@ -409,20 +409,20 @@ defineExpose({ requestLeave, isEditing });
     @cancel="handleCancel"
   />
 
-  <div class="min-w-0 max-w-full space-y-12">
+  <div class="min-w-0 max-w-full cfg-panel">
     <!-- Header -->
-    <div class="cfg-page-heading flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3">
-      <div class="min-w-0">
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">
+    <div class="cfg-page-heading">
+      <div class="min-w-0 cfg-heading-copy">
+        <h2 class="cfg-section-title">
           {{ t('settings.TransportKeys.regionConfiguration') }}
-        </h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
+        </h2>
+        <p class="cfg-section-description">
           {{ t('settings.TransportKeys.manageRegionalKeyHierarchy') }}
         </p>
       </div>
 
       <!-- Action Buttons -->
-      <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0">
+      <div class="flex flex-wrap max-w-full items-center gap-2 cfg-heading-actions">
         <button
           v-if="isEditing"
           @click="addNode"
@@ -528,7 +528,7 @@ defineExpose({ requestLeave, isEditing });
     <!-- Tree Viewer -->
     <div class="cfg-section min-w-0 max-w-full space-y-4 h-full flex flex-col" @click="isEditing && treeStore.setSelectedNode(null)">
       <div>
-        <h3 class="text-lg font-semibold text-content-primary">{{ t('settings.TransportKeys.regions') }}</h3>
+        <h3 class="cfg-block-title">{{ t('settings.TransportKeys.regions') }}</h3>
         <p class="text-content-secondary dark:text-content-muted text-xs mt-1">
           {{ t('settings.TransportKeys.regionalKeyHierarchyCarriedByThisRepeater') }}
         </p>

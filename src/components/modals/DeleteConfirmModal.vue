@@ -112,17 +112,17 @@ useDialogFocus(
 <template>
   <Teleport to="body">
     <!-- Modal Backdrop -->
-    <div v-if="show && node" @click.self="handleClose()" class="modal-backdrop-heavy">
+    <div v-if="show && node" @click.self="handleClose()" class="modal-backdrop-heavy ui-dialog-backdrop">
       <!-- Modal Content -->
       <div
         ref="dialog"
-        class="dialog-shell modal-card max-w-lg"
+        class="dialog-shell modal-card max-w-lg ui-dialog ui-dialog-padding"
         role="dialog"
         aria-modal="true"
         :aria-label="t('dialogs.deleteConfirm.confirmDeletion')"
       >
         <!-- Header -->
-        <div class="flex items-center gap-3 mb-6">
+        <div class="flex items-center gap-3 mb-6 ui-dialog-header">
           <svg
             class="w-6 h-6 text-accent-red"
             fill="none"
@@ -137,7 +137,7 @@ useDialogFocus(
             />
           </svg>
           <div>
-            <h3 class="text-xl font-semibold text-content-primary">
+            <h3 class="text-content-primary ui-dialog-title">
               {{ t('dialogs.deleteConfirm.confirmDeletion') }}
             </h3>
             <p class="text-content-secondary dark:text-content-muted text-sm mt-1">
@@ -147,7 +147,7 @@ useDialogFocus(
           </div>
           <button
             @click="handleClose"
-            class="ml-auto text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors"
+            class="ml-auto text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors ui-icon-button"
             :aria-label="t('dialogs.deleteConfirm.closeAction')"
           >
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -268,7 +268,7 @@ useDialogFocus(
                   v-model="searchQuery"
                   type="text"
                   :placeholder="t('dialogs.deleteConfirm.placeholderSearchRegions')"
-                  class="modal-input pl-9"
+                  class="modal-input pl-9 ui-control-leading-icon"
                 />
               </div>
             </div>
@@ -338,7 +338,7 @@ useDialogFocus(
           </div>
         </div>
         <!-- Action Buttons -->
-        <div class="flex gap-3">
+        <div class="flex gap-3 ui-dialog-actions">
           <button
             @click="handleClose"
             class="flex-1 px-4 py-3 bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light border border-stroke-subtle dark:border-stroke/opacity-medium text-content-primary rounded-lg transition-colors"
@@ -370,51 +370,4 @@ useDialogFocus(
 </template>
 
 <style scoped>
-.dialog-shell {
-  max-height: 90dvh;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.dialog-shell > :not(.dialog-scroll):not(form):not(.dialog-form) {
-  flex-shrink: 0;
-}
-.dialog-shell [data-dialog-form],
-.dialog-form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-.dialog-scroll {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  flex: 1 1 auto;
-}
-.dialog-shell button {
-  min-height: 44px;
-}
-.dialog-shell button:has(> svg:only-child) {
-  min-width: 44px;
-  flex-shrink: 0;
-}
-.dialog-shell button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-.dialog-shell .modal-actions {
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-@media (max-width: 639px) {
-  .dialog-shell {
-    padding: 1rem;
-  }
-  .dialog-shell .modal-actions > button {
-    min-width: 7rem;
-  }
-}
 </style>

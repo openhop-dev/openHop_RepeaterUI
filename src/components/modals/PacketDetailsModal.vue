@@ -826,7 +826,9 @@ const parsePathString = (pathString?: string[] | string | null): string[] => {
   if (Array.isArray(pathString)) return pathString;
   if (typeof pathString === 'string') {
     try {
-      return JSON.parse(pathString);
+      const parsed = JSON.parse(pathString);
+      const nodes = typeof parsed === 'string' ? JSON.parse(parsed) : parsed;
+      return Array.isArray(nodes) ? nodes : [];
     } catch {
       return [];
     }
@@ -1280,34 +1282,36 @@ const parsePacketStructure = (
         }
 
         // Path information (using original_path/forwarded_path)
-        if (packet.original_path && packet.original_path.length > 0) {
+        const originalPath = parsePathString(packet.original_path);
+        const forwardedPath = parsePathString(packet.forwarded_path);
+        if (originalPath.length > 0) {
           sections.push({
             name: t('packets.originalPath'),
             byteRange: '?',
-            hexData: packet.original_path.join(' '),
-            description: t('packets.originalPathDescription', packet.original_path.length),
+            hexData: originalPath.join(' '),
+            description: t('packets.originalPathDescription', originalPath.length),
             fields: [
               {
                 bits: '0-?',
                 name: t('packets.pathNodes'),
-                value: t('packets.nodes', packet.original_path.length),
+                value: t('packets.nodes', originalPath.length),
                 binary: t('packets.nodeList'),
               },
             ],
           });
         }
 
-        if (packet.forwarded_path && packet.forwarded_path.length > 0) {
+        if (forwardedPath.length > 0) {
           sections.push({
             name: t('packets.forwardedPath'),
             byteRange: '?',
-            hexData: packet.forwarded_path.join(' '),
-            description: t('packets.forwardedPathDescription', packet.forwarded_path.length),
+            hexData: forwardedPath.join(' '),
+            description: t('packets.forwardedPathDescription', forwardedPath.length),
             fields: [
               {
                 bits: '0-?',
                 name: t('packets.pathNodes'),
-                value: t('packets.nodes', packet.forwarded_path.length),
+                value: t('packets.nodes', forwardedPath.length),
                 binary: t('packets.nodeList'),
               },
             ],
@@ -1482,21 +1486,21 @@ watch(
     <Transition name="modal" appear>
       <div
         v-if="isOpen && packet"
-        class="modal-backdrop overflow-hidden !p-2 sm:!p-4"
+        class="modal-backdrop overflow-hidden ui-dialog-backdrop"
         @click="handleBackdropClick"
         @keydown="handleKeyDown"
         tabindex="0"
       >
         <!-- Modal Content -->
-        <div class="relative w-full max-w-4xl max-h-[95vh] sm:max-h-[90vh] flex flex-col" @click.stop>
+        <div class="relative w-full max-w-4xl flex flex-col ui-dialog" @click.stop>
           <!-- Glass Card Container -->
           <div
-            class="bg-white dark:bg-surface-elevated backdrop-blur-xl rounded-[16px] sm:rounded-[20px] shadow-2xl border border-stroke-subtle dark:border-white/opacity-medium flex flex-col h-full overflow-hidden"
+            class="bg-white dark:bg-surface-elevated backdrop-blur-xl rounded-[16px] sm:rounded-[20px] shadow-2xl border border-stroke-subtle dark:border-white/opacity-medium flex flex-col h-full overflow-hidden ui-dialog-surface"
           >
             <!-- Header -->
-            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between p-4 sm:p-6 lg:p-8 pb-3 sm:pb-4 shrink-0 gap-3 sm:gap-4">
+            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between pb-3 sm:pb-4 shrink-0 gap-3 sm:gap-4 ui-dialog-padding">
               <div class="min-w-0 flex-1">
-                <h2 class="text-lg sm:text-2xl font-bold text-content-primary mb-1">
+                <h2 class="text-content-primary mb-1 ui-dialog-title">
                   {{ t('packets.details') }}
                 </h2>
                 <div class="flex flex-wrap gap-2 mt-2">
@@ -1508,14 +1512,14 @@ watch(
                   </span>
                 </div>
               </div>
-              <div class="w-full sm:w-auto flex flex-wrap items-center justify-between sm:justify-end gap-2 pt-1 sm:pt-0">
+              <div class="w-full sm:w-auto flex flex-wrap items-center justify-between sm:justify-end gap-2 pt-1 sm:pt-0 ui-dialog-actions">
                 <div v-if="showPacketNavigation" class="packet-navigation flex items-center gap-2">
                   <div
                     class="flex items-center rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium overflow-hidden bg-background-mute dark:bg-white/opacity-subtle"
                   >
                     <button
                       type="button"
-                      class="w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center text-content-secondary dark:text-content-muted hover:text-primary hover:bg-primary/opacity-light transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      class="w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center text-content-secondary dark:text-content-muted hover:text-primary hover:bg-primary/opacity-light transition-colors disabled:opacity-40 disabled:cursor-not-allowed ui-icon-button"
                       :disabled="!canGoPrevious"
                       :title="t('packets.previousPacket')"
                       :aria-label="t('packets.previousPacket')"
@@ -1532,7 +1536,7 @@ watch(
                     </button>
                     <button
                       type="button"
-                      class="w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center text-content-secondary dark:text-content-muted hover:text-primary hover:bg-primary/opacity-light transition-colors border-l border-stroke-subtle dark:border-stroke/opacity-medium disabled:opacity-40 disabled:cursor-not-allowed"
+                      class="w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center text-content-secondary dark:text-content-muted hover:text-primary hover:bg-primary/opacity-light transition-colors border-l border-stroke-subtle dark:border-stroke/opacity-medium disabled:opacity-40 disabled:cursor-not-allowed ui-icon-button"
                       :disabled="!canGoNext"
                       :title="t('packets.nextPacket')"
                       :aria-label="t('packets.nextPacket')"
@@ -1579,7 +1583,7 @@ watch(
                   @click="emit('close')"
                   :aria-label="t('packets.closeDetails')"
                   :title="t('packets.close')"
-                  class="w-11 h-11 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg bg-background-mute dark:bg-white/opacity-light hover:bg-stroke-subtle dark:hover:bg-white/opacity-medium transition-colors duration-200 text-content-secondary dark:text-content-primary hover:text-content-primary dark:hover:text-content-primary"
+                  class="w-11 h-11 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg bg-background-mute dark:bg-white/opacity-light hover:bg-stroke-subtle dark:hover:bg-white/opacity-medium transition-colors duration-200 text-content-secondary dark:text-content-primary hover:text-content-primary dark:hover:text-content-primary ui-icon-button"
                 >
                   <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
@@ -1594,7 +1598,7 @@ watch(
             </div>
 
             <!-- Content Area -->
-            <div class="flex-1 overflow-y-auto custom-scrollbar px-4 sm:px-6 lg:px-8">
+            <div class="flex-1 overflow-y-auto custom-scrollbar ui-dialog-inset">
               <!-- Section 1: Basic Information -->
               <div class="mb-6">
                 <h3
@@ -1639,6 +1643,10 @@ watch(
                           class="text-content-primary font-mono text-xs"
                           >{{ packet.header }}</span
                         >
+                      </div>
+                      <div class="packet-field-row flex justify-between py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light">
+                        <span class="text-content-secondary dark:text-content-muted text-sm">{{ t('packets.size') }}</span>
+                        <span class="text-content-primary text-sm">{{ t('packets.byteCount', packet.length) }}</span>
                       </div>
                     </div>
                     <div class="space-y-3">
@@ -2500,7 +2508,7 @@ watch(
 
             <!-- Footer -->
             <div
-              class="p-4 sm:p-6 lg:p-8 pt-3 sm:pt-4 border-t border-stroke-subtle dark:border-stroke/opacity-light flex justify-end flex-shrink-0"
+              class="pt-3 sm:pt-4 border-t border-stroke-subtle dark:border-stroke/opacity-light flex justify-end flex-shrink-0 ui-dialog-padding"
             >
               <button
                 type="button"

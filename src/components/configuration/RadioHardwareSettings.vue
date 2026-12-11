@@ -1786,13 +1786,13 @@ watch(
     @cancel="handleCancel"
   />
 
-  <div class="min-w-0 max-w-full space-y-12">
-    <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">
+  <div class="min-w-0 max-w-full cfg-panel">
+    <div class="cfg-page-heading">
+      <div class="min-w-0 cfg-heading-copy">
+        <h2 class="cfg-section-title">
           {{ t('settings.RadioHardwareSettings.radioHardware') }}
-        </h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
+        </h2>
+        <p class="cfg-section-description">
           <template v-if="showMultiRadioChrome">
             {{ t('settings.RadioHardwareSettings.editing') }}
             <span class="font-mono font-semibold text-content-primary">{{ activeRadioLabel }}</span>
@@ -1803,7 +1803,7 @@ watch(
           </template>
         </p>
       </div>
-      <div class="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+      <div class="flex flex-wrap items-center gap-2 max-w-full cfg-heading-actions">
         <button
           v-if="!isEditing"
           @click="startEditing"

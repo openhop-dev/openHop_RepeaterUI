@@ -10,18 +10,20 @@ const { themeId, themes, setTheme } = useTheme();
 </script>
 
 <template>
-  <div class="min-w-0 max-w-full space-y-12">
+  <div class="min-w-0 max-w-full cfg-panel">
     <div class="cfg-page-heading">
-      <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">
-        {{ t('settings.AppearanceSettings.appearance') }}
-      </h3>
-      <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
-        {{ t('settings.AppearanceSettings.chooseTheColourThemeForThisBrowserThe') }}
-      </p>
+      <div class="cfg-heading-copy">
+        <h2 class="cfg-section-title">
+          {{ t('settings.AppearanceSettings.appearance') }}
+        </h2>
+        <p class="cfg-section-description">
+          {{ t('settings.AppearanceSettings.chooseTheColourThemeForThisBrowserThe') }}
+        </p>
+      </div>
     </div>
 
     <div class="cfg-section min-w-0 max-w-full">
-      <h3 id="theme-heading" class="text-lg font-semibold text-content-primary mb-4">{{ t('settings.AppearanceSettings.theme') }}</h3>
+      <h3 id="theme-heading" class="mb-4 cfg-block-title">{{ t('settings.AppearanceSettings.theme') }}</h3>
       <div
         role="radiogroup"
         aria-labelledby="theme-heading"

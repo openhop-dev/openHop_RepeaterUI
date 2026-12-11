@@ -5,7 +5,7 @@ defineOptions({ name: 'PacketArchiveView' });
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="ui-page">
     <PacketTable mode="archive" :default-hours="24" />
   </div>
 </template>

@@ -195,19 +195,19 @@ useDialogFocus(
 
 <template>
   <Teleport to="body">
-    <div v-if="show" class="modal-backdrop" @click.self="handleCancel">
+    <div v-if="show" class="modal-backdrop ui-dialog-backdrop" @click.self="handleCancel">
       <div
         ref="dialog"
-        class="dialog-shell modal-card"
+        class="dialog-shell modal-card ui-dialog ui-dialog-padding"
         :class="isAddMode ? 'max-w-md' : 'max-w-lg'"
         role="dialog"
         aria-modal="true"
         :aria-label="isAddMode ? t('dialogs.key.addNewEntry') : t('dialogs.key.editEntry')"
       >
         <!-- Header -->
-        <div class="flex items-center justify-between mb-6">
+        <div class="flex items-center justify-between mb-6 ui-dialog-header">
           <div>
-            <h3 class="text-xl font-semibold text-content-primary">
+            <h3 class="text-content-primary ui-dialog-title">
               {{ isAddMode ? t('dialogs.key.addNewEntry') : t('dialogs.key.editEntry') }}
             </h3>
             <p
@@ -220,7 +220,7 @@ useDialogFocus(
           </div>
           <button
             @click="handleCancel"
-            class="text-content-muted hover:text-content-primary transition-colors"
+            class="text-content-muted hover:text-content-primary transition-colors ui-icon-button"
             :aria-label="t('dialogs.key.closeAction')"
           >
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -454,51 +454,4 @@ useDialogFocus(
 </template>
 
 <style scoped>
-.dialog-shell {
-  max-height: 90dvh;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.dialog-shell > :not(.dialog-scroll):not(form):not(.dialog-form) {
-  flex-shrink: 0;
-}
-.dialog-shell [data-dialog-form],
-.dialog-form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-.dialog-scroll {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  flex: 1 1 auto;
-}
-.dialog-shell button {
-  min-height: 44px;
-}
-.dialog-shell button:has(> svg:only-child) {
-  min-width: 44px;
-  flex-shrink: 0;
-}
-.dialog-shell button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-.dialog-shell .modal-actions {
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-@media (max-width: 639px) {
-  .dialog-shell {
-    padding: 1rem;
-  }
-  .dialog-shell .modal-actions > button {
-    min-width: 7rem;
-  }
-}
 </style>

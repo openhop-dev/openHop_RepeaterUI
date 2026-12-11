@@ -31,7 +31,7 @@ watch(
 </script>
 
 <template>
-  <section class="glass-card rounded-[15px] p-4 sm:p-6 min-w-0" :aria-label="t('interface.usageTitle')">
+  <section class="glass-card rounded-[15px] ui-card-padding min-w-0" :aria-label="t('interface.usageTitle')">
     <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
       <div>
         <h3 class="text-content-primary text-xl font-semibold">{{ t('interface.usageTitle') }}</h3>

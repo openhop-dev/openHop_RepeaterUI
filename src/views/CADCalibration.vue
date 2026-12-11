@@ -850,10 +850,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="screen-mobile-page h-[calc(100vh-5rem)] overflow-hidden p-4 flex flex-col gap-4">
+  <div class="ui-page screen-mobile-page h-[calc(100vh-5rem)] overflow-hidden flex flex-col">
     <div class="shrink-0">
-      <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary"> {{ t('screens.CADCalibration.cad_calibration_tool') }} </h1>
-      <p class="text-content-secondary dark:text-content-muted mt-1 sm:mt-2 text-ui-label sm:text-ui-body"> {{ t('screens.CADCalibration.default_anchored_calibration_with_real_time_process_feedback') }} </p>
+      <h1 class="ui-page-title"> {{ t('screens.CADCalibration.cad_calibration_tool') }} </h1>
+      <p class="ui-page-description"> {{ t('screens.CADCalibration.default_anchored_calibration_with_real_time_process_feedback') }} </p>
     </div>
 
     <div
@@ -873,11 +873,11 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="glass-card shrink-0 rounded-[15px] p-4 space-y-3">
+    <div class="glass-card shrink-0 rounded-[15px] space-y-3 ui-card-padding">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="inline-flex rounded-lg border border-stroke-subtle/30 overflow-hidden">
           <button
-            class="px-3 py-1.5 text-xs font-medium transition-colors"
+            class="px-3 py-1.5 text-xs font-medium transition-colors ui-action-compact"
             :class="knownSignalPresent
               ? 'text-content-secondary bg-background-mute/opacity-light'
               : 'text-primary bg-primary/opacity-light'"
@@ -885,7 +885,7 @@ onMounted(() => {
             @click="knownSignalPresent = false"
           > {{ t('screens.CADCalibration.quiet_baseline') }} </button>
           <button
-            class="px-3 py-1.5 text-xs font-medium transition-colors border-l border-stroke-subtle/30"
+            class="px-3 py-1.5 text-xs font-medium transition-colors border-l border-stroke-subtle/30 ui-action-compact"
             :class="knownSignalPresent
               ? 'text-primary bg-primary/opacity-light'
               : 'text-content-secondary bg-background-mute/opacity-light'"
@@ -943,7 +943,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="glass-card shrink-0 rounded-[15px] p-4 space-y-3">
+    <div class="glass-card shrink-0 rounded-[15px] space-y-3 ui-card-padding">
       <div class="text-content-primary">{{ statusMessage }}</div>
 
       <div class="space-y-2">
@@ -1001,7 +1001,7 @@ onMounted(() => {
     </div>
 
     <div class="min-h-0 flex-1 grid lg:grid-cols-2 gap-4 overflow-hidden">
-      <div class="glass-card rounded-[15px] p-4 space-y-3 overflow-auto">
+      <div class="glass-card rounded-[15px] space-y-3 overflow-auto ui-card-padding">
         <h2 class="text-lg font-semibold text-content-primary">{{ t('screens.CADCalibration.recommendation') }}</h2>
         <div v-if="showBestResult && bestCalibrationResult" class="text-sm text-content-primary"> {{ t('screens.CADCalibration.peak') }} <strong>{{ bestCalibrationResult.det_peak }}</strong>{{ t('screens.CADCalibration.min') }} <strong>{{ bestCalibrationResult.det_min }}</strong>{{ t('screens.CADCalibration.detection_rate') }} <strong>{{ bestCalibrationResult.detection_rate.toFixed(1) }}%</strong>{{ t('screens.CADCalibration.samples') }} <strong>{{ bestCalibrationResult.attempts || bestCalibrationResult.samples }}</strong>
           <span
@@ -1033,7 +1033,7 @@ onMounted(() => {
         </div>
       </div>
 
-      <div class="glass-card rounded-[15px] p-4 space-y-3 overflow-auto">
+      <div class="glass-card rounded-[15px] space-y-3 overflow-auto ui-card-padding">
         <h2 class="text-lg font-semibold text-content-primary">{{ t('screens.CADCalibration.top_candidate_settings') }}</h2>
         <div v-if="rankedCandidates.length === 0" class="text-sm text-content-muted"> {{ t('screens.CADCalibration.candidates_appear_here_as_tests_complete') }} </div>
         <div v-else class="max-h-64 overflow-auto">
@@ -1076,11 +1076,11 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="glass-card shrink-0 rounded-[15px] p-4 space-y-3">
+    <div class="glass-card shrink-0 rounded-[15px] space-y-3 ui-card-padding">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-lg font-semibold text-content-primary">{{ t('screens.CADCalibration.calibration_process_log') }}</h2>
         <button
-          class="px-3 py-1.5 rounded-lg border border-stroke-subtle/30 text-content-secondary text-sm hover:bg-background-mute/opacity-light"
+          class="px-3 py-1.5 rounded-lg border border-stroke-subtle/30 text-content-secondary text-sm hover:bg-background-mute/opacity-light ui-action-compact"
           @click="toggleProcessLog"
         >
           {{ showProcessLogExpanded ? t('screens.CADCalibration.collapse') : t('screens.CADCalibration.expand') }}
@@ -1121,16 +1121,16 @@ onMounted(() => {
 
   <div
     v-if="showManualCadModal"
-    class="screen-mobile-page fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
+    class="screen-mobile-page fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 ui-dialog-backdrop"
   >
-    <div class="screen-mobile-dialog glass-card w-full max-w-2xl rounded-[15px] p-6 space-y-5">
-      <div class="flex flex-wrap items-start justify-between gap-4">
+    <div class="screen-mobile-dialog glass-card w-full max-w-2xl rounded-[15px] space-y-5 ui-dialog ui-dialog-padding ui-dialog-scroll">
+      <div class="flex flex-wrap items-start justify-between gap-4 ui-dialog-header">
         <div>
-          <h3 class="text-lg font-semibold text-content-primary">{{ t('screens.CADCalibration.manual_cad_check_2') }}</h3>
+          <h3 class="text-content-primary ui-dialog-title">{{ t('screens.CADCalibration.manual_cad_check_2') }}</h3>
           <p class="text-sm text-content-secondary dark:text-content-muted"> {{ t('screens.CADCalibration.fine_tune_cad_settings_and_watch_live_detection') }} </p>
         </div>
         <button
-          class="px-3 py-1.5 rounded-lg border border-stroke-subtle/30 text-content-secondary hover:bg-background-mute/opacity-light"
+          class="px-3 py-1.5 rounded-lg border border-stroke-subtle/30 text-content-secondary hover:bg-background-mute/opacity-light ui-action-compact"
           @click="showManualCadModal = false; stopManualCadCheck()"
         > {{ t('screens.CADCalibration.close') }} </button>
       </div>
@@ -1138,7 +1138,7 @@ onMounted(() => {
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-content-secondary dark:text-content-muted">
         <span>{{ t('screens.CADCalibration.tip_start_with_the_recommended_peak_min_then') }}</span>
         <button
-          class="px-2.5 py-1 rounded-md border border-stroke-subtle/30 hover:bg-background-mute/opacity-light"
+          class="px-2.5 py-1 rounded-md border border-stroke-subtle/30 hover:bg-background-mute/opacity-light ui-action-compact"
           @click="resetManualCadInputs"
         > {{ t('screens.CADCalibration.reset_inputs') }} </button>
       </div>
@@ -1264,10 +1264,10 @@ onMounted(() => {
 
   <div
     v-if="showCadInfoModal"
-    class="screen-mobile-page fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
+    class="screen-mobile-page fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 ui-dialog-backdrop"
   >
-    <div class="screen-mobile-dialog glass-card w-full max-w-2xl rounded-[15px] p-6 space-y-4">
-      <h3 class="text-lg font-semibold text-content-primary">{{ t('screens.CADCalibration.cad_calibration_overview_experimental') }}</h3>
+    <div class="screen-mobile-dialog glass-card w-full max-w-2xl rounded-[15px] space-y-4 ui-dialog ui-dialog-padding ui-dialog-scroll">
+      <h3 class="text-content-primary ui-dialog-title">{{ t('screens.CADCalibration.cad_calibration_overview_experimental') }}</h3>
       <p class="text-sm text-content-secondary dark:text-content-muted"> {{ t('screens.CADCalibration.this_tool_is') }} <strong>{{ t('screens.CADCalibration.experimental') }}</strong>{{ t('screens.CADCalibration.it_helps_tune_cad_thresholds_and_symbol_settings') }} </p>
       <div class="grid md:grid-cols-2 gap-3 text-sm">
         <div class="rounded-lg border border-stroke-subtle/30 bg-background-mute/opacity-light p-3 space-y-1">
@@ -1313,14 +1313,14 @@ onMounted(() => {
 
   <div
     v-if="showActivityPrompt"
-    class="screen-mobile-page fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
+    class="screen-mobile-page fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 ui-dialog-backdrop"
   >
-    <div class="screen-mobile-dialog glass-card w-full max-w-lg rounded-[15px] p-6 space-y-4">
-      <h3 class="text-lg font-semibold text-content-primary">{{ activityPromptTitle }}</h3>
+    <div class="screen-mobile-dialog glass-card w-full max-w-lg rounded-[15px] space-y-4 ui-dialog ui-dialog-padding ui-dialog-scroll">
+      <h3 class="text-content-primary ui-dialog-title">{{ activityPromptTitle }}</h3>
       <p class="text-sm text-content-secondary dark:text-content-muted">
         {{ activityPromptBody }}
       </p>
-      <div class="flex flex-wrap justify-end gap-3">
+      <div class="flex flex-wrap justify-end gap-3 ui-dialog-actions">
         <button
           class="px-4 py-2 rounded-lg border border-stroke-subtle/30 text-content-secondary hover:bg-background-mute/opacity-light"
           @click="showActivityPrompt = false"
@@ -1344,7 +1344,7 @@ onMounted(() => {
 
 <style scoped>
 .screen-mobile-page { min-width: 0; max-width: 100%; }
-.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+.screen-mobile-dialog { overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 639px) {
   .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
   .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }

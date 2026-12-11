@@ -196,7 +196,7 @@ function copyToClipboard(event: Event) {
               <div class="relative group">
                 <button
                   @click="toggleShowFullKey"
-                  class="min-h-11 min-w-11 p-1 rounded hover:bg-stroke-subtle dark:hover:bg-white/opacity-light transition-colors"
+                  class="min-h-11 min-w-11 p-1 rounded hover:bg-stroke-subtle dark:hover:bg-white/opacity-light transition-colors ui-icon-button"
                   :title="showFullKey ? t('interface.hideKey') : t('interface.showKey')"
                 >
                   <svg
@@ -229,18 +229,18 @@ function copyToClipboard(event: Event) {
 
                 <div
                   v-if="showFullKey"
-                  class="modal-backdrop"
+                  class="modal-backdrop ui-dialog-backdrop"
                   @click="showFullKey = false"
                 >
                   <div
-                    class="bg-black/opacity-medium border border-white/opacity-medium rounded-lg shadow-lg p-6 max-w-2xl w-full mx-4 max-h-[90dvh] overflow-y-auto"
+                    class="bg-black/opacity-medium border border-white/opacity-medium rounded-lg shadow-lg max-w-2xl w-full mx-4 overflow-y-auto ui-dialog ui-dialog-padding ui-dialog-scroll"
                     @click.stop
                   >
-                    <div class="flex justify-between items-start mb-4">
-                      <h3 class="text-lg font-semibold text-white">{{ t('interface.transportKey') }}</h3>
+                    <div class="flex justify-between items-start mb-4 ui-dialog-header">
+                      <h3 class="text-white ui-dialog-title">{{ t('interface.transportKey') }}</h3>
                       <button
                         @click="showFullKey = false"
-                        class="min-h-11 min-w-11 text-white/60 hover:text-white transition-colors" :aria-label="t('interface.close')"
+                        class="min-h-11 min-w-11 text-white/60 hover:text-white transition-colors ui-icon-button" :aria-label="t('interface.close')"
                       >
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path
@@ -300,13 +300,13 @@ function copyToClipboard(event: Event) {
         <template v-if="props.unlocked">
           <button
             @click.stop="emit('edit', node.id)"
-            class="min-h-11 px-2 py-0.5 text-[10px] sm:text-xs bg-primary/opacity-light hover:bg-primary/opacity-medium text-content-secondary dark:text-content-muted rounded border border-primary/opacity-medium transition-colors whitespace-nowrap"
+            class="min-h-11 px-2 py-0.5 text-[10px] sm:text-xs bg-primary/opacity-light hover:bg-primary/opacity-medium text-content-secondary dark:text-content-muted rounded border border-primary/opacity-medium transition-colors whitespace-nowrap ui-action-compact"
           >
             {{ t('interface.edit') }}
           </button>
           <button
             @click.stop="emit('delete', node.id)"
-            class="min-h-11 min-w-11 p-1 text-accent-red/opacity-heavy hover:text-accent-red transition-colors"
+            class="min-h-11 min-w-11 p-1 text-accent-red/opacity-heavy hover:text-accent-red transition-colors ui-icon-button"
             :title="t('interface.delete')"
           >
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -293,14 +293,14 @@ defineExpose({ requestLeave, isEditing });
     @confirm="confirmNoticeAndSave"
   />
 
-  <div class="min-w-0 max-w-full space-y-12">
+  <div class="min-w-0 max-w-full cfg-panel">
     <!-- Page Heading -->
-    <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.RadioSettings.radioSettings') }}</h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioSettings.configureLoraRadioParametersAndFrequencyPresets') }}<span v-if="isMultiRadio"> {{ t('settings.RadioSettings.forTheSelectedRadio') }}</span></p>
+    <div class="cfg-page-heading">
+      <div class="min-w-0 cfg-heading-copy">
+        <h2 class="cfg-section-title">{{ t('settings.RadioSettings.radioSettings') }}</h2>
+        <p class="cfg-section-description">{{ t('settings.RadioSettings.configureLoraRadioParametersAndFrequencyPresets') }}<span v-if="isMultiRadio"> {{ t('settings.RadioSettings.forTheSelectedRadio') }}</span></p>
       </div>
-      <div class="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+      <div class="flex flex-wrap items-center gap-2 max-w-full cfg-heading-actions">
         <template v-if="!isEditing">
           <button
             @click="startEditing"
@@ -375,11 +375,11 @@ defineExpose({ requestLeave, isEditing });
       <Transition name="fade">
         <div
           v-if="isEditing && showPrefillPicker"
-          class="modal-backdrop"
+          class="modal-backdrop ui-dialog-backdrop"
           @click.self="showPrefillPicker = false"
         >
-          <div class="w-full max-w-3xl max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl border border-stroke-subtle dark:border-white/opacity-light bg-white dark:bg-surface-elevated shadow-[0_20px_80px_color-mix(in_srgb,var(--color-shadow-strong)_35%,transparent)] ">
-            <div class="flex items-start justify-between gap-3 p-5 border-b border-stroke-subtle dark:border-white/opacity-light">
+          <div class="w-full max-w-3xl overflow-y-auto rounded-3xl border border-stroke-subtle dark:border-white/opacity-light bg-white dark:bg-surface-elevated shadow-[0_20px_80px_color-mix(in_srgb,var(--color-shadow-strong)_35%,transparent)] ui-dialog ui-dialog-scroll">
+            <div class="flex items-start justify-between gap-3 border-b border-stroke-subtle dark:border-white/opacity-light ui-dialog-padding">
               <div>
                 <div class="text-content-primary font-semibold text-base">
                   {{ t('settings.RadioSettings.prefillFromPreset') }}
@@ -397,7 +397,7 @@ defineExpose({ requestLeave, isEditing });
               </button>
             </div>
 
-            <div class="p-5">
+            <div class="ui-dialog-padding">
               <div class="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
                 <button
                   v-for="preset in setupStore.radioPresets"
@@ -592,7 +592,7 @@ defineExpose({ requestLeave, isEditing });
       <!-- Section header -->
       <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div>
-          <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.RadioSettings.cadCalibration') }}</h3>
+          <h3 class="mb-1 sm:mb-2 cfg-block-title">{{ t('settings.RadioSettings.cadCalibration') }}</h3>
           <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioSettings.channelActivityDetectionRunCalibrationToUpdate') }}</p>
           <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm mt-1">{{ t('settings.RadioSettings.theseSettingsTuneTheReceiversAbilityToDetect') }}</p>
         </div>

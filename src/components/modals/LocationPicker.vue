@@ -178,24 +178,24 @@ useDialogFocus(
 
 <template>
   <Teleport to="body">
-    <div v-if="isOpen" class="modal-backdrop z-[400]!" @click.self="handleClose">
+    <div v-if="isOpen" class="modal-backdrop z-[400]! ui-dialog-backdrop" @click.self="handleClose">
       <div
         ref="dialog"
-        class="dialog-shell glass-card border border-stroke-subtle dark:border-white/opacity-medium rounded-[15px] w-full max-w-3xl max-h-[90dvh] flex flex-col shadow-2xl"
+        class="dialog-shell glass-card border border-stroke-subtle dark:border-white/opacity-medium rounded-[15px] w-full max-w-3xl flex flex-col shadow-2xl ui-dialog"
         role="dialog"
         aria-modal="true"
         :aria-label="t('dialogs.locationPicker.selectLocation')"
       >
         <!-- Header -->
         <div
-          class="flex items-center justify-between p-6 border-b border-stroke-subtle dark:border-stroke/opacity-light"
+          class="flex items-center justify-between border-b border-stroke-subtle dark:border-stroke/opacity-light ui-dialog-padding ui-dialog-header"
         >
-          <h3 class="text-xl font-semibold text-content-primary">
+          <h3 class="text-content-primary ui-dialog-title">
             {{ t('dialogs.locationPicker.selectLocation') }}
           </h3>
           <button
             @click="handleClose"
-            class="text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors"
+            class="text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors ui-icon-button"
             :aria-label="t('dialogs.locationPicker.closeAction')"
           >
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -291,53 +291,6 @@ useDialogFocus(
 </template>
 
 <style scoped>
-.dialog-shell {
-  max-height: 90dvh;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.dialog-shell > :not(.dialog-scroll):not(form):not(.dialog-form) {
-  flex-shrink: 0;
-}
-.dialog-shell [data-dialog-form],
-.dialog-form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-.dialog-scroll {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  flex: 1 1 auto;
-}
-.dialog-shell button {
-  min-height: 44px;
-}
-.dialog-shell button:has(> svg:only-child) {
-  min-width: 44px;
-  flex-shrink: 0;
-}
-.dialog-shell button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-.dialog-shell .modal-actions {
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-@media (max-width: 639px) {
-  .dialog-shell {
-    padding: 1rem;
-  }
-  .dialog-shell .modal-actions > button {
-    min-width: 7rem;
-  }
-}
 
 /* Import Leaflet CSS dynamically */
 @import 'leaflet/dist/leaflet.css';

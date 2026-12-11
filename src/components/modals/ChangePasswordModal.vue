@@ -1,14 +1,14 @@
 <template>
   <Teleport to="body">
-    <div v-if="isOpen" class="modal-backdrop" @click.self="closeModal">
+    <div v-if="isOpen" class="modal-backdrop ui-dialog-backdrop" @click.self="closeModal">
       <div
         ref="dialog"
-        class="dialog-shell modal-card max-w-md shadow-xl"
+        class="dialog-shell modal-card max-w-md shadow-xl ui-dialog ui-dialog-padding"
         role="dialog"
         aria-modal="true"
         :aria-label="t('dialogs.changePassword.changePassword')"
       >
-        <h3 class="text-xl font-semibold text-content-primary mb-2">
+        <h3 class="text-content-primary mb-2 ui-dialog-title">
           {{ t('dialogs.changePassword.changePassword') }}
         </h3>
         <p class="text-content-secondary dark:text-content-muted text-sm mb-6">
@@ -85,7 +85,7 @@
             </div>
           </div>
           <!-- Buttons -->
-          <div class="flex justify-end gap-3 mt-6">
+          <div class="flex justify-end gap-3 mt-6 ui-dialog-actions">
             <button
               type="button"
               @click="skipChange"
@@ -223,51 +223,4 @@ useDialogFocus(
 </script>
 
 <style scoped>
-.dialog-shell {
-  max-height: 90dvh;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.dialog-shell > :not(.dialog-scroll):not(form):not(.dialog-form) {
-  flex-shrink: 0;
-}
-.dialog-shell [data-dialog-form],
-.dialog-form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-.dialog-scroll {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  flex: 1 1 auto;
-}
-.dialog-shell button {
-  min-height: 44px;
-}
-.dialog-shell button:has(> svg:only-child) {
-  min-width: 44px;
-  flex-shrink: 0;
-}
-.dialog-shell button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-.dialog-shell .modal-actions {
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-@media (max-width: 639px) {
-  .dialog-shell {
-    padding: 1rem;
-  }
-  .dialog-shell .modal-actions > button {
-    min-width: 7rem;
-  }
-}
 </style>

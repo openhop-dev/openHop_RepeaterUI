@@ -477,7 +477,7 @@ describe('Neighbour Links analytics', () => {
     const wrapper = mountView();
     await flushPromises();
 
-    expect(wrapper.get('[data-testid="neighbour-links-page"]').classes()).toContain('space-y-5');
+    expect(wrapper.get('[data-testid="neighbour-links-page"]').classes()).toContain('ui-page');
     expect(wrapper.text()).toContain('RX Score and Duplicate Observations');
     expect(wrapper.text()).toContain('RSSI (dBm)');
     expect(wrapper.text()).toContain('SNR (dB)');

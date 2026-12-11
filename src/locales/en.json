@@ -171,7 +171,11 @@
     "retryIn": "Retrying in {seconds}s",
     "connecting": "Connecting...",
     "receiving": "Receiving data...",
-    "loading": "Loading chart data..."
+    "loading": "Loading chart data...",
+    "activity": "Radio activity",
+    "range": "Chart time range",
+    "hours": "{hours}h",
+    "lastHours": "Last hour | Last {hours} hours"
   },
   "help": {
     "title": "Help & Documentation",
@@ -236,22 +240,24 @@
     "title": "Packet Types",
     "distribution": "Distribution by Type",
     "empty": "No packet data available",
-    "total": "Total: {count} packet | Total: {count} packets"
+    "total": "Total: {count} packet | Total: {count} packets",
+    "allRadios": "All radios · received packets"
   },
   "packetGroups": {
     "Payload": "Payload",
     "Requests": "Requests",
     "Control": "Control",
     "Routing": "Routing",
-    "Reserved": "Reserved"
+    "Reserved": "Reserved",
+    "Other": "Other"
   },
   "airtime": {
     "canvasRadio": "Airtime utilization for radio {radio}",
-    "canvas": "Airtime utilization over the last 24 hours",
+    "canvas": "Airtime utilization over the last hour | Airtime utilization over the last {hours} hours",
     "profileUnavailable": "Radio airtime profile unavailable",
     "rxUtil": "Rx Util",
     "txUtil": "Tx Util",
-    "empty": "No activity in the last 24 hours.",
+    "empty": "No activity in the last hour. | No activity in the last {hours} hours.",
     "loadFailed": "Failed to load airtime data",
     "chartFailed": "Failed to load chart data",
     "perMinute": "{direction}/min",
@@ -260,7 +266,7 @@
     "perHour": "{direction}/hr",
     "radio": "Radio",
     "radioIdentity": "Radio {radio}",
-    "summary": "{identity}{modulation}. {received} received, {transmitted} transmitted in the last {hours} hours. Peak utilization {peak}%.",
+    "summary": "{identity}{modulation}. {received} received, {transmitted} transmitted in the last hour. Peak utilization {peak}%. | {identity}{modulation}. {received} received, {transmitted} transmitted in the last {hours} hours. Peak utilization {peak}%.",
     "title": "Airtime Utilization",
     "activity": "Activity (Last 24 Hours)",
     "received": "Received",
@@ -268,11 +274,15 @@
     "totalReceived": "Total Received",
     "totalTransmitted": "Total Transmitted",
     "dropped": "Dropped",
-    "emptyRadio": "No activity on this radio in the last 24 hours.",
+    "emptyRadio": "No activity on this radio in the last hour. | No activity on this radio in the last {hours} hours.",
     "unavailable": "Airtime utilization is not available yet.",
     "early": "Early data - limited uptime",
     "unattributed": "{received} received and {transmitted} transmitted packets in this window predate per-radio attribution, so they are not counted in either graph.",
-    "modulationDetail": "{modulation} · {symbols} symbol preamble"
+    "modulationDetail": "{modulation} · {symbols} symbol preamble",
+    "averageRx": "Average RX",
+    "averageTx": "Average TX",
+    "inspectTime": "Tap the chart or use the slider to inspect a time",
+    "clearPoint": "Clear selection"
   },
   "dashboard": {
     "pluginUnavailable": "Plugin manager is unavailable",
@@ -447,6 +457,16 @@
     "customRange": "Custom range",
     "live": "Live",
     "excellent": "Excellent",
+    "paused": "Paused",
+    "pause": "Pause",
+    "resume": "Resume",
+    "pauseDescription": "Pause the displayed list; packet collection continues.",
+    "waitingForNew": "Waiting for new packets…",
+    "resumeForNew": "Resume to show new packets; collection continues while paused.",
+    "noMatches": "No packets match the current filters.",
+    "filters": "Filters",
+    "copies": "{count} copy | {count} copies",
+    "newSince": "New since {time}",
     "good": "Good",
     "fair": "Fair",
     "poor": "Poor",

@@ -779,13 +779,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="screen-mobile-page p-3 sm:p-6 space-y-4 sm:space-y-6">
+  <div class="ui-page screen-mobile-page">
     <!-- Header -->
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div class="ui-page-header">
       <div>
-        <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary flex items-center gap-2">
+        <h1 class="ui-page-title flex items-center gap-2">
           <Puzzle class="w-6 h-6 text-primary" /> {{ t('screens.Plugins.plugins') }} </h1>
-        <p class="text-content-secondary dark:text-content-muted mt-1 sm:mt-2 text-ui-label sm:text-ui-body"> {{ t('screens.Plugins.install_and_manage_external_openhop_plugins_lifecycle_is') }} </p>
+        <p class="ui-page-description"> {{ t('screens.Plugins.install_and_manage_external_openhop_plugins_lifecycle_is') }} </p>
       </div>
       <div class="flex flex-wrap gap-2">
         <button class="btn-secondary inline-flex items-center gap-2" :disabled="loading" @click="fetchPlugins">
@@ -816,13 +816,13 @@ onBeforeUnmount(() => {
     <!-- Progress dialog -->
     <div
       v-if="progressDialog"
-      class="fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 ui-dialog-backdrop"
       @click.self="dismissProgressDialog"
     >
-      <div class="screen-mobile-dialog glass-card w-full max-w-3xl rounded-[15px] p-5 sm:p-6 shadow-xl">
+      <div class="screen-mobile-dialog glass-card w-full max-w-3xl rounded-[15px] shadow-xl ui-dialog ui-dialog-padding ui-dialog-scroll">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 class="text-lg font-semibold text-content-heading">{{ progressTitle }}</h3>
+            <h3 class="text-content-heading ui-dialog-title">{{ progressTitle }}</h3>
             <p class="mt-1 text-sm text-content-muted">{{ progressPluginId }}</p>
           </div>
           <span
@@ -865,14 +865,14 @@ onBeforeUnmount(() => {
     <!-- Tabs -->
     <div class="flex flex-wrap gap-2">
       <button
-        class="px-3 py-1.5 rounded-[10px] text-sm border transition-colors"
+        class="px-3 py-1.5 rounded-[10px] text-sm border transition-colors ui-action-compact"
         :class="activeTab === 'installed'
           ? 'bg-primary/opacity-light border-primary text-primary'
           : 'border-stroke-subtle text-content-muted hover:text-content-primary'"
         @click="selectTab('installed')"
       > {{ t('screens.Plugins.installed') }} </button>
       <button
-        class="px-3 py-1.5 rounded-[10px] text-sm border transition-colors inline-flex items-center gap-1.5"
+        class="px-3 py-1.5 rounded-[10px] text-sm border transition-colors inline-flex items-center gap-1.5 ui-action-compact"
         :class="activeTab === 'catalogue'
           ? 'bg-primary/opacity-light border-primary text-primary'
           : 'border-stroke-subtle text-content-muted hover:text-content-primary'"
@@ -895,7 +895,7 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Table card -->
-      <div class="glass-card rounded-[15px] p-4 sm:p-6 mt-4">
+      <div class="glass-card rounded-[15px] mt-4 ui-card-padding">
         <div>
           <h2 class="text-lg font-semibold text-content-heading">{{ t('screens.Plugins.installed_plugins') }}</h2>
           <p class="text-sm text-content-muted">
@@ -983,7 +983,7 @@ onBeforeUnmount(() => {
                 <div class="flex flex-wrap justify-end gap-1.5">
                   <button
                     v-if="!plugin.enabled"
-                    class="btn-primary-xs inline-flex items-center gap-1"
+                    class="btn-primary-xs inline-flex items-center gap-1 ui-action-compact"
                     :disabled="actionBusyId === plugin.id"
                     :title="t('screens.Plugins.enable')"
                     @click="runAction(plugin.id, () => ApiService.enablePlugin(plugin.id), `Enabled ${plugin.id}`)"
@@ -991,7 +991,7 @@ onBeforeUnmount(() => {
                     <Power class="w-3.5 h-3.5" /> {{ t('screens.Plugins.enable') }} </button>
                   <button
                     v-else
-                    class="btn-secondary-xs inline-flex items-center gap-1"
+                    class="btn-secondary-xs inline-flex items-center gap-1 ui-action-compact"
                     :disabled="actionBusyId === plugin.id"
                     :title="t('screens.Plugins.disable')"
                     @click="runAction(plugin.id, () => ApiService.disablePlugin(plugin.id), `Disabled ${plugin.id}`)"
@@ -1000,7 +1000,7 @@ onBeforeUnmount(() => {
 
                   <button
                     v-if="plugin.has_runtime && plugin.enabled"
-                    class="btn-secondary-xs inline-flex items-center gap-1"
+                    class="btn-secondary-xs inline-flex items-center gap-1 ui-action-compact"
                     :disabled="actionBusyId === plugin.id"
                     :title="t('screens.Plugins.start')"
                     @click="runAction(plugin.id, () => ApiService.startPlugin(plugin.id), `Started ${plugin.id}`)"
@@ -1009,7 +1009,7 @@ onBeforeUnmount(() => {
                   </button>
                   <button
                     v-if="plugin.has_runtime && plugin.enabled"
-                    class="btn-secondary-xs inline-flex items-center gap-1"
+                    class="btn-secondary-xs inline-flex items-center gap-1 ui-action-compact"
                     :disabled="actionBusyId === plugin.id"
                     :title="t('screens.Plugins.stop')"
                     @click="runAction(plugin.id, () => ApiService.stopPlugin(plugin.id), `Stopped ${plugin.id}`)"
@@ -1018,7 +1018,7 @@ onBeforeUnmount(() => {
                   </button>
                   <button
                     v-if="plugin.has_runtime && plugin.enabled"
-                    class="btn-secondary-xs inline-flex items-center gap-1"
+                    class="btn-secondary-xs inline-flex items-center gap-1 ui-action-compact"
                     :disabled="actionBusyId === plugin.id"
                     :title="t('screens.Plugins.restart')"
                     @click="runAction(plugin.id, () => ApiService.restartPlugin(plugin.id), `Restarted ${plugin.id}`)"
@@ -1027,14 +1027,14 @@ onBeforeUnmount(() => {
                   </button>
 
                   <button
-                    class="btn-secondary-xs inline-flex items-center gap-1"
+                    class="btn-secondary-xs inline-flex items-center gap-1 ui-action-compact"
                     :title="t('screens.Plugins.config')"
                     @click="openConfig(plugin)"
                   >
                     <Settings class="w-3.5 h-3.5" />
                   </button>
                   <button
-                    class="btn-secondary-xs inline-flex items-center gap-1"
+                    class="btn-secondary-xs inline-flex items-center gap-1 ui-action-compact"
                     :title="t('screens.Plugins.logs')"
                     @click="openLogs(plugin)"
                   >
@@ -1042,14 +1042,14 @@ onBeforeUnmount(() => {
                   </button>
                   <button
                     v-if="plugin.has_ui && plugin.enabled"
-                    class="btn-secondary-xs inline-flex items-center gap-1"
+                    class="btn-secondary-xs inline-flex items-center gap-1 ui-action-compact"
                     :title="t('screens.Plugins.open_ui')"
                     @click="openUi(plugin)"
                   >
                     <ExternalLink class="w-3.5 h-3.5" />
                   </button>
                   <button
-                    class="btn-danger-xs inline-flex items-center gap-1"
+                    class="btn-danger-xs inline-flex items-center gap-1 ui-action-compact ui-icon-button"
                     :title="t('screens.Plugins.uninstall')"
                     @click="openUninstall(plugin)"
                   >
@@ -1067,15 +1067,15 @@ onBeforeUnmount(() => {
         v-if="filteredPlugins.length > PAGE_SIZE"
         class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-content-muted"
       >
-        <button class="btn-secondary-xs" :disabled="page <= 1" @click="prevPage">{{ t('screens.Plugins.previous') }}</button>
+        <button class="btn-secondary-xs ui-action-compact" :disabled="page <= 1" @click="prevPage">{{ t('screens.Plugins.previous') }}</button>
         <span>{{ t('screens.Plugins.page_value1_of_value2', { value1: page, value2: totalPages }) }}</span>
-        <button class="btn-secondary-xs" :disabled="page >= totalPages" @click="nextPage">{{ t('screens.Plugins.next') }}</button>
+        <button class="btn-secondary-xs ui-action-compact" :disabled="page >= totalPages" @click="nextPage">{{ t('screens.Plugins.next') }}</button>
       </div>
     </div>
 
 
     <!-- Catalogue panel -->
-    <div v-if="activeTab === 'catalogue'" class="glass-card rounded-[15px] p-4 sm:p-6 space-y-4">
+    <div v-if="activeTab === 'catalogue'" class="glass-card rounded-[15px] space-y-4 ui-card-padding">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 class="text-lg font-semibold text-content-heading">{{ t('screens.Plugins.plugin_catalogue') }}</h2>
@@ -1219,17 +1219,17 @@ onBeforeUnmount(() => {
     <!-- Install dialog -->
     <div
       v-if="showInstallDialog"
-      class="fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 ui-dialog-backdrop"
       @click.self="showInstallDialog = false"
     >
-      <div class="screen-mobile-dialog glass-card w-full max-w-lg rounded-[15px] p-5 sm:p-6 shadow-xl">
-        <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+      <div class="screen-mobile-dialog glass-card w-full max-w-lg rounded-[15px] shadow-xl ui-dialog ui-dialog-padding ui-dialog-scroll">
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-4 ui-dialog-header">
           <div>
-            <h3 class="text-lg font-semibold text-content-heading">{{ t('screens.Plugins.install_plugin_wheel') }}</h3>
+            <h3 class="text-content-heading ui-dialog-title">{{ t('screens.Plugins.install_plugin_wheel') }}</h3>
             <p class="text-sm text-content-muted mt-1"> {{ t('screens.Plugins.upload_a_local') }} <code>.whl</code> {{ t('screens.Plugins.containing') }} <code>openhop-plugin.json</code>.
             </p>
           </div>
-          <button class="btn-secondary-xs" @click="showInstallDialog = false">
+          <button class="btn-secondary-xs ui-action-compact ui-icon-button" @click="showInstallDialog = false">
             <X class="w-4 h-4" />
           </button>
         </div>
@@ -1245,7 +1245,7 @@ onBeforeUnmount(() => {
         </p>
         <p v-if="installError" class="mt-3 text-sm text-accent-red">{{ installError }}</p>
 
-        <div class="mt-5 flex flex-wrap justify-end gap-2">
+        <div class="mt-5 flex flex-wrap justify-end gap-2 ui-dialog-actions">
           <button class="btn-secondary" :disabled="installing" @click="showInstallDialog = false"> {{ t('screens.Plugins.cancel') }} </button>
           <button class="btn-primary inline-flex items-center gap-2" :disabled="installing" @click="submitInstall">
             <Spinner v-if="installing" class="w-4 h-4" />
@@ -1257,16 +1257,16 @@ onBeforeUnmount(() => {
     <!-- Logs dialog -->
     <div
       v-if="showLogsDialog"
-      class="fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 ui-dialog-backdrop"
       @click.self="showLogsDialog = false"
     >
-      <div class="screen-mobile-dialog glass-card w-full max-w-3xl rounded-[15px] p-5 sm:p-6 shadow-xl max-h-[85vh] flex flex-col">
-        <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+      <div class="screen-mobile-dialog glass-card w-full max-w-3xl rounded-[15px] shadow-xl flex flex-col ui-dialog ui-dialog-padding">
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-4 ui-dialog-header">
           <div>
-            <h3 class="text-lg font-semibold text-content-heading">{{ t('screens.Plugins.logs_value1', { value1: logsPluginName }) }}</h3>
+            <h3 class="text-content-heading ui-dialog-title">{{ t('screens.Plugins.logs_value1', { value1: logsPluginName }) }}</h3>
             <p class="text-xs text-content-muted mt-1 break-all">{{ logsPluginId }}</p>
           </div>
-          <button class="btn-secondary-xs" @click="showLogsDialog = false">
+          <button class="btn-secondary-xs ui-action-compact ui-icon-button" @click="showLogsDialog = false">
             <X class="w-4 h-4" />
           </button>
         </div>
@@ -1280,7 +1280,7 @@ onBeforeUnmount(() => {
           class="flex-1 overflow-auto rounded-[12px] border border-stroke-subtle dark:border-white/opacity-light bg-black/opacity-light dark:bg-black/opacity-medium p-3 text-xs text-content-heading whitespace-pre-wrap break-all min-h-[240px]"
         >{{ logLines.length ? logLines.join('\n') : t('screens.Plugins.no_log_lines_yet') }}</pre>
 
-        <div class="mt-4 flex flex-wrap justify-end gap-2">
+        <div class="mt-4 flex flex-wrap justify-end gap-2 ui-dialog-actions">
           <button
             class="btn-secondary"
             :disabled="logsLoading"
@@ -1294,16 +1294,16 @@ onBeforeUnmount(() => {
     <!-- Uninstall dialog -->
     <div
       v-if="showUninstallDialog && uninstallTarget"
-      class="fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 ui-dialog-backdrop"
       @click.self="showUninstallDialog = false"
     >
-      <div class="screen-mobile-dialog glass-card w-full max-w-md rounded-[15px] p-5 sm:p-6 shadow-xl">
-        <h3 class="text-lg font-semibold text-content-heading">{{ t('screens.Plugins.uninstall_plugin') }}</h3>
+      <div class="screen-mobile-dialog glass-card w-full max-w-md rounded-[15px] shadow-xl ui-dialog ui-dialog-padding ui-dialog-scroll">
+        <h3 class="text-content-heading ui-dialog-title">{{ t('screens.Plugins.uninstall_plugin') }}</h3>
         <p class="mt-2 text-sm text-content-muted"> {{ t('screens.Plugins.remove') }} <span class="text-content-heading font-medium">{{ uninstallTarget.name || uninstallTarget.id }}</span> {{ t('screens.Plugins.release_code_and_stop_any_running_process') }} </p>
         <label class="mt-4 flex items-center gap-2 text-sm text-content-primary">
           <input v-model="uninstallDeleteData" type="checkbox" class="rounded border-stroke-subtle" /> {{ t('screens.Plugins.also_delete_persistent_data_directory') }} </label>
         <p class="mt-2 text-xs text-content-muted"> {{ t('screens.Plugins.default_keeps') }} <code>data/</code> {{ t('screens.Plugins.so_configuration_survives_reinstall') }} </p>
-        <div class="mt-5 flex flex-wrap justify-end gap-2">
+        <div class="mt-5 flex flex-wrap justify-end gap-2 ui-dialog-actions">
           <button class="btn-secondary" :disabled="uninstalling" @click="showUninstallDialog = false"> {{ t('screens.Plugins.cancel') }} </button>
           <button class="btn-danger inline-flex items-center gap-2" :disabled="uninstalling" @click="confirmUninstall">
             <Spinner v-if="uninstalling" class="w-4 h-4" />
@@ -1315,20 +1315,20 @@ onBeforeUnmount(() => {
     <!-- Config dialog -->
     <div
       v-if="showConfigDialog && configPlugin"
-      class="fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-50 flex flex-wrap items-center justify-center bg-black/50 ui-dialog-backdrop"
       @click.self="showConfigDialog = false"
     >
-      <div class="screen-mobile-dialog glass-card w-full max-w-2xl rounded-[15px] p-5 sm:p-6 shadow-xl max-h-[90vh] flex flex-col">
-        <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+      <div class="screen-mobile-dialog glass-card w-full max-w-2xl rounded-[15px] shadow-xl flex flex-col ui-dialog ui-dialog-padding">
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-3 ui-dialog-header">
           <div>
-            <h3 class="text-lg font-semibold text-content-heading"> {{ t('screens.Plugins.config_value1', { value1: configPlugin.name || configPlugin.id }) }}
+            <h3 class="text-content-heading ui-dialog-title"> {{ t('screens.Plugins.config_value1', { value1: configPlugin.name || configPlugin.id }) }}
             </h3>
             <p class="text-xs text-content-muted mt-1 break-all">
               {{ configPath || 'data/config.json' }}
             </p>
             <p class="text-xs text-content-muted mt-1"> {{ t('screens.Plugins.plugin_owned_settings_the_manager_stores_this_json') }} </p>
           </div>
-          <button class="btn-secondary-xs" @click="showConfigDialog = false">
+          <button class="btn-secondary-xs ui-action-compact ui-icon-button" @click="showConfigDialog = false">
             <X class="w-4 h-4" />
           </button>
         </div>
@@ -1346,7 +1346,7 @@ onBeforeUnmount(() => {
           v-else
           v-model="configText"
           spellcheck="false"
-          class="w-full min-h-[280px] flex-1 rounded-[12px] border border-stroke-subtle dark:border-white/opacity-light bg-black/opacity-light dark:bg-black/opacity-medium p-3 font-mono text-xs text-content-heading"
+          class="w-full min-h-[280px] [--ui-control-min-height:280px] flex-1 rounded-[12px] border border-stroke-subtle dark:border-white/opacity-light bg-black/opacity-light dark:bg-black/opacity-medium p-3 font-mono text-xs text-content-heading"
         ></textarea>
 
         <p v-if="configError" class="mt-3 text-sm text-accent-red">{{ configError }}</p>
@@ -1357,7 +1357,7 @@ onBeforeUnmount(() => {
         >
           <input v-model="configRestart" type="checkbox" class="rounded border-stroke-subtle" /> {{ t('screens.Plugins.restart_plugin_after_save') }} </label>
 
-        <div class="mt-4 flex flex-wrap justify-end gap-2">
+        <div class="mt-4 flex flex-wrap justify-end gap-2 ui-dialog-actions">
           <button
             class="btn-secondary"
             :disabled="configLoading || configSaving || !Object.keys(configDefaults).length"
@@ -1379,7 +1379,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .screen-mobile-page { min-width: 0; max-width: 100%; }
-.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+.screen-mobile-dialog { overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 639px) {
   .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
   .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }

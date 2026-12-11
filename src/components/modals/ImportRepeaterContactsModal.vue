@@ -211,14 +211,14 @@ useDialogFocus(
 
 <template>
   <Teleport to="body">
-    <div v-if="isOpen" class="modal-backdrop z-[350]!" @click.self="emit('close')">
+    <div v-if="isOpen" class="modal-backdrop z-[350]! ui-dialog-backdrop" @click.self="emit('close')">
       <div
         ref="dialog"
         role="dialog"
         aria-describedby="import-modal-description"
-        class="dialog-shell bg-white dark:bg-surface-elevated backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-6 max-w-lg w-full max-h-[90dvh] overflow-y-auto"
+        class="dialog-shell bg-white dark:bg-surface-elevated backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] max-w-lg w-full overflow-y-auto ui-dialog ui-dialog-padding"
       >
-        <h2 class="text-xl font-bold text-content-primary mb-4">
+        <h2 class="text-content-primary mb-4 ui-dialog-title">
           {{ t('dialogs.importRepeaterContacts.importRepeaterContacts') }}
         </h2>
         <div class="dialog-scroll">
@@ -356,7 +356,7 @@ useDialogFocus(
             {{ summaryText }}
           </p>
         </div>
-        <div class="flex justify-end gap-3">
+        <div class="flex justify-end gap-3 ui-dialog-actions">
           <button
             type="button"
             :disabled="loading"
@@ -375,51 +375,4 @@ useDialogFocus(
 </template>
 
 <style scoped>
-.dialog-shell {
-  max-height: 90dvh;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.dialog-shell > :not(.dialog-scroll):not(form):not(.dialog-form) {
-  flex-shrink: 0;
-}
-.dialog-shell [data-dialog-form],
-.dialog-form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-.dialog-scroll {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  flex: 1 1 auto;
-}
-.dialog-shell button {
-  min-height: 44px;
-}
-.dialog-shell button:has(> svg:only-child) {
-  min-width: 44px;
-  flex-shrink: 0;
-}
-.dialog-shell button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-.dialog-shell .modal-actions {
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-@media (max-width: 639px) {
-  .dialog-shell {
-    padding: 1rem;
-  }
-  .dialog-shell .modal-actions > button {
-    min-width: 7rem;
-  }
-}
 </style>

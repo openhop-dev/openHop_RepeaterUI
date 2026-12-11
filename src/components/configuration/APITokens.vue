@@ -143,14 +143,14 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="min-w-0 max-w-full space-y-12">
+  <div class="min-w-0 max-w-full cfg-panel">
     <!-- Header -->
-    <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-      <div class="min-w-0">
-        <h2 class="text-lg sm:text-xl font-semibold text-content-primary">
+    <div class="cfg-page-heading">
+      <div class="min-w-0 cfg-heading-copy">
+        <h2 class="cfg-section-title">
           {{ t('settings.APITokens.apiTokens') }}
         </h2>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm mt-1">
+        <p class="cfg-section-description">
           {{ t('settings.APITokens.manageApiTokensForMachineToMachineAuthentication') }}
         </p>
       </div>
@@ -260,7 +260,7 @@ onMounted(() => {
           <button
             @click="openRevokeConfirm(token.id, token.name)"
             :disabled="isLoading"
-            class="min-h-11 min-w-11 max-w-full w-full sm:w-auto px-3 py-1.5 bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium hover:bg-accent-red/opacity-medium text-accent-red rounded-lg border border-accent-red/opacity-heavy transition-colors disabled:opacity-50 text-sm"
+            class="min-h-11 min-w-11 max-w-full w-full sm:w-auto px-3 py-1.5 bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium hover:bg-accent-red/opacity-medium text-accent-red rounded-lg border border-accent-red/opacity-heavy transition-colors disabled:opacity-50 text-sm ui-action-compact"
           >
             {{ t('settings.APITokens.revoke') }}
           </button>
@@ -283,7 +283,7 @@ onMounted(() => {
           d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
         />
       </svg>
-      <h3 class="text-content-primary font-medium mb-2">{{ t('settings.APITokens.noApiTokens') }}</h3>
+      <h3 class="font-medium mb-2 cfg-block-title">{{ t('settings.APITokens.noApiTokens') }}</h3>
       <p class="text-content-secondary dark:text-content-muted text-sm mb-4">
         {{ t('settings.APITokens.createATokenToEnableApiAccess') }}
       </p>
@@ -298,13 +298,13 @@ onMounted(() => {
     <!-- Create Token Modal -->
     <div
       v-if="showCreateModal"
-      class="modal-backdrop"
+      class="modal-backdrop ui-dialog-backdrop"
       @click.self="closeCreateModal"
     >
       <div
-        class="bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] p-6 max-w-md w-full shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        class="bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] max-w-md w-full shadow-2xl overflow-y-auto ui-dialog ui-dialog-padding ui-dialog-scroll"
       >
-        <h3 class="text-xl font-semibold text-content-primary mb-4">
+        <h3 class="text-content-primary mb-4 ui-dialog-title">
           {{ t('settings.APITokens.createApiToken') }}
         </h3>
 
@@ -326,7 +326,7 @@ onMounted(() => {
             </p>
           </div>
 
-          <div class="flex flex-wrap justify-end gap-3 mt-6">
+          <div class="flex flex-wrap justify-end gap-3 mt-6 ui-dialog-actions">
             <button
               @click="closeCreateModal"
               :disabled="isLoading"
@@ -349,13 +349,13 @@ onMounted(() => {
     <!-- Show Token Modal -->
     <div
       v-if="showToken && createdToken"
-      class="modal-backdrop"
+      class="modal-backdrop ui-dialog-backdrop"
       @click.self="closeTokenModal"
     >
       <div
-        class="bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] p-6 max-w-lg w-full shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        class="bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] max-w-lg w-full shadow-2xl overflow-y-auto ui-dialog ui-dialog-padding ui-dialog-scroll"
       >
-        <h3 class="text-xl font-semibold text-content-primary mb-4">
+        <h3 class="text-content-primary mb-4 ui-dialog-title">
           {{ t('settings.APITokens.tokenCreatedSuccessfully') }}
         </h3>
 

@@ -181,21 +181,21 @@ const close = () => {
     <Transition name="modal">
       <div
         v-if="show"
-        class="modal-backdrop"
+        class="modal-backdrop ui-dialog-backdrop"
         @click.self="close"
       >
         <div
           role="dialog"
           aria-modal="true"
           :aria-label="t('ping.title')"
-          class="modal-card-glass max-w-md max-h-[90dvh] flex flex-col overflow-hidden"
+          class="modal-card-glass max-w-md flex flex-col overflow-hidden ui-dialog"
           @click.stop
         >
           <!-- Header -->
           <div
-            class="bg-gradient-to-r from-primary/20 to-accent-cyan/20 border-b border-stroke-subtle dark:border-stroke/opacity-light px-4 sm:px-6 py-4 shrink-0"
+            class="bg-gradient-to-r from-primary/20 to-accent-cyan/20 border-b border-stroke-subtle dark:border-stroke/opacity-light py-4 shrink-0 ui-dialog-inset"
           >
-            <div class="flex items-start justify-between gap-3">
+            <div class="flex items-start justify-between gap-3 ui-dialog-header">
               <div class="min-w-0 flex items-start gap-3">
                 <div class="hidden min-[390px]:block shrink-0 p-2 bg-accent-cyan/opacity-medium dark:bg-primary/opacity-medium rounded-lg">
                   <svg
@@ -213,7 +213,7 @@ const close = () => {
                   </svg>
                 </div>
                 <div class="min-w-0 [overflow-wrap:anywhere]">
-                  <h2 class="text-xl font-bold text-content-primary">
+                  <h2 class="text-content-primary ui-dialog-title">
                     {{ t('ping.title') }}
                   </h2>
                   <p v-if="nodeName" class="text-sm text-content-secondary dark:text-content-muted">
@@ -225,7 +225,7 @@ const close = () => {
                 type="button"
                 :aria-label="t('ping.closeLabel')"
                 @click="close"
-                class="min-h-11 min-w-11 shrink-0 p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary"
+                class="min-h-11 min-w-11 shrink-0 p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary ui-icon-button"
               >
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
@@ -240,7 +240,7 @@ const close = () => {
           </div>
 
           <!-- Content -->
-          <div class="min-h-0 overflow-y-auto p-4 sm:p-6 [overflow-wrap:anywhere]">
+          <div class="min-h-0 overflow-y-auto [overflow-wrap:anywhere] ui-dialog-padding">
             <!-- Loading State -->
             <div v-if="loading" class="text-center py-8">
               <Spinner size="lg" class="mx-auto mb-4" />
@@ -452,7 +452,7 @@ const close = () => {
           </div>
 
           <!-- Footer -->
-          <div class="border-t border-stroke-subtle dark:border-stroke/opacity-light px-4 sm:px-6 py-4 shrink-0">
+          <div class="border-t border-stroke-subtle dark:border-stroke/opacity-light py-4 shrink-0 ui-dialog-inset">
             <div class="modal-actions">
               <button type="button" class="min-h-11 modal-btn-primary" @click="close">{{ t('ping.close') }}</button>
             </div>
