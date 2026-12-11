@@ -400,6 +400,9 @@ export interface GPSSource {
   read_timeout_seconds?: number | null;
   poll_interval_seconds?: number | null;
   stale_after_seconds?: number | null;
+  host?: string | null;
+  port?: number | null;
+  endpoint?: string | null;
   [key: string]: unknown;
 }
 
@@ -453,6 +456,11 @@ export interface GPSSatellite {
   elevation_degrees?: number | null;
   azimuth_degrees?: number | null;
   snr_db?: number | null;
+  /** Navigation system the satellite belongs to, when the receiver tells them apart. */
+  constellation?: string | null;
+  talker?: string | null;
+  /** Whether this satellite is part of the position fix, when known per satellite. */
+  used?: boolean | null;
   [key: string]: unknown;
 }
 
@@ -486,6 +494,30 @@ export interface GPSNMEA {
   recent_sentences?: GPSNMEASentence[];
 }
 
+export interface GPSTimeSync {
+  enabled?: boolean;
+  state?: string;
+  last_attempt?: string | null;
+  last_success?: string | null;
+  last_error?: string | null;
+  last_gps_time?: string | null;
+  last_offset_seconds?: number | null;
+  interval_seconds?: number | null;
+  min_offset_seconds?: number | null;
+  min_valid_year?: number | null;
+}
+
+export interface GPSLocationUpdate {
+  enabled?: boolean;
+  state?: string;
+  last_attempt?: string | null;
+  last_success?: string | null;
+  last_error?: string | null;
+  last_latitude?: number | null;
+  last_longitude?: number | null;
+  interval_seconds?: number | null;
+}
+
 export interface GPSDiagnostics {
   enabled?: boolean;
   running?: boolean;
@@ -501,6 +533,9 @@ export interface GPSDiagnostics {
   time?: GPSTime;
   satellites?: GPSSatellites;
   nmea?: GPSNMEA;
+  time_sync?: GPSTimeSync;
+  location_update?: GPSLocationUpdate;
+  repeater_location?: GPSPosition | null;
   raw_attributes?: Record<string, unknown>;
 }
 

@@ -1,1697 +1,1331 @@
 <script setup lang="ts">
-import { uiMessage, useUiMessageRef, UiMessageError } from '@/composables/useScreenMessages';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-const { t, locale } = useI18n();
-import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue';
-import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { Check, ChevronDown, RefreshCw } from '@lucide/vue';
+import { uiMessage, useUiMessageRef, UiMessageError } from '@/composables/useScreenMessages';
+import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
+import CopyLabel from '@/components/ui/CopyLabel.vue';
+import Spinner from '@/components/ui/Spinner.vue';
+import GnssGlobe from '@/components/gps/GnssGlobe.vue';
+import GnssSignalChart from '@/components/gps/GnssSignalChart.vue';
+import SkyPlot from '@/components/gps/SkyPlot.vue';
+import { CONSTELLATION_COLOR } from '@/components/gps/palette';
 import ApiService, { API_SERVER_URL } from '@/utils/api';
 import { getToken, isTokenExpired } from '@/utils/auth';
 import { useAppRuntimeStore } from '@/stores/appRuntime';
-import type { GPSDiagnostics, GPSSatellite } from '@/types/api';
+import {
+  CONSTELLATIONS,
+  CONSTELLATION_ORDER,
+  compareSatellites,
+  dopRating,
+  maidenhead,
+  normalizeSatellites,
+  receiverUtc,
+  signalFraction,
+  toFiniteNumber,
+  validLatLon,
+  type ConstellationId,
+  type SatelliteView,
+} from '@/utils/gnss';
+import type { GPSDiagnostics } from '@/types/api';
 
 defineOptions({ name: 'GPSDiagnosticsView' });
 
-type DetailRow = [string, unknown, string?];
-type GlobeSatellite = {
-  key: string;
-  prn: string;
-  x: number;
-  y: number;
-  size: number;
-  used: boolean;
-  snr: number;
-  elevation: number;
-  azimuth: number;
-  raw: GPSSatellite;
-};
+const { t, te, locale } = useI18n();
+const appRuntime = useAppRuntimeStore();
 
-type GlobeRenderer = {
-  update: (data: GPSDiagnostics | null) => void;
-  dispose: () => void;
-};
-
-type StableSatRow = {
-  prn: string;
-  data: GPSSatellite;
-  used: boolean;
-  stale: boolean;
-  staleTimer: ReturnType<typeof setTimeout> | null;
-};
-
-// Use the smaller 1024 texture on mobile — the 2048 version expands to ~10 MB of GPU
-// memory (with mipmaps) which contributes to iOS tab kills on memory-constrained devices.
-const EARTH_TEXTURE_URL = window.innerWidth < 1024
-  ? 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/textures/planets/earth_atmos_1024.jpg'
-  : 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/textures/planets/earth_atmos_2048.jpg';
-
-// ── Page tabs ────────────────────────────────────────────────────────────────
-type PageTab = 'overview' | 'satellites' | 'details';
-const activeTab = ref<PageTab>('overview');
-
-// ── Globe card inner tab ─────────────────────────────────────────────────────
-type GlobeTab = 'globe' | 'table';
-const activeGlobeTab = ref<GlobeTab>('globe');
-
-// ── Accordion open state (detail groups) ────────────────────────────────────
-const openGroups = ref(new Set<string>());
-const toggleGroup = (title: string) => {
-  if (openGroups.value.has(title)) {
-    openGroups.value.delete(title);
-  } else {
-    openGroups.value.add(title);
-  }
-  openGroups.value = new Set(openGroups.value);
-};
-
+// ── Snapshot state ───────────────────────────────────────────────────────────
 const gps = ref<GPSDiagnostics | null>(null);
 const isLoading = ref(true);
+const isRefreshing = ref(false);
 const error = useUiMessageRef(t, null);
-const lastLoaded = ref<Date | null>(null);
-const showRawSnapshot = ref(false);
-const eventSource = ref<EventSource | null>(null);
-const appRuntime = useAppRuntimeStore();
-const globeStage = ref<HTMLElement | null>(null);
-const globeCanvas = ref<HTMLCanvasElement | null>(null);
-const globeWebglFailed = ref(false);
-const globeStatus = useUiMessageRef(t, uiMessage('screens.GPSDiagnostics.waiting_for_satellite_data'));
-const hoveredGlobeSatellite = ref<GlobeSatellite | null>(null);
-const globeTooltipStyle = ref<Record<string, string>>({ left: '0px', top: '0px' });
+/** Browser time when the snapshot on screen arrived. */
+const receivedAt = ref<number | null>(null);
+/** Ticks once a second so ages keep counting while the stream is down. */
+const now = ref(Date.now());
 
-const status = computed(() => gps.value?.status ?? {});
-const fix = computed(() => gps.value?.fix ?? {});
-const position = computed(() => gps.value?.position ?? {});
-const gpsPosition = computed(() => gps.value?.gps_position ?? gps.value?.position ?? {});
-const manualPosition = computed(() => gps.value?.manual_position ?? null);
-const positionMeta = computed(() => {
-  const meta = gps.value?.position_meta ?? {};
-  const gpsFixValid = meta.gps_fix_valid ?? Boolean(status.value.fix_valid);
-  return {
-    source: meta.source ?? 'gps',
-    source_label: meta.source_label ?? (gpsFixValid ? t('screens.GPSDiagnostics.gps_fix') : t('screens.GPSDiagnostics.gps_estimate')),
-    policy: meta.policy ?? 'gps_only',
-    manual_config_available: Boolean(meta.manual_config_available),
-    gps_fix_valid: gpsFixValid,
-  };
-});
-const motion = computed(() => gps.value?.motion ?? {});
-const accuracy = computed(() => gps.value?.accuracy ?? {});
-const gpsTime = computed(() => gps.value?.time ?? {});
-const satellites = computed(() => gps.value?.satellites ?? {});
-const nmea = computed(() => gps.value?.nmea ?? {});
-const source = computed(() => gps.value?.source ?? {});
+type StreamState = 'connecting' | 'live' | 'reconnecting' | 'paused';
+const streamState = ref<StreamState>('connecting');
 
-const applyGpsSnapshot = (snapshot: GPSDiagnostics | null) => {
+let unmounted = false;
+let fetching = false;
+let snapshotSerial = 0;
+let source: EventSource | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let reconnectDelay = 1000;
+let lastMessageAt = 0;
+let clockTimer: ReturnType<typeof setInterval> | null = null;
+
+const applySnapshot = (snapshot: GPSDiagnostics | null) => {
+  snapshotSerial += 1;
   gps.value = snapshot;
-  lastLoaded.value = new Date();
+  receivedAt.value = Date.now();
   error.value = null;
   isLoading.value = false;
 };
 
 const fetchGps = async () => {
+  if (fetching) return;
+  fetching = true;
+  isRefreshing.value = true;
+  const serialAtStart = snapshotSerial;
   try {
-    if (!gps.value) {
-      isLoading.value = true;
-    }
-    error.value = null;
-
     const response = await ApiService.getGpsDiagnostics();
+    if (unmounted) return;
     if (response.success === false) {
       throw new UiMessageError(response.error || uiMessage('screens.GPSDiagnostics.gps_api_error'));
     }
-
-    applyGpsSnapshot(response.data ?? null);
+    // A snapshot that arrived on the stream while this request was in flight is newer.
+    if (snapshotSerial === serialAtStart) applySnapshot(response.data ?? null);
   } catch (err) {
-    error.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.GPSDiagnostics.failed_to_load_gps_diagnostics');
+    if (unmounted) return;
+    error.value =
+      err instanceof UiMessageError
+        ? err.uiMessage
+        : err instanceof Error
+          ? err.message
+          : uiMessage('screens.GPSDiagnostics.failed_to_load_gps_diagnostics');
   } finally {
+    fetching = false;
+    isRefreshing.value = false;
     isLoading.value = false;
   }
 };
 
-const closeEventSource = () => {
-  if (eventSource.value) {
-    eventSource.value.close();
-    eventSource.value = null;
-  }
+const closeStream = () => {
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  source?.close();
+  source = null;
 };
 
-const connectEventSource = () => {
-  closeEventSource();
+const scheduleReconnect = () => {
+  if (unmounted || reconnectTimer) return;
+  streamState.value = 'reconnecting';
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    openStream();
+  }, reconnectDelay);
+  reconnectDelay = Math.min(reconnectDelay * 2, 15_000);
+};
 
+function openStream() {
+  closeStream();
+  if (unmounted) return;
+  if (!appRuntime.canMaintainConnections) {
+    streamState.value = 'paused';
+    return;
+  }
+  // Built fresh on every connection so a renewed token is always the one sent.
   const token = getToken();
-  const tokenParam = token ? `?token=${encodeURIComponent(token)}` : '';
-  eventSource.value = new EventSource(`${API_SERVER_URL}/api/gps-stream${tokenParam}`);
+  if (token && isTokenExpired()) {
+    void appRuntime.handleAuthFailure('expired');
+    return;
+  }
+  const query = token ? `?token=${encodeURIComponent(token)}` : '';
+  streamState.value = gps.value ? 'reconnecting' : 'connecting';
+  const stream = new EventSource(`${API_SERVER_URL}/api/gps_stream${query}`);
+  source = stream;
+  lastMessageAt = Date.now();
 
-  eventSource.value.onmessage = (event: MessageEvent<string>) => {
-    try {
-      const parsed: unknown = JSON.parse(event.data);
-      if (!parsed || typeof parsed !== 'object') {
-        return;
-      }
-
-      const payload = parsed as {
-        type?: string;
-        data?: GPSDiagnostics | null;
-        success?: boolean;
-      };
-
-      if (payload.type === 'snapshot') {
-        applyGpsSnapshot(payload.data ?? null);
-        return;
-      }
-
-      if (payload.success === true) {
-        applyGpsSnapshot(payload.data ?? null);
-      }
-    } catch (parseError) {
-      console.error('Failed to parse GPS SSE payload:', parseError);
-    }
+  stream.onopen = () => {
+    if (source !== stream) return;
+    lastMessageAt = Date.now();
+    reconnectDelay = 1000;
+    streamState.value = 'live';
   };
 
-  eventSource.value.onerror = () => {
-    if (!getToken() || isTokenExpired()) {
-      closeEventSource();
+  stream.onmessage = (event: MessageEvent<string>) => {
+    if (source !== stream) return;
+    lastMessageAt = Date.now();
+    streamState.value = 'live';
+    let payload: { type?: string; data?: GPSDiagnostics | null; success?: boolean; error?: unknown };
+    try {
+      const parsed: unknown = JSON.parse(event.data);
+      if (!parsed || typeof parsed !== 'object') return;
+      payload = parsed as typeof payload;
+    } catch (parseError) {
+      console.error('Failed to parse GPS SSE payload:', parseError);
+      return;
+    }
+    if (payload.type === 'snapshot' || payload.success === true) {
+      applySnapshot(payload.data ?? null);
+    } else if (payload.type === 'error') {
+      error.value =
+        typeof payload.error === 'string' && payload.error
+          ? payload.error
+          : uiMessage('screens.GPSDiagnostics.gps_api_error');
+    }
+    // 'connected' and 'keepalive' only prove the link is up.
+  };
+
+  stream.onerror = () => {
+    if (source !== stream) return;
+    stream.close();
+    source = null;
+    if (getToken() && isTokenExpired()) {
       void appRuntime.handleAuthFailure('expired');
       return;
     }
-
-    if (!gps.value) {
-      error.value = uiMessage('screens.GPSDiagnostics.gps_live_stream_disconnected_reconnecting');
-      isLoading.value = false;
-    }
+    scheduleReconnect();
   };
-};
+}
+
+watch(
+  () => appRuntime.canMaintainConnections,
+  (canConnect, couldConnect) => {
+    if (unmounted || isLoading.value) return;
+    if (canConnect && !couldConnect) {
+      reconnectDelay = 1000;
+      openStream();
+    } else if (!canConnect) {
+      closeStream();
+      streamState.value = 'paused';
+    }
+  },
+);
 
 onMounted(async () => {
+  clockTimer = setInterval(() => {
+    now.value = Date.now();
+    // The server sends a snapshot or a keepalive at least every 15 seconds.
+    if (source && streamState.value === 'live' && now.value - lastMessageAt > 35_000) {
+      closeStream();
+      scheduleReconnect();
+    }
+  }, 1000);
   await fetchGps();
-  connectEventSource();
+  if (!unmounted) openStream();
 });
-
-onUnmounted(() => {
-  closeEventSource();
-});
-
-const asNumber = (value: unknown): number | null => {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-};
-
-const compactNumber = (value: number): string => {
-  if (Number.isInteger(value)) return String(value);
-  return String(Number(value.toFixed(6)));
-};
-
-const formatValue = (value: unknown, unit = ''): string => {
-  if (value === null || value === undefined || value === '') return t('screens.GPSDiagnostics.not_available');
-  if (typeof value === 'boolean') return value ? t('screens.GPSDiagnostics.yes') : t('screens.GPSDiagnostics.no');
-  if (Array.isArray(value)) return value.length ? value.join(', ') : t('screens.GPSDiagnostics.none');
-  if (typeof value === 'number') return `${compactNumber(value)}${unit ? ` ${unit}` : ''}`;
-  return `${String(value)}${unit ? ` ${unit}` : ''}`;
-};
-
-const formatCoordinate = (latitude?: number | null, longitude?: number | null): string => {
-  if (
-    latitude === null ||
-    latitude === undefined ||
-    longitude === null ||
-    longitude === undefined
-  ) {
-    return t('screens.GPSDiagnostics.not_available');
-  }
-  return `${compactNumber(latitude)}, ${compactNumber(longitude)}`;
-};
-
-const stateLabel = computed(() => (status.value.state ?? 'unknown').split('_').join(' '));
-
-const stateToneClass = computed(() => {
-  switch (status.value.state) {
-    case 'valid_fix':
-      return 'text-accent-green';
-    case 'error':
-      return 'text-accent-red';
-    case 'invalid_fix':
-    case 'stale':
-    case 'no_data':
-    case 'disabled':
-      return 'text-secondary';
-    default:
-      return 'text-content-muted';
-  }
-});
-
-const summaryCards = computed(() => [
-  {
-    label: t('screens.GPSDiagnostics.fix_state'),
-    value: stateLabel.value,
-    note: status.value.last_error || t('screens.GPSDiagnostics.quality_value1', { value1: formatValue(fix.value.quality_label) }),
-    valueClass: stateToneClass.value,
-  },
-  {
-    label: t('screens.GPSDiagnostics.coordinates'),
-    value: formatCoordinate(position.value.latitude, position.value.longitude),
-    note: t('screens.GPSDiagnostics.value1_altitude_value2', { value1: formatValue(positionMeta.value.source_label), value2: formatValue(position.value.altitude_m, 'm') }),
-    valueClass: 'text-content-heading',
-  },
-  {
-    label: t('screens.GPSDiagnostics.satellites'),
-    value: `${formatValue(satellites.value.used_count)} / ${formatValue(satellites.value.in_view_count)}`,
-    note: t('screens.GPSDiagnostics.snr_avg_value1', { value1: formatValue(satellites.value.snr?.avg, 'dB') }),
-    valueClass: 'text-content-heading',
-  },
-  {
-    label: t('screens.GPSDiagnostics.freshness'),
-    value:
-      status.value.age_seconds === null || status.value.age_seconds === undefined
-        ? t('screens.GPSDiagnostics.not_available')
-        : `${formatValue(status.value.age_seconds)}s`,
-    note: status.value.last_update || t('screens.GPSDiagnostics.last_update_unknown'),
-    valueClass: status.value.stale ? 'text-secondary' : 'text-content-heading',
-  },
-  {
-    label: t('screens.GPSDiagnostics.gps_time'),
-    value: gpsTime.value.utc_time ?? t('screens.GPSDiagnostics.not_available'),
-    note: gpsTime.value.date ?? t('screens.GPSDiagnostics.no_date'),
-    valueClass: gpsTime.value.utc_time ? 'text-content-heading' : 'text-content-muted',
-  },
-]);
-
-const detailGroups = computed<Array<{ title: string; rows: DetailRow[] }>>(() => [
-  {
-    title: t('screens.GPSDiagnostics.receiver_source'),
-    rows: [
-      [t('screens.GPSDiagnostics.enabled'), gps.value?.enabled],
-      [t('screens.GPSDiagnostics.running'), gps.value?.running],
-      [t('screens.GPSDiagnostics.source_type'), source.value.type],
-      [t('screens.GPSDiagnostics.device'), source.value.device],
-      [t('screens.GPSDiagnostics.baud_rate'), source.value.baud_rate],
-      [t('screens.GPSDiagnostics.source_path'), source.value.source_path],
-      [t('screens.GPSDiagnostics.read_timeout'), source.value.read_timeout_seconds, 's'],
-      [t('screens.GPSDiagnostics.poll_interval'), source.value.poll_interval_seconds, 's'],
-      [t('screens.GPSDiagnostics.stale_after'), source.value.stale_after_seconds, 's'],
-    ],
-  },
-  {
-    title: t('screens.GPSDiagnostics.fix'),
-    rows: [
-      [t('screens.GPSDiagnostics.valid'), fix.value.valid],
-      [t('screens.GPSDiagnostics.status'), fix.value.status],
-      [t('screens.GPSDiagnostics.quality'), fix.value.quality],
-      [t('screens.GPSDiagnostics.quality_label'), fix.value.quality_label],
-      [t('screens.GPSDiagnostics.gsa_fix_type'), fix.value.gsa_fix_type],
-      [t('screens.GPSDiagnostics.gsa_label'), fix.value.gsa_fix_type_label],
-    ],
-  },
-  {
-    title: t('screens.GPSDiagnostics.position'),
-    rows: [
-      [t('screens.GPSDiagnostics.display_source'), positionMeta.value.source_label || positionMeta.value.source],
-      [t('screens.GPSDiagnostics.policy'), positionMeta.value.policy],
-      [t('screens.GPSDiagnostics.display_latitude'), position.value.latitude],
-      [t('screens.GPSDiagnostics.display_longitude'), position.value.longitude],
-      [t('screens.GPSDiagnostics.gps_latitude'), gpsPosition.value.latitude],
-      [t('screens.GPSDiagnostics.gps_longitude'), gpsPosition.value.longitude],
-      [t('screens.GPSDiagnostics.manual_latitude'), manualPosition.value?.latitude],
-      [t('screens.GPSDiagnostics.manual_longitude'), manualPosition.value?.longitude],
-      [t('screens.GPSDiagnostics.altitude'), position.value.altitude_m, 'm'],
-      [t('screens.GPSDiagnostics.geoid_separation'), position.value.geoid_separation_m, 'm'],
-    ],
-  },
-  {
-    title: t('screens.GPSDiagnostics.motion'),
-    rows: [
-      [t('screens.GPSDiagnostics.speed'), motion.value.speed_knots, 'knots'],
-      [t('screens.GPSDiagnostics.speed'), motion.value.speed_kmh, 'km/h'],
-      [t('screens.GPSDiagnostics.course'), motion.value.course_degrees, 'deg'],
-      [t('screens.GPSDiagnostics.magnetic_variation'), motion.value.magnetic_variation_degrees, 'deg'],
-    ],
-  },
-  {
-    title: t('screens.GPSDiagnostics.accuracy'),
-    rows: [
-      [t('screens.GPSDiagnostics.hdop'), accuracy.value.hdop],
-      [t('screens.GPSDiagnostics.pdop'), accuracy.value.pdop],
-      [t('screens.GPSDiagnostics.vdop'), accuracy.value.vdop],
-    ],
-  },
-  {
-    title: t('screens.GPSDiagnostics.time'),
-    rows: [
-      [t('screens.GPSDiagnostics.utc_time'), gpsTime.value.utc_time],
-      [t('screens.GPSDiagnostics.date'), gpsTime.value.date],
-      [t('screens.GPSDiagnostics.datetime_utc'), gpsTime.value.datetime_utc],
-    ],
-  },
-  {
-    title: t('screens.GPSDiagnostics.nmea_health'),
-    rows: [
-      [t('screens.GPSDiagnostics.last_talker'), nmea.value.last_talker],
-      [t('screens.GPSDiagnostics.last_sentence_type'), nmea.value.last_sentence_type],
-      [t('screens.GPSDiagnostics.seen_sentence_types'), nmea.value.seen_sentence_types],
-      [t('screens.GPSDiagnostics.valid_checksums'), nmea.value.valid_checksum_count],
-      [t('screens.GPSDiagnostics.invalid_checksums'), nmea.value.invalid_checksum_count],
-      [t('screens.GPSDiagnostics.missing_checksums'), nmea.value.missing_checksum_count],
-      [t('screens.GPSDiagnostics.last_sentence'), nmea.value.last_sentence],
-    ],
-  },
-]);
-
-const stableDetailGroups = computed(() => detailGroups.value.map((group, index) => ({ ...group, id: String(index) })));
-
-const visibleSatellites = computed(() => satellites.value.in_view ?? []);
-const recentSentences = computed(() => nmea.value.recent_sentences ?? []);
-
-// Stable satellite table — rows persist and fade out instead of blinking away
-const stableSatMap = ref(new Map<string, StableSatRow>());
-const stableSatellites = computed(() =>
-  [...stableSatMap.value.values()].sort((a, b) => a.prn.localeCompare(b.prn, undefined, { numeric: true })),
-);
-
-const STALE_LINGER_MS = 4000;
-
-watch(
-  satellites,
-  (sat) => {
-    const inView: GPSSatellite[] = sat?.in_view ?? [];
-    const usedSet = new Set((sat?.used_prns ?? []).map(String));
-    const seenPrns = new Set<string>();
-
-    for (const s of inView) {
-      const prn = String(s.prn ?? '?');
-      seenPrns.add(prn);
-      const existing = stableSatMap.value.get(prn);
-      if (existing) {
-        // Clear any pending removal timer — satellite is back
-        if (existing.staleTimer !== null) {
-          clearTimeout(existing.staleTimer);
-          existing.staleTimer = null;
-        }
-        existing.data = s;
-        existing.used = usedSet.has(prn);
-        existing.stale = false;
-      } else {
-        stableSatMap.value.set(prn, {
-          prn,
-          data: s,
-          used: usedSet.has(prn),
-          stale: false,
-          staleTimer: null,
-        });
-      }
-    }
-
-    // Mark rows that are no longer in the feed as stale; remove after linger
-    for (const [prn, row] of stableSatMap.value) {
-      if (!seenPrns.has(prn) && !row.stale) {
-        row.stale = true;
-        row.staleTimer = setTimeout(() => {
-          stableSatMap.value.delete(prn);
-          // Trigger reactivity
-          stableSatMap.value = new Map(stableSatMap.value);
-        }, STALE_LINGER_MS);
-      }
-    }
-
-    // Trigger reactivity for in-place mutations
-    stableSatMap.value = new Map(stableSatMap.value);
-  },
-  { deep: false },
-);
-
-const skySatellites = computed<GlobeSatellite[]>(() => {
-  const usedPrns = new Set((satellites.value.used_prns ?? []).map(String));
-  return visibleSatellites.value
-    .map((satellite: GPSSatellite) => {
-      const azimuth = asNumber(satellite.azimuth_degrees);
-      const elevation = asNumber(satellite.elevation_degrees);
-      if (azimuth === null || elevation === null) return null;
-
-      const snr = Math.max(0, Math.min(60, asNumber(satellite.snr_db) ?? 0));
-      const radius = (1 - Math.max(0, Math.min(90, elevation)) / 90) * 82;
-      const azimuthRadians = (azimuth * Math.PI) / 180;
-      const prn = satellite.prn ?? '?';
-
-      return {
-        key: `${prn}-${azimuth}-${elevation}`,
-        prn: String(prn),
-        x: 100 + Math.sin(azimuthRadians) * radius,
-        y: 100 - Math.cos(azimuthRadians) * radius,
-        size: 4 + (snr / 60) * 7,
-        used: usedPrns.has(String(prn)),
-        snr,
-        elevation,
-        azimuth,
-        raw: satellite,
-      };
-    })
-    .filter((satellite): satellite is NonNullable<typeof satellite> => satellite !== null);
-});
-
-const globeCountLabel = computed(
-  () => t('screens.GPSDiagnostics.value1_sat_value2', { count: skySatellites.value.length }),
-);
-
-const fallbackSatelliteStyle = (satellite: GlobeSatellite) =>
-  ({
-    left: `${satellite.x / 2}%`,
-    top: `${satellite.y / 2}%`,
-    '--size': `${satellite.size + 5}px`,
-  }) as Record<string, string>;
-
-let globeRenderer: GlobeRenderer | null = null;
-
-const cssVar = (name: string, fallback: string): string => {
-  if (typeof window === 'undefined') return fallback;
-  return (
-    window.getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
-  );
-};
-
-const updateFallbackGlobe = (data: GPSDiagnostics | null) => {
-  const count = skySatellites.value.length;
-  if (!data) {
-    globeStatus.value = uiMessage('screens.GPSDiagnostics.waiting_for_satellite_data');
-    return;
-  }
-  globeStatus.value = count
-    ? uiMessage('screens.GPSDiagnostics.2d_fallback_value1_satellites_plotted_from_gsv_az', { value1: count })
-    : uiMessage('screens.GPSDiagnostics.waiting_for_satellites_in_view');
-};
-
-const createSatelliteGlobe = (): GlobeRenderer => {
-  const canvas = globeCanvas.value;
-  const stage = globeStage.value;
-  if (!canvas || !stage) {
-    throw new UiMessageError(uiMessage('screens.GPSDiagnostics.satellite_globe_container_is_not_mounted'));
-  }
-
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    alpha: true,
-    antialias: true,
-    powerPreference: 'low-power',
-  });
-  const controls = new OrbitControls(camera, renderer.domElement);
-  type SatEntry = {
-    mesh: THREE.Mesh;
-    meshMat: THREE.MeshBasicMaterial;
-    line: THREE.Line;
-    lineMat: THREE.LineBasicMaterial;
-    linePosAttr: THREE.BufferAttribute;
-    labelSprite: THREE.Sprite;
-    labelMat: THREE.SpriteMaterial;
-    opacity: number;
-    targetOpacity: number;
-    pos: THREE.Vector3;
-    targetPos: THREE.Vector3;
-  };
-
-  const root = new THREE.Group();
-  const receiverGroup = new THREE.Group();
-  const satelliteGroup = new THREE.Group();
-  const linkGroup = new THREE.Group();
-  const raycaster = new THREE.Raycaster();
-  const pointer = new THREE.Vector2();
-  const hoverScale = new THREE.Vector3();
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const satelliteEntries = new Map<string, SatEntry>();
-  let hoveredMesh: THREE.Mesh | null = null;
-  let lastPointer: PointerEvent | null = null;
-  let animationId = 0;
-
-  camera.position.set(0, 0.1, 3.72);
-  renderer.setClearColor(0x000000, 0);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.08;
-  controls.enablePan = false;
-  controls.minDistance = 2.45;
-  controls.maxDistance = 5.6;
-  controls.rotateSpeed = 0.55;
-  controls.zoomSpeed = 0.72;
-  controls.target.set(0, 0, 0);
-  controls.update();
-
-  scene.add(new THREE.AmbientLight(0xffffff, 0.84));
-  const keyLight = new THREE.DirectionalLight(0xffffff, 0.78);
-  keyLight.position.set(2.7, 2.2, 3.4);
-  scene.add(keyLight);
-
-  const earthMaterial = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(cssVar('--color-primary', 'deepskyblue')),
-    roughness: 0.62,
-    metalness: 0.04,
-  });
-  const earth = new THREE.Mesh(new THREE.SphereGeometry(1, 56, 36), earthMaterial);
-  new THREE.TextureLoader().load(
-    EARTH_TEXTURE_URL,
-    (texture) => {
-      // Cap anisotropy on mobile — getMaxAnisotropy() can return 16 on iOS,
-      // which multiplies texture memory 16×. 2 is imperceptible on a small screen.
-      texture.anisotropy = window.innerWidth < 1024
-        ? Math.min(2, renderer.capabilities.getMaxAnisotropy())
-        : renderer.capabilities.getMaxAnisotropy();
-      earthMaterial.map = texture;
-      earthMaterial.color.set(0xffffff);
-      earthMaterial.roughness = 0.82;
-      earthMaterial.needsUpdate = true;
-    },
-    undefined,
-    () => {
-      globeStatus.value = uiMessage('screens.GPSDiagnostics.earth_texture_unavailable_using_local_fallback_globe');
-    },
-  );
-
-  const grid = new THREE.Mesh(
-    new THREE.SphereGeometry(1.006, 28, 18),
-    new THREE.MeshBasicMaterial({
-      color: new THREE.Color(cssVar('--color-primary', 'deepskyblue')),
-      wireframe: true,
-      transparent: true,
-      opacity: 0.16,
-    }),
-  );
-  const atmosphere = new THREE.Mesh(
-    new THREE.SphereGeometry(1.045, 48, 24),
-    new THREE.MeshBasicMaterial({
-      color: new THREE.Color(cssVar('--color-primary', 'deepskyblue')),
-      transparent: true,
-      opacity: 0.1,
-      side: THREE.BackSide,
-    }),
-  );
-
-  root.add(earth, grid, atmosphere, linkGroup, satelliteGroup, receiverGroup);
-  scene.add(root);
-
-  const resize = () => {
-    const rect = stage.getBoundingClientRect();
-    const width = Math.max(240, Math.floor(rect.width));
-    const height = Math.max(240, Math.floor(rect.height));
-    renderer.setSize(width, height, false);
-    camera.aspect = width / height;
-    camera.updateProjectionMatrix();
-  };
-
-  const disposeObject = (object: THREE.Object3D) => {
-    const disposable = object as THREE.Object3D & {
-      geometry?: THREE.BufferGeometry;
-      material?: THREE.Material | THREE.Material[];
-    };
-    disposable.geometry?.dispose();
-    const materials = Array.isArray(disposable.material)
-      ? disposable.material
-      : [disposable.material];
-    materials.forEach((material) => {
-      if (!material) return;
-      const mappedMaterial = material as THREE.Material & { map?: THREE.Texture };
-      mappedMaterial.map?.dispose();
-      material.dispose();
-    });
-  };
-
-  const clearGroup = (group: THREE.Group) => {
-    while (group.children.length) {
-      const child = group.children.pop();
-      if (!child) continue;
-      child.traverse(disposeObject);
-      group.remove(child);
-    }
-  };
-
-  const latLonVector = (latitude: number, longitude: number, radius = 1) => {
-    const lat = (latitude * Math.PI) / 180;
-    const lon = (longitude * Math.PI) / 180;
-    return new THREE.Vector3(
-      Math.cos(lat) * Math.cos(lon),
-      Math.sin(lat),
-      -Math.cos(lat) * Math.sin(lon),
-    ).multiplyScalar(radius);
-  };
-
-  const localBasis = (latitude: number, longitude: number) => {
-    const lat = (latitude * Math.PI) / 180;
-    const lon = (longitude * Math.PI) / 180;
-    const up = latLonVector(latitude, longitude, 1).normalize();
-    const east = new THREE.Vector3(-Math.sin(lon), 0, -Math.cos(lon)).normalize();
-    const north = new THREE.Vector3(
-      -Math.sin(lat) * Math.cos(lon),
-      Math.cos(lat),
-      Math.sin(lat) * Math.sin(lon),
-    ).normalize();
-    return { east, north, up };
-  };
-
-  const addLine = (points: THREE.Vector3[], color: string, opacity = 0.34) => {
-    const geometry = new THREE.BufferGeometry().setFromPoints(points);
-    const material = new THREE.LineBasicMaterial({
-      color: new THREE.Color(color),
-      transparent: true,
-      opacity,
-    });
-    linkGroup.add(new THREE.Line(geometry, material));
-  };
-
-  const roundedRect = (
-    context: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    radius: number,
-  ) => {
-    context.beginPath();
-    context.moveTo(x + radius, y);
-    context.lineTo(x + width - radius, y);
-    context.quadraticCurveTo(x + width, y, x + width, y + radius);
-    context.lineTo(x + width, y + height - radius);
-    context.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
-    context.lineTo(x + radius, y + height);
-    context.quadraticCurveTo(x, y + height, x, y + height - radius);
-    context.lineTo(x, y + radius);
-    context.quadraticCurveTo(x, y, x + radius, y);
-    context.closePath();
-  };
-
-  const addLabel = (
-    text: string,
-    labelPosition: THREE.Vector3,
-    color: string,
-    scale = 1,
-    targetGroup: THREE.Group = satelliteGroup,
-  ) => {
-    const labelCanvas = document.createElement('canvas');
-    labelCanvas.width = 192;
-    labelCanvas.height = 76;
-    const context = labelCanvas.getContext('2d');
-    if (!context) return;
-    context.font = '800 28px Inter, sans-serif';
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    roundedRect(context, 20, 14, 152, 48, 16);
-    context.fillStyle = cssVar('--color-glass-bg', 'black');
-    context.fill();
-    context.lineWidth = 3;
-    context.strokeStyle = color;
-    context.stroke();
-    context.fillStyle = cssVar('--color-heading', 'white');
-    context.shadowColor = cssVar('--color-background', 'black');
-    context.shadowBlur = 7;
-    context.fillText(text, 96, 39);
-    const texture = new THREE.CanvasTexture(labelCanvas);
-    const sprite = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: texture,
-        transparent: true,
-        opacity: 0.98,
-        depthTest: false,
-        depthWrite: false,
-      }),
-    );
-    sprite.position.copy(labelPosition);
-    sprite.scale.set(0.3 * scale, 0.12 * scale, 1);
-    sprite.renderOrder = 10;
-    targetGroup.add(sprite);
-    return sprite;
-  };
-
-  const hideTooltip = (clearPointer = false) => {
-    hoveredMesh = null;
-    hoveredGlobeSatellite.value = null;
-    if (clearPointer) {
-      lastPointer = null;
-    }
-  };
-
-  const showTooltip = (mesh: THREE.Mesh, event: PointerEvent) => {
-    const satellite = mesh.userData.satellite as GlobeSatellite | undefined;
-    if (!satellite) return;
-    const rect = stage.getBoundingClientRect();
-    globeTooltipStyle.value = {
-      left: `${Math.max(86, Math.min(rect.width - 86, event.clientX - rect.left))}px`,
-      top: `${Math.max(84, Math.min(rect.height - 12, event.clientY - rect.top))}px`,
-    };
-    hoveredGlobeSatellite.value = satellite;
-  };
-
-  const handlePointerMove = (event: PointerEvent) => {
-    lastPointer = event;
-    const rect = canvas.getBoundingClientRect();
-    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    pointer.y = -(((event.clientY - rect.top) / rect.height) * 2 - 1);
-    raycaster.setFromCamera(pointer, camera);
-    const meshes = [...satelliteEntries.values()].map((e) => e.mesh);
-    const hit = raycaster.intersectObjects(meshes, false)[0];
-    hoveredMesh = hit ? (hit.object as THREE.Mesh) : null;
-    if (hoveredMesh) {
-      showTooltip(hoveredMesh, event);
-    } else {
-      hideTooltip();
-    }
-  };
-
-  const computeSatPosition = (
-    satellite: GlobeSatellite,
-    basis: ReturnType<typeof localBasis>,
-    userPosition: THREE.Vector3,
-  ): THREE.Vector3 => {
-    const az = (satellite.azimuth * Math.PI) / 180;
-    const el = (Math.max(0, Math.min(90, satellite.elevation)) * Math.PI) / 180;
-    const horizon = basis.north
-      .clone()
-      .multiplyScalar(Math.cos(az))
-      .add(basis.east.clone().multiplyScalar(Math.sin(az)));
-    const direction = horizon
-      .multiplyScalar(Math.cos(el))
-      .add(basis.up.clone().multiplyScalar(Math.sin(el)))
-      .normalize();
-    return userPosition.clone().add(direction.multiplyScalar(0.62));
-  };
-
-  const createSatEntry = (
-    satellite: GlobeSatellite,
-    basis: ReturnType<typeof localBasis>,
-    userPosition: THREE.Vector3,
-  ): SatEntry => {
-    const satPosition = computeSatPosition(satellite, basis, userPosition);
-    const color = satellite.used
-      ? cssVar('--color-accent-green', 'limegreen')
-      : cssVar('--color-primary', 'deepskyblue');
-    const radius = 0.024 + (satellite.snr / 60) * 0.042;
-    const meshMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(color),
-      transparent: true,
-      opacity: 0,
-    });
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 12), meshMat);
-    mesh.position.copy(satPosition);
-    mesh.userData = { satellite, used: satellite.used };
-    satelliteGroup.add(mesh);
-
-    const anchorPos = userPosition.clone().multiplyScalar(1.012);
-    const linePosArray = new Float32Array([
-      anchorPos.x, anchorPos.y, anchorPos.z,
-      satPosition.x, satPosition.y, satPosition.z,
-    ]);
-    const linePosAttr = new THREE.BufferAttribute(linePosArray, 3);
-    linePosAttr.setUsage(THREE.DynamicDrawUsage);
-    const lineGeo = new THREE.BufferGeometry();
-    lineGeo.setAttribute('position', linePosAttr);
-    const lineMat = new THREE.LineBasicMaterial({
-      color: new THREE.Color(color),
-      transparent: true,
-      opacity: 0,
-    });
-    const line = new THREE.Line(lineGeo, lineMat);
-    linkGroup.add(line);
-
-    const labelPos = satPosition.clone().multiplyScalar(1.035);
-    const labelMat = new THREE.SpriteMaterial({ transparent: true, opacity: 0, depthTest: false, depthWrite: false });
-    // Reuse addLabel canvas rendering but override the material after
-    const labelSprite = addLabel(satellite.prn, labelPos, color, 0.88) as THREE.Sprite;
-    // Replace the auto-created material with our trackable one that shares the same texture
-    const existingMat = labelSprite.material as THREE.SpriteMaterial;
-    labelMat.map = existingMat.map;
-    existingMat.dispose();
-    labelSprite.material = labelMat;
-
-    return {
-      mesh, meshMat,
-      line, lineMat, linePosAttr,
-      labelSprite, labelMat,
-      opacity: 0, targetOpacity: 1,
-      pos: satPosition.clone(),
-      targetPos: satPosition.clone(),
-    };
-  };
-
-  const addReceiver = (latitude: number, longitude: number) => {
-    const userPosition = latLonVector(latitude, longitude, 1.022);
-    const basis = localBasis(latitude, longitude);
-    const receiverColor = cssVar('--color-accent-green', 'limegreen');
-    const receiver = new THREE.Mesh(
-      new THREE.SphereGeometry(0.032, 18, 14),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(receiverColor) }),
-    );
-    receiver.position.copy(userPosition);
-    receiverGroup.add(receiver);
-    addLabel(t('screens.GPSDiagnostics.you'), userPosition.clone().multiplyScalar(1.08), receiverColor, 1, receiverGroup);
-
-    const ringPoints: THREE.Vector3[] = [];
-    for (let index = 0; index <= 96; index += 1) {
-      const angle = (index / 96) * Math.PI * 2;
-      ringPoints.push(
-        userPosition
-          .clone()
-          .add(basis.north.clone().multiplyScalar(Math.cos(angle) * 0.62))
-          .add(basis.east.clone().multiplyScalar(Math.sin(angle) * 0.62)),
-      );
-    }
-    // Ring line goes in receiverGroup
-    const ringGeo = new THREE.BufferGeometry().setFromPoints(ringPoints);
-    const ringMat = new THREE.LineBasicMaterial({
-      color: new THREE.Color(receiverColor),
-      transparent: true,
-      opacity: 0.28,
-    });
-    receiverGroup.add(new THREE.Line(ringGeo, ringMat));
-    return { basis, userPosition };
-  };
-
-  const update = (data: GPSDiagnostics | null) => {
-    const latitude = asNumber(data?.position?.latitude);
-    const longitude = asNumber(data?.position?.longitude);
-
-    // Fade out all existing entries; active ones will be revived below
-    for (const entry of satelliteEntries.values()) {
-      entry.targetOpacity = 0;
-    }
-
-    clearGroup(receiverGroup);
-
-    if (latitude === null || longitude === null) {
-      globeStatus.value = uiMessage('screens.GPSDiagnostics.waiting_for_receiver_position');
-      hideTooltip();
-      return;
-    }
-
-    const userDirection = latLonVector(latitude, longitude, 1).normalize();
-    const targetDirection = new THREE.Vector3(0.1, 0.1, 1).normalize();
-    root.quaternion.copy(new THREE.Quaternion().setFromUnitVectors(userDirection, targetDirection));
-
-    const { basis, userPosition } = addReceiver(latitude, longitude);
-
-    for (const satellite of skySatellites.value) {
-      const key = satellite.prn;
-      const newPos = computeSatPosition(satellite, basis, userPosition);
-      const color = satellite.used
-        ? cssVar('--color-accent-green', 'limegreen')
-        : cssVar('--color-primary', 'deepskyblue');
-      const lineOpacity = satellite.used ? 0.46 : 0.26;
-
-      const existing = satelliteEntries.get(key);
-      if (existing) {
-        // Update target position and colors in-place
-        existing.targetPos.copy(newPos);
-        existing.targetOpacity = 1;
-        existing.meshMat.color.set(color);
-        existing.lineMat.color.set(color);
-        existing.mesh.userData = { satellite, used: satellite.used };
-        // Update line anchor (receiver side stays the same but sat side moves)
-        existing.linePosAttr.setXYZ(1, newPos.x, newPos.y, newPos.z);
-        existing.linePosAttr.needsUpdate = true;
-        // Update label position
-        existing.labelSprite.position.copy(newPos.clone().multiplyScalar(1.035));
-        // Target line opacity to match used state
-        (existing.lineMat as THREE.LineBasicMaterial & { _targetOpacity?: number })._targetOpacity = lineOpacity;
-      } else {
-        // New satellite – create entry, will fade in
-        const entry = createSatEntry(satellite, basis, userPosition);
-        satelliteEntries.set(key, entry);
-      }
-    }
-
-    globeStatus.value = skySatellites.value.length
-      ? uiMessage('screens.GPSDiagnostics.value1_satellites_plotted_from_gsv_az_el_using', { value1: skySatellites.value.length, value2: positionMeta.value.source_label || uiMessage('screens.GPSDiagnostics.receiver_position') })
-      : uiMessage('screens.GPSDiagnostics.no_satellites_in_view_yet');
-  };
-
-  const resizeObserver = new ResizeObserver(resize);
-  resizeObserver.observe(stage);
-  resize();
-  const handlePointerLeave = () => hideTooltip(true);
-  const preventWheelScroll = (event: WheelEvent) => event.preventDefault();
-  canvas.addEventListener('pointermove', handlePointerMove);
-  canvas.addEventListener('pointerleave', handlePointerLeave);
-  canvas.addEventListener('wheel', preventWheelScroll, { passive: false });
-
-  const animate = () => {
-    if (!reducedMotion) {
-      atmosphere.rotation.y += 0.0012;
-      grid.rotation.y += 0.0005;
-    }
-    controls.update();
-
-    const toRemove: string[] = [];
-    for (const [key, entry] of satelliteEntries) {
-      // Lerp opacity
-      entry.opacity += (entry.targetOpacity - entry.opacity) * 0.08;
-      const alpha = Math.max(0, Math.min(1, entry.opacity));
-      entry.meshMat.opacity = alpha;
-      const targetLineAlpha = ((entry.lineMat as THREE.LineBasicMaterial & { _targetOpacity?: number })._targetOpacity ?? 0.46) * alpha;
-      entry.lineMat.opacity = targetLineAlpha;
-      entry.labelMat.opacity = alpha;
-
-      // Lerp position
-      entry.pos.lerp(entry.targetPos, 0.12);
-      entry.mesh.position.copy(entry.pos);
-      entry.labelSprite.position.copy(entry.pos.clone().multiplyScalar(1.035));
-      entry.linePosAttr.setXYZ(1, entry.pos.x, entry.pos.y, entry.pos.z);
-      entry.linePosAttr.needsUpdate = true;
-
-      // Hover scale
-      const scaleTarget = entry.mesh === hoveredMesh ? 1.75 : 1;
-      hoverScale.set(scaleTarget, scaleTarget, scaleTarget);
-      entry.mesh.scale.lerp(hoverScale, 0.18);
-
-      // Remove fully faded-out entries
-      if (entry.targetOpacity === 0 && alpha < 0.01) {
-        toRemove.push(key);
-      }
-    }
-
-    for (const key of toRemove) {
-      const entry = satelliteEntries.get(key)!;
-      satelliteGroup.remove(entry.mesh);
-      linkGroup.remove(entry.line);
-      satelliteGroup.remove(entry.labelSprite);
-      entry.mesh.geometry.dispose();
-      entry.meshMat.dispose();
-      entry.line.geometry.dispose();
-      entry.lineMat.dispose();
-      entry.labelMat.map?.dispose();
-      entry.labelMat.dispose();
-      if (hoveredMesh === entry.mesh) {
-        hoveredMesh = null;
-        hoveredGlobeSatellite.value = null;
-      }
-      satelliteEntries.delete(key);
-    }
-
-    renderer.render(scene, camera);
-    animationId = window.requestAnimationFrame(animate);
-  };
-  animate();
-
-  return {
-    update,
-    dispose() {
-      window.cancelAnimationFrame(animationId);
-      resizeObserver.disconnect();
-      canvas.removeEventListener('pointermove', handlePointerMove);
-      canvas.removeEventListener('pointerleave', handlePointerLeave);
-      canvas.removeEventListener('wheel', preventWheelScroll);
-      controls.dispose();
-      for (const entry of satelliteEntries.values()) {
-        entry.mesh.geometry.dispose();
-        entry.meshMat.dispose();
-        entry.line.geometry.dispose();
-        entry.lineMat.dispose();
-        entry.labelMat.map?.dispose();
-        entry.labelMat.dispose();
-      }
-      satelliteEntries.clear();
-      clearGroup(receiverGroup);
-      clearGroup(satelliteGroup);
-      clearGroup(linkGroup);
-      root.traverse(disposeObject);
-      // forceContextLoss is required on iOS Safari — dispose() alone does not release
-      // the WebGL context from the browser's ledger, causing context accumulation and
-      // tab crashes after repeated navigation.
-      renderer.forceContextLoss();
-      renderer.dispose();
-    },
-  };
-};
-
-const refreshGlobe = async (data: GPSDiagnostics | null = gps.value) => {
-  await nextTick();
-  if (globeWebglFailed.value) {
-    updateFallbackGlobe(data);
-    return;
-  }
-  try {
-    // If the stage was hidden (v-show) the canvas size may be 0; dispose so it
-    // gets cleanly recreated at the correct size on reveal.
-    if (globeRenderer && globeStage.value) {
-      const rect = globeStage.value.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) {
-        globeRenderer.dispose();
-        globeRenderer = null;
-      }
-    }
-    if (!globeRenderer) {
-      globeRenderer = createSatelliteGlobe();
-    }
-    globeRenderer.update(data);
-  } catch (err) {
-    console.warn('Satellite globe failed; using fallback', err);
-    globeWebglFailed.value = true;
-    updateFallbackGlobe(data);
-  }
-};
-
-onMounted(() => {
-  void refreshGlobe();
-});
-
-watch(
-  [gps, locale],
-  ([data]) => {
-    void refreshGlobe(data);
-  },
-  { flush: 'post' },
-);
-
-watch(
-  activeTab,
-  (tab) => {
-    if (tab === 'overview') {
-      void refreshGlobe();
-    }
-  },
-);
-
-watch(
-  activeGlobeTab,
-  (tab) => {
-    if (tab === 'globe') {
-      void refreshGlobe();
-    }
-  },
-);
 
 onBeforeUnmount(() => {
-  globeRenderer?.dispose();
-  globeRenderer = null;
+  unmounted = true;
+  closeStream();
+  if (clockTimer) clearInterval(clockTimer);
 });
 
+// ── Derived receiver state ───────────────────────────────────────────────────
+const status = computed(() => gps.value?.status ?? {});
+const fix = computed(() => gps.value?.fix ?? {});
+const position = computed(() => gps.value?.position ?? {});
+const gpsPosition = computed(() => gps.value?.gps_position ?? gps.value?.position ?? {});
+const manualPosition = computed(() => gps.value?.manual_position ?? null);
+const positionMeta = computed(() => gps.value?.position_meta ?? {});
+const motion = computed(() => gps.value?.motion ?? {});
+const accuracy = computed(() => gps.value?.accuracy ?? {});
+const gpsTime = computed(() => gps.value?.time ?? {});
+const satelliteData = computed(() => gps.value?.satellites ?? {});
+const nmea = computed(() => gps.value?.nmea ?? {});
+const sourceInfo = computed(() => gps.value?.source ?? {});
+
+/** Seconds since the receiver last produced data, still counting when the stream is down. */
+const ageSeconds = computed(() => {
+  const reported = toFiniteNumber(status.value.age_seconds);
+  if (reported === null || receivedAt.value === null) return null;
+  return reported + Math.max(0, now.value - receivedAt.value) / 1000;
+});
+
+const staleAfter = computed(() => toFiniteNumber(sourceInfo.value.stale_after_seconds) ?? 10);
+const isStale = computed(() => {
+  if (!gps.value) return false;
+  if (status.value.stale === true) return true;
+  return ageSeconds.value !== null && ageSeconds.value > staleAfter.value;
+});
+
+type ReceiverState = 'valid_fix' | 'invalid_fix' | 'stale' | 'no_data' | 'disabled' | 'error';
+const KNOWN_STATES: ReceiverState[] = ['valid_fix', 'invalid_fix', 'stale', 'no_data', 'disabled', 'error'];
+const receiverState = computed<string>(() => {
+  const reported = status.value.state ?? 'no_data';
+  // A fix the receiver reported before the feed went quiet is no longer current.
+  if (isStale.value && (reported === 'valid_fix' || reported === 'invalid_fix')) return 'stale';
+  return reported;
+});
+const fixIsCurrent = computed(() => receiverState.value === 'valid_fix' && status.value.fix_valid !== false);
+
+const stateLabel = computed(() => {
+  const state = receiverState.value;
+  return (KNOWN_STATES as string[]).includes(state)
+    ? t(`screens.GPSDiagnostics.state_${state}`)
+    : state.split('_').join(' ');
+});
+const statePillClass = computed(() => {
+  switch (receiverState.value) {
+    case 'valid_fix':
+      return 'pill-green';
+    case 'error':
+      return 'pill-red';
+    case 'disabled':
+      return 'pill-neutral';
+    default:
+      return 'pill-amber';
+  }
+});
+
+/** Known backend labels are translated; anything else is shown as the receiver sent it. */
+const translated = (prefix: string, value: unknown): string | null => {
+  if (value === null || value === undefined || value === '') return null;
+  const key = `screens.GPSDiagnostics.${prefix}_${String(value)}`;
+  return te(key) ? t(key) : String(value).split('_').join(' ');
+};
+const fixTypeLabel = computed(() => translated('fix_type', fix.value.gsa_fix_type) ?? fix.value.gsa_fix_type_label ?? null);
+const fixQualityLabel = computed(() => translated('fix_quality', fix.value.quality) ?? fix.value.quality_label ?? null);
+const positionSourceLabel = computed(() => {
+  if (!gps.value || gps.value.enabled === false) return t('screens.GPSDiagnostics.not_available');
+  if (positionMeta.value.source === 'manual_config') return t('screens.GPSDiagnostics.source_manual_config');
+  return fixIsCurrent.value ? t('screens.GPSDiagnostics.gps_fix') : t('screens.GPSDiagnostics.gps_estimate');
+});
+const policyLabel = computed(() => translated('policy', positionMeta.value.policy));
+
+// ── Formatting ───────────────────────────────────────────────────────────────
+const formatNumber = (value: number, maximumFractionDigits = 6, minimumFractionDigits = 0) =>
+  new Intl.NumberFormat(locale.value, { maximumFractionDigits, minimumFractionDigits }).format(value);
+
+const notAvailable = computed(() => t('screens.GPSDiagnostics.not_available'));
+
+const formatValue = (value: unknown, unit = ''): string => {
+  if (value === null || value === undefined || value === '') return notAvailable.value;
+  if (typeof value === 'boolean') return value ? t('screens.GPSDiagnostics.yes') : t('screens.GPSDiagnostics.no');
+  if (Array.isArray(value)) return value.length ? value.join(', ') : t('screens.GPSDiagnostics.none');
+  const text = typeof value === 'number' ? formatNumber(value) : String(value);
+  return unit ? `${text} ${unit}` : text;
+};
+
+const unit = computed(() => ({
+  metres: t('screens.GPSDiagnostics.unit_m'),
+  seconds: t('screens.GPSDiagnostics.unit_s'),
+  knots: t('screens.GPSDiagnostics.unit_kn'),
+  kmh: t('screens.GPSDiagnostics.unit_kmh'),
+  degrees: t('screens.GPSDiagnostics.deg'),
+}));
+
+const formatLatitude = (value: number) =>
+  `${formatNumber(Math.abs(value), 5, 5)}° ${value < 0 ? t('screens.GPSDiagnostics.compass_s') : t('screens.GPSDiagnostics.compass_n')}`;
+const formatLongitude = (value: number) =>
+  `${formatNumber(Math.abs(value), 5, 5)}° ${value < 0 ? t('screens.GPSDiagnostics.compass_w') : t('screens.GPSDiagnostics.compass_e')}`;
+const formatCoordinate = (latitude: unknown, longitude: unknown): string => {
+  const point = validLatLon(latitude, longitude);
+  return point ? `${formatLatitude(point.latitude)}, ${formatLongitude(point.longitude)}` : notAvailable.value;
+};
+
+const formatDuration = (seconds: number): string => {
+  if (seconds < 60) return t('screens.GPSDiagnostics.age_seconds', { value: formatNumber(seconds, seconds < 10 ? 1 : 0) });
+  if (seconds < 3600) return t('screens.GPSDiagnostics.age_minutes', { value: formatNumber(Math.floor(seconds / 60), 0) });
+  return t('screens.GPSDiagnostics.age_hours', { value: formatNumber(seconds / 3600, 1) });
+};
+
+const formatTimestamp = (value: unknown): string => {
+  if (typeof value !== 'string' || value === '') return notAvailable.value;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(locale.value, {
+    dateStyle: 'medium',
+    timeStyle: 'medium',
+    timeZone: 'UTC',
+  }).format(date);
+};
+
+// ── Position ─────────────────────────────────────────────────────────────────
+const displayPoint = computed(() => {
+  const point = validLatLon(position.value.latitude, position.value.longitude);
+  if (!point) return null;
+  // 0,0 without a fix is an unset receiver, not a ship in the Gulf of Guinea.
+  if (point.latitude === 0 && point.longitude === 0 && !fixIsCurrent.value) return null;
+  return point;
+});
+const positionApproximate = computed(
+  () => positionMeta.value.source === 'manual_config' || !fixIsCurrent.value,
+);
+const globeReceiver = computed(() => {
+  if (!displayPoint.value) return null;
+  const label =
+    positionMeta.value.source === 'manual_config'
+      ? t('screens.GPSDiagnostics.configured_site')
+      : fixIsCurrent.value
+        ? t('screens.GPSDiagnostics.receiver')
+        : t('screens.GPSDiagnostics.last_position');
+  return { ...displayPoint.value, approximate: positionApproximate.value, label };
+});
+const gridLocator = computed(() =>
+  displayPoint.value ? maidenhead(displayPoint.value.latitude, displayPoint.value.longitude) : null,
+);
+const altitude = computed(() => toFiniteNumber(position.value.altitude_m));
+const receiverDate = computed(() => receiverUtc(gpsTime.value));
+const utcClock = computed(() => {
+  if (!receiverDate.value) return null;
+  return new Intl.DateTimeFormat(locale.value, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC',
+  }).format(receiverDate.value);
+});
+const utcDate = computed(() => {
+  if (!receiverDate.value) return gpsTime.value.date ?? null;
+  return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeZone: 'UTC' }).format(receiverDate.value);
+});
+
+const { copy: copyCoordinates, copied: coordinatesCopied } = useCopyToClipboard();
+const copyPosition = () => {
+  if (displayPoint.value) void copyCoordinates(`${displayPoint.value.latitude}, ${displayPoint.value.longitude}`);
+};
+
+// ── Satellites ───────────────────────────────────────────────────────────────
+// Some receivers report one system per second. A satellite stays listed for a
+// few seconds after it was last reported so the views do not flicker.
+const HOLD_MS = 3500;
+const lastSeen = new Map<string, { view: SatelliteView; at: number }>();
+const satellites = shallowRef<SatelliteView[]>([]);
+watch(
+  satelliteData,
+  (data) => {
+    const seenAt = Date.now();
+    for (const view of normalizeSatellites(data)) lastSeen.set(view.key, { view, at: seenAt });
+    for (const [key, entry] of lastSeen) {
+      if (seenAt - entry.at > HOLD_MS) lastSeen.delete(key);
+    }
+    satellites.value = [...lastSeen.values()].map((entry) => entry.view).sort(compareSatellites);
+  },
+  { immediate: true },
+);
+
+const selectedKey = ref<string | null>(null);
+const globeAvailable = ref(true);
+watch(satellites, (list) => {
+  if (selectedKey.value && !list.some((satellite) => satellite.key === selectedKey.value)) {
+    selectedKey.value = null;
+  }
+});
+const toggleSelected = (key: string) => {
+  selectedKey.value = selectedKey.value === key ? null : key;
+};
+
+const plottedCount = computed(() => satellites.value.filter((satellite) => satellite.plottable).length);
+const usedCount = computed(() => {
+  const reported = toFiniteNumber(satelliteData.value.used_count);
+  if (reported !== null) return reported;
+  return satellites.value.some((satellite) => satellite.used !== null)
+    ? satellites.value.filter((satellite) => satellite.used === true).length
+    : null;
+});
+const inViewCount = computed(
+  () => toFiniteNumber(satelliteData.value.in_view_count) ?? (gps.value ? satellites.value.length : null),
+);
+const averageSignal = computed(() => toFiniteNumber(satelliteData.value.snr?.avg));
+const satelliteCountText = computed(
+  () => `${usedCount.value === null ? '–' : formatNumber(usedCount.value, 0)} / ${inViewCount.value === null ? '–' : formatNumber(inViewCount.value, 0)}`,
+);
+
+const systemsInView = computed(() => {
+  const counts = new Map<ConstellationId, number>();
+  for (const satellite of satellites.value) {
+    counts.set(satellite.constellation, (counts.get(satellite.constellation) ?? 0) + 1);
+  }
+  return CONSTELLATION_ORDER.filter((id) => counts.has(id)).map((id) => ({
+    id,
+    name: CONSTELLATIONS[id].name || t('screens.GPSDiagnostics.unknown_system'),
+    count: counts.get(id) ?? 0,
+  }));
+});
+
+const signalText = (snr: number | null) =>
+  snr === null
+    ? t('screens.GPSDiagnostics.not_tracked')
+    : t('screens.GPSDiagnostics.value_db', { value: formatNumber(snr, 1) });
+const degreesText = (value: number | null) =>
+  value === null ? notAvailable.value : t('screens.GPSDiagnostics.value_degrees', { value: formatNumber(value, 0) });
+const membershipText = (used: boolean | null) =>
+  used === null
+    ? t('screens.GPSDiagnostics.membership_unknown')
+    : used
+      ? t('screens.GPSDiagnostics.used_in_fix')
+      : t('screens.GPSDiagnostics.in_view');
+
+// ── Summary tiles ────────────────────────────────────────────────────────────
+const hdop = computed(() => toFiniteNumber(accuracy.value.hdop));
+const hdopRating = computed(() => dopRating(hdop.value));
+const dopNote = computed(() => {
+  const parts: string[] = [];
+  const pdop = toFiniteNumber(accuracy.value.pdop);
+  const vdop = toFiniteNumber(accuracy.value.vdop);
+  if (pdop !== null) parts.push(`${t('screens.GPSDiagnostics.pdop')} ${formatNumber(pdop, 1)}`);
+  if (vdop !== null) parts.push(`${t('screens.GPSDiagnostics.vdop')} ${formatNumber(vdop, 1)}`);
+  return parts.join(' · ');
+});
+const speedKmh = computed(() => {
+  const kmh = toFiniteNumber(motion.value.speed_kmh);
+  if (kmh !== null) return kmh;
+  const knots = toFiniteNumber(motion.value.speed_knots);
+  return knots === null ? null : knots * 1.852;
+});
+const course = computed(() => toFiniteNumber(motion.value.course_degrees));
+
+const tiles = computed(() => [
+  {
+    id: 'satellites',
+    label: t('screens.GPSDiagnostics.satellites'),
+    value: satelliteCountText.value,
+    note:
+      averageSignal.value === null
+        ? t('screens.GPSDiagnostics.used_in_view')
+        : t('screens.GPSDiagnostics.snr_avg_value1', { value1: signalText(averageSignal.value) }),
+  },
+  {
+    id: 'precision',
+    label: t('screens.GPSDiagnostics.hdop'),
+    value: hdop.value === null ? notAvailable.value : formatNumber(hdop.value, 2),
+    badge: hdopRating.value ? t(`screens.GPSDiagnostics.dop_${hdopRating.value}`) : null,
+    note: dopNote.value || t('screens.GPSDiagnostics.horizontal_precision'),
+  },
+  {
+    id: 'altitude',
+    label: t('screens.GPSDiagnostics.altitude_title'),
+    value: altitude.value === null ? notAvailable.value : `${formatNumber(altitude.value, 1)} ${unit.value.metres}`,
+    note:
+      toFiniteNumber(position.value.geoid_separation_m) === null
+        ? t('screens.GPSDiagnostics.above_mean_sea_level')
+        : t('screens.GPSDiagnostics.geoid_value', {
+            value: `${formatNumber(toFiniteNumber(position.value.geoid_separation_m) ?? 0, 1)} ${unit.value.metres}`,
+          }),
+  },
+  {
+    id: 'speed',
+    label: t('screens.GPSDiagnostics.speed_title'),
+    value: speedKmh.value === null ? notAvailable.value : `${formatNumber(speedKmh.value, 1)} ${unit.value.kmh}`,
+    note:
+      course.value === null
+        ? t('screens.GPSDiagnostics.course_unknown')
+        : t('screens.GPSDiagnostics.course_value', { value: degreesText(course.value) }),
+  },
+  {
+    id: 'time',
+    label: t('screens.GPSDiagnostics.gps_time'),
+    value: utcClock.value ?? notAvailable.value,
+    note: utcDate.value
+      ? t('screens.GPSDiagnostics.value_utc', { value: utcDate.value })
+      : t('screens.GPSDiagnostics.no_date'),
+  },
+  {
+    id: 'age',
+    label: t('screens.GPSDiagnostics.freshness'),
+    value: ageSeconds.value === null ? notAvailable.value : formatDuration(ageSeconds.value),
+    note: isStale.value
+      ? t('screens.GPSDiagnostics.stale_after_value', { value: formatDuration(staleAfter.value) })
+      : t('screens.GPSDiagnostics.since_last_sentence'),
+    warn: isStale.value,
+  },
+]);
+
+const streamLabel = computed(() => t(`screens.GPSDiagnostics.stream_${streamState.value}`));
+const streamBadgeClass = computed(() =>
+  streamState.value === 'live' ? 'pill-green' : streamState.value === 'paused' ? 'pill-neutral' : 'pill-amber',
+);
+
+/** One sentence for screen readers, announced only when its wording changes. */
+const liveSummary = computed(() => {
+  if (!gps.value) return '';
+  return t('screens.GPSDiagnostics.live_summary', {
+    state: stateLabel.value,
+    used: usedCount.value === null ? notAvailable.value : usedCount.value,
+    inView: inViewCount.value === null ? notAvailable.value : inViewCount.value,
+  });
+});
+
+// ── Tabs ─────────────────────────────────────────────────────────────────────
+type PageTab = 'overview' | 'satellites' | 'details';
+const activeTab = ref<PageTab>('overview');
+const tabs = computed<Array<{ id: PageTab; label: string }>>(() => [
+  { id: 'overview', label: t('screens.GPSDiagnostics.overview') },
+  { id: 'satellites', label: t('screens.GPSDiagnostics.satellites') },
+  { id: 'details', label: t('screens.GPSDiagnostics.details') },
+]);
+const tabButtons = ref<HTMLElement[]>([]);
+const onTabKeydown = (event: KeyboardEvent, index: number) => {
+  const count = tabs.value.length;
+  let next = index;
+  if (event.key === 'ArrowRight') next = (index + 1) % count;
+  else if (event.key === 'ArrowLeft') next = (index - 1 + count) % count;
+  else if (event.key === 'Home') next = 0;
+  else if (event.key === 'End') next = count - 1;
+  else return;
+  event.preventDefault();
+  activeTab.value = tabs.value[next].id;
+  tabButtons.value[next]?.focus();
+};
+
+// ── Details ──────────────────────────────────────────────────────────────────
+type DetailRow = [label: string, value: unknown, unit?: string];
+const detailGroups = computed<Array<{ id: string; title: string; rows: DetailRow[] }>>(() => {
+  const timeSync = gps.value?.time_sync ?? {};
+  const locationUpdate = gps.value?.location_update ?? {};
+  const u = unit.value;
+  return [
+    {
+      id: 'source',
+      title: t('screens.GPSDiagnostics.receiver_source'),
+      rows: [
+        [t('screens.GPSDiagnostics.enabled'), gps.value?.enabled],
+        [t('screens.GPSDiagnostics.running'), gps.value?.running],
+        [t('screens.GPSDiagnostics.source_type'), sourceInfo.value.type],
+        [t('screens.GPSDiagnostics.device'), sourceInfo.value.device],
+        [t('screens.GPSDiagnostics.baud_rate'), sourceInfo.value.baud_rate],
+        [t('screens.GPSDiagnostics.source_path'), sourceInfo.value.source_path],
+        [t('screens.GPSDiagnostics.host'), sourceInfo.value.host],
+        [t('screens.GPSDiagnostics.port'), sourceInfo.value.port],
+        [t('screens.GPSDiagnostics.endpoint'), sourceInfo.value.endpoint],
+        [t('screens.GPSDiagnostics.read_timeout'), sourceInfo.value.read_timeout_seconds, u.seconds],
+        [t('screens.GPSDiagnostics.poll_interval'), sourceInfo.value.poll_interval_seconds, u.seconds],
+        [t('screens.GPSDiagnostics.stale_after'), sourceInfo.value.stale_after_seconds, u.seconds],
+      ],
+    },
+    {
+      id: 'fix',
+      title: t('screens.GPSDiagnostics.fix'),
+      rows: [
+        [t('screens.GPSDiagnostics.current_fix'), gps.value ? fixIsCurrent.value : null],
+        [t('screens.GPSDiagnostics.last_reported_fix'), fix.value.valid],
+        [t('screens.GPSDiagnostics.status'), fix.value.status],
+        [t('screens.GPSDiagnostics.quality'), fix.value.quality],
+        [t('screens.GPSDiagnostics.quality_label'), fixQualityLabel.value],
+        [t('screens.GPSDiagnostics.gsa_fix_type'), fix.value.gsa_fix_type],
+        [t('screens.GPSDiagnostics.gsa_label'), fixTypeLabel.value],
+      ],
+    },
+    {
+      id: 'position',
+      title: t('screens.GPSDiagnostics.position'),
+      rows: [
+        [t('screens.GPSDiagnostics.display_source'), positionSourceLabel.value],
+        [t('screens.GPSDiagnostics.policy'), policyLabel.value],
+        [t('screens.GPSDiagnostics.display_latitude'), position.value.latitude],
+        [t('screens.GPSDiagnostics.display_longitude'), position.value.longitude],
+        [t('screens.GPSDiagnostics.gps_latitude'), gpsPosition.value.latitude],
+        [t('screens.GPSDiagnostics.gps_longitude'), gpsPosition.value.longitude],
+        [t('screens.GPSDiagnostics.manual_latitude'), manualPosition.value?.latitude],
+        [t('screens.GPSDiagnostics.manual_longitude'), manualPosition.value?.longitude],
+        [t('screens.GPSDiagnostics.altitude'), position.value.altitude_m, u.metres],
+        [t('screens.GPSDiagnostics.geoid_separation'), position.value.geoid_separation_m, u.metres],
+      ],
+    },
+    {
+      id: 'motion',
+      title: t('screens.GPSDiagnostics.motion'),
+      rows: [
+        [t('screens.GPSDiagnostics.speed'), motion.value.speed_knots, u.knots],
+        [t('screens.GPSDiagnostics.speed'), motion.value.speed_kmh, u.kmh],
+        [t('screens.GPSDiagnostics.course'), motion.value.course_degrees, u.degrees],
+        [t('screens.GPSDiagnostics.magnetic_variation'), motion.value.magnetic_variation_degrees, u.degrees],
+      ],
+    },
+    {
+      id: 'accuracy',
+      title: t('screens.GPSDiagnostics.accuracy'),
+      rows: [
+        [t('screens.GPSDiagnostics.hdop'), accuracy.value.hdop],
+        [t('screens.GPSDiagnostics.pdop'), accuracy.value.pdop],
+        [t('screens.GPSDiagnostics.vdop'), accuracy.value.vdop],
+      ],
+    },
+    {
+      id: 'time',
+      title: t('screens.GPSDiagnostics.time'),
+      rows: [
+        [t('screens.GPSDiagnostics.utc_time'), gpsTime.value.utc_time],
+        [t('screens.GPSDiagnostics.date'), gpsTime.value.date],
+        [t('screens.GPSDiagnostics.datetime_utc'), gpsTime.value.datetime_utc],
+        [t('screens.GPSDiagnostics.last_update'), status.value.last_update ? formatTimestamp(status.value.last_update) : null],
+        [t('screens.GPSDiagnostics.clock_sync'), translated('sync_state', timeSync.state)],
+        [t('screens.GPSDiagnostics.clock_offset'), timeSync.last_offset_seconds, u.seconds],
+        [t('screens.GPSDiagnostics.last_success'), timeSync.last_success ? formatTimestamp(timeSync.last_success) : null],
+        [t('screens.GPSDiagnostics.last_error'), timeSync.last_error],
+      ],
+    },
+    {
+      id: 'location-update',
+      title: t('screens.GPSDiagnostics.location_update'),
+      rows: [
+        [t('screens.GPSDiagnostics.enabled'), locationUpdate.enabled],
+        [t('screens.GPSDiagnostics.status'), translated('sync_state', locationUpdate.state)],
+        [t('screens.GPSDiagnostics.last_success'), locationUpdate.last_success ? formatTimestamp(locationUpdate.last_success) : null],
+        [t('screens.GPSDiagnostics.last_error'), locationUpdate.last_error],
+        [t('screens.GPSDiagnostics.poll_interval'), locationUpdate.interval_seconds, u.seconds],
+      ],
+    },
+    {
+      id: 'nmea',
+      title: t('screens.GPSDiagnostics.nmea_health'),
+      rows: [
+        [t('screens.GPSDiagnostics.last_talker'), nmea.value.last_talker],
+        [t('screens.GPSDiagnostics.last_sentence_type'), nmea.value.last_sentence_type],
+        [t('screens.GPSDiagnostics.seen_sentence_types'), nmea.value.seen_sentence_types],
+        [t('screens.GPSDiagnostics.valid_checksums'), nmea.value.valid_checksum_count],
+        [t('screens.GPSDiagnostics.invalid_checksums'), nmea.value.invalid_checksum_count],
+        [t('screens.GPSDiagnostics.missing_checksums'), nmea.value.missing_checksum_count],
+        [t('screens.GPSDiagnostics.last_sentence'), nmea.value.last_sentence],
+      ],
+    },
+  ];
+});
+
+const openGroups = ref(new Set<string>());
+const toggleGroup = (id: string) => {
+  const next = new Set(openGroups.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  openGroups.value = next;
+};
+
+const recentSentences = computed(() => [...(nmea.value.recent_sentences ?? [])].reverse());
+const sentenceClock = (value: unknown) => {
+  if (typeof value !== 'string') return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(locale.value, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC',
+  }).format(date);
+};
+
 const rawSnapshot = computed(() => JSON.stringify(gps.value ?? {}, null, 2));
+const { copy: copyRaw, copied: rawCopied } = useCopyToClipboard();
 </script>
 
 <template>
   <div class="screen-mobile-page space-y-4">
     <!-- ── Header ─────────────────────────────────────────────────────────── -->
-    <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-      <div>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
         <h1 class="text-ui-title sm:text-ui-title-lg font-semibold text-content-heading">{{ t('screens.GPSDiagnostics.gps_diagnostics') }}</h1>
-        <p class="text-ui-label sm:text-ui-body text-content-muted"> {{ t('screens.GPSDiagnostics.live_nmea_receiver_state_parsed_fix_data_and') }} </p>
+        <p class="text-ui-label text-content-muted">{{ t('screens.GPSDiagnostics.live_nmea_receiver_state_parsed_fix_data_and') }}</p>
       </div>
-      <button
-        type="button"
-        class="rounded-[10px] border border-stroke-subtle dark:border-white/opacity-light bg-surface dark:bg-white/opacity-light px-4 py-2 text-sm font-semibold text-content-primary transition-colors hover:bg-white dark:hover:bg-white/opacity-medium disabled:cursor-not-allowed disabled:opacity-60"
-        :disabled="isLoading"
-        @click="fetchGps"
-      >
-        {{ isLoading ? t('screens.GPSDiagnostics.refreshing') : t('screens.GPSDiagnostics.refresh') }}
-      </button>
+      <div class="flex items-center gap-2">
+        <span :class="streamBadgeClass" role="status">
+          <span class="stream-dot" :class="{ 'stream-dot-live': streamState === 'live' }" aria-hidden="true"></span>
+          {{ streamLabel }}
+        </span>
+        <button
+          type="button"
+          class="btn-secondary inline-flex items-center gap-2"
+          :disabled="isRefreshing"
+          @click="fetchGps"
+        >
+          <Spinner v-if="isRefreshing" size="sm" color="current" />
+          <RefreshCw v-else class="w-4 h-4" aria-hidden="true" />
+          {{ t('screens.GPSDiagnostics.refresh') }}
+        </button>
+      </div>
     </div>
 
-    <div
-      v-if="error"
-      class="rounded-[10px] border border-accent-red/opacity-medium bg-accent-red/opacity-light px-4 py-3 text-sm text-accent-red"
+    <div v-if="error" class="notice-error" role="alert">{{ error }}</div>
+    <p class="sr-only" aria-live="polite">{{ liveSummary }}</p>
+
+    <!-- ── Globe ──────────────────────────────────────────────────────────── -->
+    <GnssGlobe
+      v-model:selected-key="selectedKey"
+      :satellites="satellites"
+      :receiver="globeReceiver"
+      :time="receiverDate"
+      :stale="isStale"
+      @available="globeAvailable = $event"
     >
-      {{ error }}
-    </div>
+      <template #status>
+        <span :class="statePillClass">{{ stateLabel }}</span>
+        <span v-if="fixIsCurrent && fixTypeLabel" class="hud-chip">{{ fixTypeLabel }}</span>
+        <span class="hud-chip">
+          {{ t('screens.GPSDiagnostics.satellites_used_of', { used: usedCount ?? '–', total: inViewCount ?? '–' }) }}
+        </span>
+      </template>
+      <template #readout>
+        <div class="hud-readout">
+          <template v-if="displayPoint">
+            <p class="hud-coordinates">
+              <span>{{ formatLatitude(displayPoint.latitude) }}</span>
+              <span>{{ formatLongitude(displayPoint.longitude) }}</span>
+            </p>
+            <p class="hud-detail">
+              <span>{{ positionSourceLabel }}</span>
+              <span v-if="gridLocator">{{ gridLocator }}</span>
+              <span v-if="altitude !== null">{{ formatNumber(altitude, 0) }} {{ unit.metres }}</span>
+              <span v-if="utcClock">{{ t('screens.GPSDiagnostics.value_utc', { value: utcClock }) }}</span>
+            </p>
+          </template>
+          <p v-else class="hud-detail">
+            {{ isLoading ? t('screens.GPSDiagnostics.waiting_for_satellite_data') : t('screens.GPSDiagnostics.waiting_for_receiver_position') }}
+          </p>
+        </div>
+      </template>
+      <template #fallback>
+        <SkyPlot v-model:selected-key="selectedKey" :satellites="satellites" />
+      </template>
+      <template #caption>
+        <!-- Key: hue is the system, fill is fix membership, size is signal. -->
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-ui-caption text-content-muted">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="key-mark key-mark-filled" aria-hidden="true"></span>{{ t('screens.GPSDiagnostics.used_in_fix') }}
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="key-mark" aria-hidden="true"></span>{{ t('screens.GPSDiagnostics.in_view') }}
+          </span>
+          <span
+            v-for="system in systemsInView"
+            :key="system.id"
+            class="inline-flex items-center gap-1.5"
+            :style="{ '--gnss-color': CONSTELLATION_COLOR[system.id] }"
+          >
+            <span class="key-swatch" aria-hidden="true"></span>{{ system.name }}
+            <span class="tabular-nums text-content-secondary">{{ system.count }}</span>
+          </span>
+        </div>
+      </template>
+    </GnssGlobe>
 
-    <!-- ── Summary cards (always visible) ─────────────────────────────────── -->
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-      <section v-for="card in summaryCards" :key="card.label" class="glass-card min-h-[118px] p-4">
-        <p class="text-xs uppercase text-content-muted">{{ card.label }}</p>
-        <p :class="['mt-2 break-words text-xl font-semibold leading-tight', card.valueClass]">
-          {{ card.value }}
+    <!-- ── Summary tiles ──────────────────────────────────────────────────── -->
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      <section v-for="tile in tiles" :key="tile.id" class="glass-card min-w-0 p-3 sm:p-4">
+        <p class="text-ui-caption uppercase tracking-wide text-content-muted">{{ tile.label }}</p>
+        <p class="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <span
+            class="text-ui-metric font-semibold leading-tight tabular-nums"
+            :class="tile.warn ? 'text-accent-amber' : 'text-content-heading'"
+          >{{ tile.value }}</span>
+          <span v-if="tile.badge" class="pill-neutral">{{ tile.badge }}</span>
         </p>
-        <p class="mt-2 break-words text-xs text-content-muted">{{ card.note }}</p>
+        <p class="mt-1.5 break-words text-ui-caption text-content-muted">{{ tile.note }}</p>
       </section>
     </div>
 
-    <!-- ── Page tabs ───────────────────────────────────────────────────────── -->
-    <div class="page-tabs">
+    <!-- ── Tabs ───────────────────────────────────────────────────────────── -->
+    <div class="page-tabs" role="tablist" :aria-label="t('screens.GPSDiagnostics.gps_diagnostics')">
       <button
-        v-for="tab in ([{ id: 'overview', label: t('screens.GPSDiagnostics.overview') }, { id: 'satellites', label: t('screens.GPSDiagnostics.satellites') }, { id: 'details', label: t('screens.GPSDiagnostics.details') }] as const)"
+        v-for="(tab, index) in tabs"
+        :id="`gps-tab-${tab.id}`"
         :key="tab.id"
+        ref="tabButtons"
         type="button"
+        role="tab"
         class="page-tab"
         :class="{ 'page-tab-active': activeTab === tab.id }"
+        :aria-selected="activeTab === tab.id"
+        :aria-controls="`gps-panel-${tab.id}`"
+        :tabindex="activeTab === tab.id ? 0 : -1"
         @click="activeTab = tab.id"
+        @keydown="onTabKeydown($event, index)"
       >
         {{ tab.label }}
       </button>
     </div>
 
-    <!-- ══════════════════════ OVERVIEW TAB ══════════════════════════════════ -->
-    <div v-show="activeTab === 'overview'">
+    <!-- ══════════════════════ OVERVIEW ══════════════════════════════════════ -->
+    <div
+      v-show="activeTab === 'overview'"
+      id="gps-panel-overview"
+      role="tabpanel"
+      aria-labelledby="gps-tab-overview"
+      class="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.2fr)_minmax(0,0.9fr)]"
+    >
+      <!-- Without WebGL the sky plot already stands in for the globe above. -->
+      <section v-if="globeAvailable" class="glass-card min-w-0 p-4 sm:p-5">
+        <h2 class="text-ui-section font-semibold text-content-heading">{{ t('screens.GPSDiagnostics.sky_view') }}</h2>
+        <p class="mb-3 text-ui-caption text-content-muted">{{ t('screens.GPSDiagnostics.sky_view_note') }}</p>
+        <SkyPlot v-model:selected-key="selectedKey" :satellites="satellites" />
+      </section>
 
-      <!-- Globe card with inner Globe / Table toggle -->
-      <div class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(340px,0.85fr)]">
-        <section class="glass-card p-5">
-          <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 class="text-lg font-semibold text-content-heading"> {{ t('screens.GPSDiagnostics.satellites') }} </h2>
-              <p class="text-xs text-content-muted">
-                {{ t('screens.GPSDiagnostics.value1_satellite_value2_plotted_from_gsv_azimuth_elevation', { count: skySatellites.length }) }} </p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="rounded-full border border-primary/opacity-medium bg-primary/opacity-light px-3 py-1 text-xs font-semibold text-primary">
-                {{ globeCountLabel }}
-              </span>
-              <!-- Globe / Table inner toggle -->
-              <div class="inner-tabs">
-                <button type="button" class="inner-tab" :class="{ 'inner-tab-active': activeGlobeTab === 'globe' }" @click="activeGlobeTab = 'globe'">{{ t('screens.GPSDiagnostics.globe') }}</button>
-                <button type="button" class="inner-tab" :class="{ 'inner-tab-active': activeGlobeTab === 'table' }" @click="activeGlobeTab = 'table'">{{ t('screens.GPSDiagnostics.table') }}</button>
-              </div>
-            </div>
-          </div>
+      <section class="glass-card min-w-0 p-4 sm:p-5">
+        <h2 class="text-ui-section font-semibold text-content-heading">{{ t('screens.GPSDiagnostics.signal_levels') }}</h2>
+        <p class="mb-3 text-ui-caption text-content-muted">{{ t('screens.GPSDiagnostics.signal_levels_note') }}</p>
+        <GnssSignalChart v-model:selected-key="selectedKey" :satellites="satellites" />
+      </section>
 
-          <!-- 3D Globe -->
-          <div v-show="activeGlobeTab === 'globe'">
-            <div ref="globeStage" class="globe-stage">
-              <canvas
-                v-show="!globeWebglFailed"
-                ref="globeCanvas"
-                :aria-label="t('screens.GPSDiagnostics.3d_globe_showing_satellites_around_the_current_receiver')"
-              ></canvas>
-
-              <div v-if="globeWebglFailed" class="globe-fallback">
-                <div
-                  v-if="skySatellites.length"
-                  class="fallback-sky"
-                  :aria-label="t('screens.GPSDiagnostics.fallback_satellite_sky_plot')"
-                >
-                  <div
-                    v-for="satellite in skySatellites"
-                    :key="satellite.key"
-                    class="fallback-sat"
-                    :class="{ 'fallback-sat-used': satellite.used }"
-                    :style="fallbackSatelliteStyle(satellite)"
-                  >
-                    <span>{{ satellite.prn }}</span>
-                  </div>
-                </div>
-                <div v-else class="sky-empty">{{ t('screens.GPSDiagnostics.no_satellites_in_view_yet') }}</div>
-              </div>
-
-              <div
-                v-if="hoveredGlobeSatellite"
-                class="globe-tooltip"
-                :style="globeTooltipStyle"
-                role="status"
-                aria-live="polite"
-              >
-                <div class="tooltip-title">{{ t('screens.GPSDiagnostics.sat_value1', { value1: hoveredGlobeSatellite.prn }) }}</div>
-                <div class="tooltip-grid">
-                  <span class="tooltip-key">{{ t('screens.GPSDiagnostics.snr') }}</span>
-                  <span class="tooltip-value">{{ formatValue(hoveredGlobeSatellite.snr, t('screens.GPSDiagnostics.db')) }}</span>
-                  <span class="tooltip-key">{{ t('screens.GPSDiagnostics.elevation') }}</span>
-                  <span class="tooltip-value">{{ formatValue(hoveredGlobeSatellite.elevation, t('screens.GPSDiagnostics.deg')) }}</span>
-                  <span class="tooltip-key">{{ t('screens.GPSDiagnostics.azimuth') }}</span>
-                  <span class="tooltip-value">{{ formatValue(hoveredGlobeSatellite.azimuth, t('screens.GPSDiagnostics.deg')) }}</span>
-                  <span class="tooltip-key">{{ t('screens.GPSDiagnostics.used_in_fix') }}</span>
-                  <span class="tooltip-value">{{ formatValue(hoveredGlobeSatellite.used) }}</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-content-muted">
-              <span>{{ globeStatus }}</span>
-              <span>{{ t('screens.GPSDiagnostics.drag_to_rotate_scroll_to_zoom_hover_for') }}</span>
-            </div>
-            <div class="mt-3 flex flex-wrap gap-3 text-xs text-content-muted">
-              <span class="inline-flex items-center gap-2">
-                <span class="h-2.5 w-2.5 rounded-full bg-accent-green"></span>{{ t('screens.GPSDiagnostics.used_in_fix') }} </span>
-              <span class="inline-flex items-center gap-2">
-                <span class="h-2.5 w-2.5 rounded-full bg-primary"></span>{{ t('screens.GPSDiagnostics.in_view') }} </span>
-              <span>{{ t('screens.GPSDiagnostics.last_refresh_value1', { value1: lastLoaded ? lastLoaded.toLocaleTimeString(locale) : t('screens.GPSDiagnostics.not_available') }) }}</span>
-            </div>
-          </div>
-
-          <!-- Satellite table (inner tab) -->
-          <div v-show="activeGlobeTab === 'table'">
-            <div class="overflow-x-auto">
-              <table class="w-full min-w-[540px] text-left text-sm">
-                <thead class="border-b border-stroke-subtle text-xs uppercase text-content-muted">
-                  <tr>
-                    <th class="py-2 pr-4 font-semibold">{{ t('screens.GPSDiagnostics.prn') }}</th>
-                    <th class="py-2 pr-4 font-semibold">{{ t('screens.GPSDiagnostics.used') }}</th>
-                    <th class="py-2 pr-4 font-semibold">{{ t('screens.GPSDiagnostics.elevation') }}</th>
-                    <th class="py-2 pr-4 font-semibold">{{ t('screens.GPSDiagnostics.azimuth') }}</th>
-                    <th class="py-2 pr-4 font-semibold">{{ t('screens.GPSDiagnostics.snr') }}</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-stroke-subtle dark:divide-white/10">
-                  <tr
-                    v-for="row in stableSatellites"
-                    :key="row.prn"
-                    class="sat-row"
-                    :class="{ 'sat-row-stale': row.stale }"
-                  >
-                    <td class="py-2 pr-4 font-medium" :class="row.used ? 'text-accent-green' : 'text-content-primary'">
-                      {{ row.prn }}
-                    </td>
-                    <td class="py-2 pr-4">
-                      <span :class="row.used ? 'inline-flex items-center gap-1.5 text-accent-green' : 'text-content-muted'">
-                        <span v-if="row.used" class="h-2 w-2 rounded-full bg-accent-green"></span>
-                        {{ row.used ? t('screens.GPSDiagnostics.yes') : '–' }}
-                      </span>
-                    </td>
-                    <td class="py-2 pr-4">{{ formatValue(row.data.elevation_degrees, t('screens.GPSDiagnostics.deg')) }}</td>
-                    <td class="py-2 pr-4">{{ formatValue(row.data.azimuth_degrees, t('screens.GPSDiagnostics.deg')) }}</td>
-                    <td class="py-2 pr-4">{{ formatValue(row.data.snr_db, t('screens.GPSDiagnostics.db')) }}</td>
-                  </tr>
-                  <tr v-if="stableSatellites.length === 0">
-                    <td colspan="5" class="py-6 text-center text-content-muted">{{ t('screens.GPSDiagnostics.no_satellites_in_view_yet') }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- Position card -->
-        <section class="glass-card p-5">
-          <h2 class="mb-4 text-lg font-semibold text-content-heading">{{ t('screens.GPSDiagnostics.position') }}</h2>
-          <div class="space-y-3 text-sm">
-            <div class="grid grid-cols-[150px_minmax(0,1fr)] gap-3">
-              <span class="text-content-muted">{{ t('screens.GPSDiagnostics.display_source_2') }}</span>
-              <span class="break-words text-content-primary">{{ formatValue(positionMeta.source_label || positionMeta.source) }}</span>
-            </div>
-            <div class="grid grid-cols-[150px_minmax(0,1fr)] gap-3">
-              <span class="text-content-muted">{{ t('screens.GPSDiagnostics.display_location') }}</span>
-              <span class="break-words text-content-primary">{{ formatCoordinate(position.latitude, position.longitude) }}</span>
-            </div>
-            <div class="grid grid-cols-[150px_minmax(0,1fr)] gap-3">
-              <span class="text-content-muted">{{ t('screens.GPSDiagnostics.gps_location') }}</span>
-              <span class="break-words text-content-primary">{{ formatCoordinate(gpsPosition.latitude, gpsPosition.longitude) }}</span>
-            </div>
-            <div class="grid grid-cols-[150px_minmax(0,1fr)] gap-3">
-              <span class="text-content-muted">{{ t('screens.GPSDiagnostics.manual_location') }}</span>
-              <span class="break-words text-content-primary">
-                {{ manualPosition ? formatCoordinate(manualPosition.latitude, manualPosition.longitude) : t('screens.GPSDiagnostics.not_available') }}
-              </span>
-            </div>
-            <div class="grid grid-cols-[150px_minmax(0,1fr)] gap-3">
-              <span class="text-content-muted">{{ t('screens.GPSDiagnostics.policy_2') }}</span>
-              <span class="break-words text-content-primary">{{ formatValue(positionMeta.policy) }}</span>
-            </div>
-          </div>
-        </section>
-      </div>
-    </div>
-
-    <!-- ══════════════════════ SATELLITES TAB ════════════════════════════════ -->
-    <div v-show="activeTab === 'satellites'">
-      <section class="glass-card p-5">
-        <h2 class="mb-4 text-lg font-semibold text-content-heading">{{ t('screens.GPSDiagnostics.satellites_in_view') }}</h2>
-        <div class="overflow-x-auto">
-          <table class="w-full min-w-[540px] text-left text-sm">
-            <thead class="border-b border-stroke-subtle text-xs uppercase text-content-muted">
-              <tr>
-                <th class="py-2 pr-4 font-semibold">{{ t('screens.GPSDiagnostics.prn') }}</th>
-                <th class="py-2 pr-4 font-semibold">{{ t('screens.GPSDiagnostics.used') }}</th>
-                <th class="py-2 pr-4 font-semibold">{{ t('screens.GPSDiagnostics.elevation') }}</th>
-                <th class="py-2 pr-4 font-semibold">{{ t('screens.GPSDiagnostics.azimuth') }}</th>
-                <th class="py-2 pr-4 font-semibold">{{ t('screens.GPSDiagnostics.snr') }}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-stroke-subtle dark:divide-white/10">
-              <tr
-                v-for="row in stableSatellites"
-                :key="row.prn"
-                class="sat-row"
-                :class="{ 'sat-row-stale': row.stale }"
-              >
-                <td class="py-2 pr-4 font-medium" :class="row.used ? 'text-accent-green' : 'text-content-primary'">
-                  {{ row.prn }}
-                </td>
-                <td class="py-2 pr-4">
-                  <span :class="row.used ? 'inline-flex items-center gap-1.5 text-accent-green' : 'text-content-muted'">
-                    <span v-if="row.used" class="h-2 w-2 rounded-full bg-accent-green"></span>
-                    {{ row.used ? t('screens.GPSDiagnostics.yes') : '–' }}
-                  </span>
-                </td>
-                <td class="py-2 pr-4">{{ formatValue(row.data.elevation_degrees, t('screens.GPSDiagnostics.deg')) }}</td>
-                <td class="py-2 pr-4">{{ formatValue(row.data.azimuth_degrees, t('screens.GPSDiagnostics.deg')) }}</td>
-                <td class="py-2 pr-4">{{ formatValue(row.data.snr_db, t('screens.GPSDiagnostics.db')) }}</td>
-              </tr>
-              <tr v-if="stableSatellites.length === 0">
-                <td colspan="5" class="py-6 text-center text-content-muted">{{ t('screens.GPSDiagnostics.no_satellites_in_view_yet') }}</td>
-              </tr>
-            </tbody>
-          </table>
+      <section class="glass-card min-w-0 p-4 sm:p-5 lg:col-span-2 xl:col-span-1">
+        <div class="mb-3 flex items-start justify-between gap-3">
+          <h2 class="text-ui-section font-semibold text-content-heading">{{ t('screens.GPSDiagnostics.position') }}</h2>
+          <button
+            v-if="displayPoint"
+            type="button"
+            class="btn-secondary-xs"
+            @click="copyPosition"
+          >
+            <CopyLabel :copied="coordinatesCopied" />
+          </button>
         </div>
+        <dl class="position-list">
+          <div>
+            <dt>{{ t('screens.GPSDiagnostics.display_location') }}</dt>
+            <dd>{{ formatCoordinate(position.latitude, position.longitude) }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('screens.GPSDiagnostics.display_source_2') }}</dt>
+            <dd>{{ positionSourceLabel }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('screens.GPSDiagnostics.grid_locator') }}</dt>
+            <dd>{{ gridLocator ?? notAvailable }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('screens.GPSDiagnostics.gps_location') }}</dt>
+            <dd>{{ formatCoordinate(gpsPosition.latitude, gpsPosition.longitude) }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('screens.GPSDiagnostics.manual_location') }}</dt>
+            <dd>{{ manualPosition ? formatCoordinate(manualPosition.latitude, manualPosition.longitude) : notAvailable }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('screens.GPSDiagnostics.policy_2') }}</dt>
+            <dd>{{ policyLabel ?? notAvailable }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('screens.GPSDiagnostics.fix') }}</dt>
+            <dd>{{ [fixTypeLabel, fixQualityLabel].filter(Boolean).join(' · ') || notAvailable }}</dd>
+          </div>
+        </dl>
       </section>
     </div>
 
-    <!-- ══════════════════════ DETAILS TAB ═══════════════════════════════════ -->
-    <div v-show="activeTab === 'details'">
+    <!-- ══════════════════════ SATELLITES ════════════════════════════════════ -->
+    <div
+      v-show="activeTab === 'satellites'"
+      id="gps-panel-satellites"
+      role="tabpanel"
+      aria-labelledby="gps-tab-satellites"
+    >
+      <section class="glass-card p-4 sm:p-5">
+        <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-ui-section font-semibold text-content-heading">{{ t('screens.GPSDiagnostics.satellites_in_view') }}</h2>
+          <p class="text-ui-caption text-content-muted">
+            {{ t('screens.GPSDiagnostics.satellites_listed_plotted', { listed: satellites.length, plotted: plottedCount }) }}
+          </p>
+        </div>
+        <table class="satellite-table">
+          <thead>
+            <tr>
+              <th scope="col">{{ t('screens.GPSDiagnostics.satellite') }}</th>
+              <th scope="col" class="satellite-optional">{{ t('screens.GPSDiagnostics.prn') }}</th>
+              <th scope="col">{{ t('screens.GPSDiagnostics.used') }}</th>
+              <th scope="col" class="text-right">
+                <span class="hidden sm:inline">{{ t('screens.GPSDiagnostics.elevation') }}</span>
+                <abbr class="sm:hidden no-underline" :title="t('screens.GPSDiagnostics.elevation')">{{ t('screens.GPSDiagnostics.elevation_short') }}</abbr>
+              </th>
+              <th scope="col" class="text-right">
+                <span class="hidden sm:inline">{{ t('screens.GPSDiagnostics.azimuth') }}</span>
+                <abbr class="sm:hidden no-underline" :title="t('screens.GPSDiagnostics.azimuth')">{{ t('screens.GPSDiagnostics.azimuth_short') }}</abbr>
+              </th>
+              <th scope="col">{{ t('screens.GPSDiagnostics.signal') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="satellite in satellites"
+              :key="satellite.key"
+              :class="{ 'satellite-row-selected': satellite.key === selectedKey }"
+              :style="{ '--gnss-color': CONSTELLATION_COLOR[satellite.constellation] }"
+            >
+              <th scope="row">
+                <button
+                  type="button"
+                  class="satellite-name"
+                  :aria-pressed="satellite.key === selectedKey"
+                  @click="toggleSelected(satellite.key)"
+                >
+                  <span
+                    class="key-mark"
+                    :class="{ 'key-mark-filled': satellite.used === true, 'key-mark-dashed': satellite.used === null }"
+                    aria-hidden="true"
+                  ></span>
+                  <span class="font-semibold text-content-primary tabular-nums">{{ satellite.label }}</span>
+                  <span class="satellite-optional text-content-muted">{{ CONSTELLATIONS[satellite.constellation].name }}</span>
+                </button>
+              </th>
+              <td class="satellite-optional tabular-nums">{{ satellite.prn }}</td>
+              <td>
+                <Check v-if="satellite.used === true" class="satellite-used w-4 h-4" aria-hidden="true" />
+                <span v-else aria-hidden="true">{{ satellite.used === null ? '?' : '–' }}</span>
+                <span class="sr-only">{{ membershipText(satellite.used) }}</span>
+              </td>
+              <td class="text-right tabular-nums">{{ degreesText(satellite.elevation) }}</td>
+              <td class="text-right tabular-nums">{{ degreesText(satellite.azimuth) }}</td>
+              <td>
+                <span class="satellite-signal">
+                  <span class="satellite-signal-bar" aria-hidden="true">
+                    <span :style="{ width: `${signalFraction(satellite.snr) * 100}%` }"></span>
+                  </span>
+                  <span class="tabular-nums">{{ satellite.snr === null ? '–' : formatNumber(satellite.snr, 0) }}</span>
+                </span>
+              </td>
+            </tr>
+            <tr v-if="satellites.length === 0">
+              <td colspan="6" class="py-6 text-center text-content-muted">{{ t('screens.GPSDiagnostics.no_satellites_in_view_yet') }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="mt-3 text-ui-caption text-content-muted">{{ t('screens.GPSDiagnostics.signal_unit_note') }}</p>
+      </section>
+    </div>
 
-      <!-- Accordion detail groups -->
-      <div class="space-y-2">
-        <div
-          v-for="group in stableDetailGroups"
-          :key="group.id"
-          class="glass-card overflow-hidden"
-        >
+    <!-- ══════════════════════ DETAILS ═══════════════════════════════════════ -->
+    <div
+      v-show="activeTab === 'details'"
+      id="gps-panel-details"
+      role="tabpanel"
+      aria-labelledby="gps-tab-details"
+      class="space-y-2"
+    >
+      <div v-for="group in detailGroups" :key="group.id" class="glass-card overflow-hidden">
+        <h2>
           <button
+            :id="`gps-group-${group.id}`"
             type="button"
             class="accordion-header"
+            :aria-expanded="openGroups.has(group.id)"
+            :aria-controls="`gps-group-panel-${group.id}`"
             @click="toggleGroup(group.id)"
           >
             <span class="font-semibold text-content-heading">{{ group.title }}</span>
-            <svg
-              class="accordion-chevron"
-              :class="{ 'accordion-chevron-open': openGroups.has(group.id) }"
-              xmlns="http://www.w3.org/2000/svg"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <polyline points="6 9 12 15 18 9"></polyline>
-            </svg>
+            <ChevronDown class="accordion-chevron w-4 h-4" :class="{ 'accordion-chevron-open': openGroups.has(group.id) }" aria-hidden="true" />
           </button>
-          <div v-if="openGroups.has(group.id)" class="accordion-body">
-            <div class="grid grid-cols-[minmax(110px,0.75fr)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-              <template v-for="row in group.rows" :key="`${group.title}-${row[0]}`">
-                <div class="text-content-muted">{{ row[0] }}</div>
-                <div class="break-words font-medium text-content-primary">{{ formatValue(row[1], row[2]) }}</div>
-              </template>
-            </div>
-          </div>
+        </h2>
+        <div
+          v-if="openGroups.has(group.id)"
+          :id="`gps-group-panel-${group.id}`"
+          role="region"
+          :aria-labelledby="`gps-group-${group.id}`"
+          class="accordion-body"
+        >
+          <dl class="detail-list">
+            <template v-for="(row, index) in group.rows" :key="`${group.id}-${index}`">
+              <dt>{{ row[0] }}</dt>
+              <dd>{{ formatValue(row[1], row[2]) }}</dd>
+            </template>
+          </dl>
         </div>
       </div>
 
-      <!-- NMEA sentences (collapsed by default) -->
       <section class="glass-card overflow-hidden">
-        <button
-          type="button"
-          class="accordion-header"
-          @click="toggleGroup('__nmea__')"
-        >
-          <span class="font-semibold text-content-heading">{{ t('screens.GPSDiagnostics.recent_nmea_sentences') }}</span>
-          <svg
-            class="accordion-chevron"
-            :class="{ 'accordion-chevron-open': openGroups.has('__nmea__') }"
-            xmlns="http://www.w3.org/2000/svg"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
+        <h2>
+          <button
+            id="gps-group-sentences"
+            type="button"
+            class="accordion-header"
+            :aria-expanded="openGroups.has('sentences')"
+            aria-controls="gps-group-panel-sentences"
+            @click="toggleGroup('sentences')"
           >
-            <polyline points="6 9 12 15 18 9"></polyline>
-          </svg>
-        </button>
-        <div v-if="openGroups.has('__nmea__')" class="accordion-body">
-          <div class="overflow-x-auto">
-            <table class="w-full min-w-[760px] text-left text-sm">
-              <thead class="border-b border-stroke-subtle text-xs uppercase text-content-muted">
-                <tr>
-                  <th class="py-2 pr-4 font-semibold">{{ t('screens.GPSDiagnostics.timestamp') }}</th>
-                  <th class="py-2 pr-4 font-semibold">{{ t('screens.GPSDiagnostics.type') }}</th>
-                  <th class="py-2 pr-4 font-semibold">{{ t('screens.GPSDiagnostics.sentence') }}</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-stroke-subtle dark:divide-white/10">
-                <tr v-for="sentence in recentSentences" :key="`${sentence.timestamp}-${sentence.sentence}`">
-                  <td class="py-2 pr-4 whitespace-nowrap">{{ formatValue(sentence.timestamp) }}</td>
-                  <td class="py-2 pr-4">{{ formatValue(sentence.sentence_type) }}</td>
-                  <td class="py-2 pr-4 font-mono text-xs">{{ formatValue(sentence.sentence) }}</td>
-                </tr>
-                <tr v-if="recentSentences.length === 0">
-                  <td colspan="3" class="py-6 text-center text-content-muted">{{ t('screens.GPSDiagnostics.no_nmea_sentences_captured_yet') }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+            <span class="font-semibold text-content-heading">{{ t('screens.GPSDiagnostics.recent_nmea_sentences') }}</span>
+            <ChevronDown class="accordion-chevron w-4 h-4" :class="{ 'accordion-chevron-open': openGroups.has('sentences') }" aria-hidden="true" />
+          </button>
+        </h2>
+        <div
+          v-if="openGroups.has('sentences')"
+          id="gps-group-panel-sentences"
+          role="region"
+          aria-labelledby="gps-group-sentences"
+          class="accordion-body"
+        >
+          <ol v-if="recentSentences.length" class="sentence-log">
+            <li v-for="(sentence, index) in recentSentences" :key="`${sentence.timestamp}-${index}`">
+              <span class="sentence-time">{{ sentenceClock(sentence.timestamp) }}</span>
+              <span class="pill-neutral">{{ sentence.sentence_type ?? '?' }}</span>
+              <code class="sentence-text">{{ sentence.sentence }}</code>
+            </li>
+          </ol>
+          <p v-else class="py-4 text-center text-ui-label text-content-muted">{{ t('screens.GPSDiagnostics.no_nmea_sentences_captured_yet') }}</p>
         </div>
       </section>
 
-      <!-- Raw snapshot (collapsed by default) -->
-      <section class="glass-card p-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <h2 class="text-lg font-semibold text-content-heading">{{ t('screens.GPSDiagnostics.raw_snapshot') }}</h2>
+      <section class="glass-card overflow-hidden">
+        <h2>
           <button
+            id="gps-group-raw"
             type="button"
-            class="rounded-[10px] border border-stroke-subtle dark:border-white/opacity-light bg-surface dark:bg-white/opacity-light px-3 py-1.5 text-xs font-semibold text-content-primary hover:bg-white dark:hover:bg-white/opacity-medium"
-            @click="showRawSnapshot = !showRawSnapshot"
+            class="accordion-header"
+            :aria-expanded="openGroups.has('raw')"
+            aria-controls="gps-group-panel-raw"
+            @click="toggleGroup('raw')"
           >
-            {{ showRawSnapshot ? t('screens.GPSDiagnostics.hide') : t('screens.GPSDiagnostics.show') }}
+            <span class="font-semibold text-content-heading">{{ t('screens.GPSDiagnostics.raw_snapshot') }}</span>
+            <ChevronDown class="accordion-chevron w-4 h-4" :class="{ 'accordion-chevron-open': openGroups.has('raw') }" aria-hidden="true" />
           </button>
-        </div>
-        <pre
-          v-if="showRawSnapshot"
-          class="mt-4 max-h-[440px] overflow-auto rounded-[10px] border border-stroke-subtle bg-background-soft p-4 text-xs text-content-primary dark:border-white/opacity-light dark:bg-black/opacity-medium dark:text-on-dark"
-          >{{ rawSnapshot }}</pre
+        </h2>
+        <div
+          v-if="openGroups.has('raw')"
+          id="gps-group-panel-raw"
+          role="region"
+          aria-labelledby="gps-group-raw"
+          class="accordion-body"
         >
+          <div class="mb-2 flex justify-end">
+            <button type="button" class="btn-secondary-xs" @click="copyRaw(rawSnapshot)">
+              <CopyLabel :copied="rawCopied" />
+            </button>
+          </div>
+          <pre
+            class="max-h-[440px] overflow-auto rounded-[10px] border border-stroke-subtle bg-background-soft p-4 text-xs text-content-primary dark:border-white/opacity-light dark:bg-black/opacity-medium dark:text-on-dark"
+            tabindex="0"
+          >{{ rawSnapshot }}</pre>
+        </div>
       </section>
     </div>
-
   </div>
 </template>
 
 <style scoped>
-.screen-mobile-page { min-width: 0; max-width: 100%; }
-.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
-@media (max-width: 639px) {
-  .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
-  .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }
-  .screen-mobile-page :is(input, select, textarea) { min-width: 0; max-width: 100%; }
-  .screen-mobile-page .overflow-x-auto { max-height: 68dvh; overflow: auto; overscroll-behavior: contain; }
-  .screen-mobile-page label:has(input[type='checkbox']) { min-height: 44px; }
-  .screen-mobile-dialog { max-width: 100%; }
+.screen-mobile-page {
+  min-width: 0;
+  max-width: 100%;
 }
 
-.globe-stage {
-  position: relative;
-  min-height: 330px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 10px;
-  background:
-    radial-gradient(
-      circle at 50% 46%,
-      color-mix(in srgb, var(--color-primary) 24%, transparent),
-      transparent 34%
-    ),
-    radial-gradient(
-      circle at 48% 50%,
-      color-mix(in srgb, var(--color-surface) 14%, transparent),
-      transparent 20%
-    ),
-    linear-gradient(145deg, var(--color-background-soft), var(--color-background));
-  overflow: hidden;
-  cursor: grab;
-  touch-action: none;
-}
-
-.globe-stage:active {
-  cursor: grabbing;
-}
-
-.globe-stage canvas {
-  display: block;
-  width: 100%;
-  height: 330px;
-}
-
-.globe-tooltip {
-  position: absolute;
-  z-index: 2;
-  min-width: 154px;
-  border: 1px solid var(--color-glass-border);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--color-surface-elevated) 92%, transparent);
-  color: var(--color-heading);
-  padding: 10px 11px;
-  box-shadow: var(--color-glass-shadow);
-  pointer-events: none;
-  transform: translate(-50%, calc(-100% - 22px));
-}
-
-.tooltip-title {
-  color: var(--color-accent-green);
-  font-size: 0.82rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.tooltip-grid {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 10px;
-  margin-top: 7px;
-  font-size: 0.78rem;
-}
-
-.tooltip-key {
-  color: var(--color-text-muted);
-}
-
-.tooltip-value {
-  color: var(--color-heading);
-  font-weight: 700;
-  text-align: right;
-}
-
-.globe-fallback {
-  position: absolute;
-  inset: 0;
-  padding: 18px;
-}
-
-.fallback-sky {
-  position: relative;
-  width: min(250px, 72vw);
-  aspect-ratio: 1;
-  margin: 0 auto;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 34%, var(--color-border-subtle));
-  border-radius: 50%;
-  background:
-    radial-gradient(
-      circle,
-      color-mix(in srgb, var(--color-primary) 18%, transparent) 0 2px,
-      transparent 3px
-    ),
-    repeating-radial-gradient(
-      circle,
-      transparent 0 31%,
-      color-mix(in srgb, var(--color-border) 70%, transparent) 31.5% 32%,
-      transparent 32.5% 49%
-    ),
-    linear-gradient(
-      90deg,
-      transparent 49.7%,
-      color-mix(in srgb, var(--color-border) 78%, transparent) 49.7% 50.3%,
-      transparent 50.3%
-    ),
-    linear-gradient(
-      0deg,
-      transparent 49.7%,
-      color-mix(in srgb, var(--color-border) 78%, transparent) 49.7% 50.3%,
-      transparent 50.3%
-    );
-}
-
-.fallback-sat {
-  position: absolute;
-  width: var(--size);
-  height: var(--size);
+/* ── Stream badge ─────────────────────────────────────────────────────────── */
+.stream-dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  margin-right: 0.375rem;
   border-radius: 999px;
-  background: var(--color-primary);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--color-primary) 70%, transparent);
-  transform: translate(-50%, -50%);
+  background: currentColor;
 }
 
-.fallback-sat-used {
-  background: var(--color-accent-green);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--color-accent-green) 70%, transparent);
+.stream-dot-live {
+  animation: stream-pulse 2s ease-in-out infinite;
 }
 
-.fallback-sat span {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 50%;
-  transform: translateX(-50%);
-  color: var(--color-text-primary);
-  font-size: 0.65rem;
-  font-weight: 700;
+@keyframes stream-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ── Globe overlay (always on the dark view into space) ───────────────────── */
+.hud-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+  background: color-mix(in srgb, black 55%, transparent);
+  color: rgba(255, 255, 255, 0.87);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
   white-space: nowrap;
 }
 
-.sky-empty {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
-  pointer-events: none;
+.hud-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  text-shadow: 0 1px 3px black;
 }
 
-.sat-row {
-  transition: opacity 0.6s ease, color 0.4s ease;
-  opacity: 1;
+.hud-coordinates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.94);
+  font-size: clamp(0.9375rem, 3.2vw, 1.25rem);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
 }
 
-.sat-row-stale {
-  opacity: 0.35;
+.hud-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.625rem;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
 }
 
-/* ── Page tabs ────────────────────────────────────────────────────────────── */
+.hud-detail > span + span::before {
+  content: '·';
+  margin-right: 0.625rem;
+  color: rgba(255, 255, 255, 0.3);
+}
+
+/* ── Key ──────────────────────────────────────────────────────────────────── */
+.key-mark {
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--gnss-color, var(--color-text-secondary));
+  border-radius: 999px;
+}
+
+.key-mark-filled {
+  background: var(--gnss-color, var(--color-text-secondary));
+}
+
+.key-mark-dashed {
+  border-style: dashed;
+}
+
+.key-swatch {
+  width: 0.75rem;
+  height: 0.1875rem;
+  border-radius: 999px;
+  background: var(--gnss-color);
+}
+
+/* ── Tabs ─────────────────────────────────────────────────────────────────── */
 .page-tabs {
   display: flex;
   gap: 2px;
+  overflow-x: auto;
   border-bottom: 1px solid var(--color-border-subtle);
-  padding-bottom: 0;
 }
 
 .page-tab {
+  flex: none;
+  min-height: 44px;
+  margin-bottom: -1px;
   padding: 8px 18px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--color-text-muted);
   font-size: 0.875rem;
   font-weight: 600;
-  color: var(--color-text-muted);
-  border-bottom: 2px solid transparent;
-  transition: color 0.18s, border-color 0.18s;
-  margin-bottom: -1px;
-  background: none;
-  border-top: none;
-  border-left: none;
-  border-right: none;
   cursor: pointer;
+  transition: color 0.18s, border-color 0.18s;
 }
 
 .page-tab:hover {
   color: var(--color-text-primary);
 }
 
+.page-tab:focus-visible,
+.accordion-header:focus-visible,
+.satellite-name:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
 .page-tab-active {
-  color: var(--color-primary);
   border-bottom-color: var(--color-primary);
+  color: var(--color-primary);
 }
 
-/* ── Inner (Globe / Table) tabs ───────────────────────────────────────────── */
-.inner-tabs {
-  display: flex;
-  gap: 2px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 8px;
-  padding: 2px;
-  background: color-mix(in srgb, var(--color-surface) 22%, transparent);
+/* ── Position card ────────────────────────────────────────────────────────── */
+.position-list {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  font-size: 0.875rem;
 }
 
-.inner-tab {
-  padding: 4px 12px;
+.position-list > div {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 0.75rem;
+}
+
+.position-list dt {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.position-list dd {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* ── Satellite table ──────────────────────────────────────────────────────── */
+.satellite-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.satellite-table thead th {
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--color-text-muted);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.satellite-table tbody th,
+.satellite-table tbody td {
+  padding: 0.375rem 0.75rem 0.375rem 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+.satellite-table tr > :last-child {
+  padding-right: 0;
+}
+
+.satellite-row-selected {
+  background: color-mix(in srgb, var(--gnss-color) 12%, transparent);
+  box-shadow: inset 2px 0 0 var(--gnss-color);
+}
+
+.satellite-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0 0.25rem;
+  border: 0;
   border-radius: 6px;
-  border: none;
   background: none;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
 }
 
-.inner-tab:hover {
-  color: var(--color-text-primary);
+.satellite-used {
+  color: var(--gnss-color);
 }
 
-.inner-tab-active {
-  background: var(--color-primary);
-  color: var(--color-heading);
+.satellite-signal {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
-/* ── Accordion ────────────────────────────────────────────────────────────── */
+.satellite-signal-bar {
+  flex: 1;
+  min-width: 2rem;
+  max-width: 9rem;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-background-mute);
+  overflow: hidden;
+}
+
+.satellite-signal-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gnss-color);
+  transition: width 0.4s ease;
+}
+
+/* ── Details ──────────────────────────────────────────────────────────────── */
 .accordion-header {
-  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 20px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 20px;
+  border: 0;
   background: none;
-  border: none;
-  cursor: pointer;
-  text-align: left;
   font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
   transition: background 0.15s;
 }
 
@@ -1700,7 +1334,7 @@ const rawSnapshot = computed(() => JSON.stringify(gps.value ?? {}, null, 2));
 }
 
 .accordion-chevron {
-  flex-shrink: 0;
+  flex: none;
   color: var(--color-text-muted);
   transition: transform 0.2s ease;
 }
@@ -1711,5 +1345,105 @@ const rawSnapshot = computed(() => JSON.stringify(gps.value ?? {}, null, 2));
 
 .accordion-body {
   padding: 0 20px 16px;
+}
+
+.detail-list {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.75fr) minmax(0, 1fr);
+  gap: 0.5rem 1rem;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.detail-list dt {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.detail-list dd {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.sentence-log {
+  display: grid;
+  gap: 0.375rem;
+  max-height: 22rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.sentence-log li {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.sentence-log .pill-neutral {
+  justify-self: start;
+}
+
+.sentence-time {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sentence-text {
+  color: var(--color-text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
+  .screen-mobile-page :is(.btn-secondary, .btn-secondary-xs) {
+    min-height: 44px;
+  }
+
+  /* Phones: drop the secondary columns so the table never scrolls sideways. */
+  .satellite-optional {
+    display: none;
+  }
+
+  .satellite-table thead th,
+  .satellite-table tbody th,
+  .satellite-table tbody td {
+    padding-right: 0.5rem;
+  }
+
+  .satellite-name {
+    min-height: 2.75rem;
+  }
+
+  .accordion-header,
+  .accordion-body {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .sentence-log li {
+    grid-template-columns: auto auto;
+  }
+
+  .sentence-text {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stream-dot-live {
+    animation: none;
+  }
+
+  .accordion-chevron,
+  .satellite-signal-bar > span {
+    transition: none;
+  }
 }
 </style>
