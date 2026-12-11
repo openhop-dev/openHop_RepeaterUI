@@ -1177,10 +1177,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="screen-mobile-page p-3 sm:p-6 space-y-4 sm:space-y-6">
+  <div class="ui-page screen-mobile-page">
     <!-- Header with Time Range Dropdown -->
-    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
-      <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary"> {{ t('screens.Statistics.statistics') }} </h1>
+    <div class="ui-page-header">
+      <h1 class="ui-page-title"> {{ t('screens.Statistics.statistics') }} </h1>
 
       <div class="flex flex-wrap items-center gap-3 sm:gap-4">
         <RadioScopeSelector v-model="radioScope" :radios="radioProfiles" />
@@ -1259,7 +1259,7 @@ onBeforeUnmount(() => {
       {{ t('screens.Statistics.value1_receptions_and_value2_transmissions_in_this_window', { value1: unattributedCounts.rx, value2: unattributedCounts.tx, value3: radioScope }) }} </p>
 
     <!-- Performance Metrics Section -->
-    <div class="glass-card rounded-[15px] p-3 sm:p-6">
+    <div class="glass-card rounded-[15px] ui-card-padding">
       <h3
         class="text-content-primary text-ui-section sm:text-ui-title font-semibold mb-3 sm:mb-4"
       > {{ t('screens.Statistics.performance_metrics') }} </h3>
@@ -1295,7 +1295,7 @@ onBeforeUnmount(() => {
     <!-- Signal Metrics Section -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 items-stretch">
       <!-- Noise Floor Over Time -->
-      <div class="glass-card rounded-[15px] p-3 sm:p-6 flex flex-col">
+      <div class="glass-card rounded-[15px] flex flex-col ui-card-padding">
         <h3
           class="text-content-primary text-ui-section sm:text-ui-title font-semibold mb-3 sm:mb-4"
         > {{ t('screens.Statistics.noise_floor_over_time') }} </h3>
@@ -1322,7 +1322,7 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Route Distribution -->
-      <div class="glass-card rounded-[15px] p-3 sm:p-6 flex flex-col">
+      <div class="glass-card rounded-[15px] flex flex-col ui-card-padding">
         <h3
           class="text-content-primary text-ui-section sm:text-ui-title font-semibold mb-3 sm:mb-4"
         > {{ t('screens.Statistics.route_distribution') }} </h3>
@@ -1370,7 +1370,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .screen-mobile-page { min-width: 0; max-width: 100%; }
-.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+.screen-mobile-dialog { overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 639px) {
   .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
   .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }

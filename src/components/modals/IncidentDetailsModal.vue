@@ -321,10 +321,10 @@ useDialogFocus(
 <template>
   <Teleport to="body">
     <Transition name="fade">
-      <div v-if="incident" class="modal-backdrop" @click="handleBackdropClick">
+      <div v-if="incident" class="modal-backdrop ui-dialog-backdrop" @click="handleBackdropClick">
         <div
           ref="dialog"
-          class="dialog-shell modal-card-glass max-w-2xl overflow-hidden"
+          class="dialog-shell modal-card-glass max-w-2xl overflow-hidden ui-dialog"
           @click.stop
           role="dialog"
           aria-modal="true"
@@ -332,9 +332,9 @@ useDialogFocus(
         >
           <!-- Header -->
           <div
-            class="bg-gradient-to-r from-accent-amber/20 to-accent-red/20 border-b border-stroke-subtle dark:border-stroke/opacity-light px-6 py-4"
+            class="bg-gradient-to-r from-accent-amber/20 to-accent-red/20 border-b border-stroke-subtle dark:border-stroke/opacity-light py-4 ui-dialog-inset"
           >
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between ui-dialog-header">
               <div class="flex items-center gap-3">
                 <div class="p-2 bg-accent-amber/opacity-medium rounded-lg">
                   <svg
@@ -352,7 +352,7 @@ useDialogFocus(
                   </svg>
                 </div>
                 <div>
-                  <h2 class="text-xl font-bold text-content-primary">
+                  <h2 class="text-content-primary ui-dialog-title">
                     {{ t('dialogs.incidentDetails.rfDegradationEvent') }}
                   </h2>
                   <p class="text-sm text-content-secondary dark:text-content-muted">
@@ -362,7 +362,7 @@ useDialogFocus(
               </div>
               <button
                 @click="emit('close')"
-                class="p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary"
+                class="p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary ui-icon-button"
                 :aria-label="t('dialogs.incidentDetails.closeAction')"
               >
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -509,7 +509,7 @@ useDialogFocus(
                       </option>
                     </select>
                     <button
-                      class="px-2 py-1 text-xs rounded-md border border-stroke-subtle text-content-secondary hover:text-content-primary hover:bg-surface-hover"
+                      class="px-2 py-1 text-xs rounded-md border border-stroke-subtle text-content-secondary hover:text-content-primary hover:bg-surface-hover ui-action-compact"
                       @click="loadNearbyPackets"
                     >
                       {{ t('dialogs.incidentDetails.refresh') }}
@@ -702,7 +702,7 @@ useDialogFocus(
 
                         <div class="md:col-span-2 md:text-right">
                           <button
-                            class="glass-card border border-stroke-subtle dark:border-stroke hover:border-primary dark:hover:border-primary rounded-lg px-2 py-1 text-[11px] text-content-primary hover:text-primary hover:bg-primary/opacity-light transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-primary/opacity-medium"
+                            class="glass-card border border-stroke-subtle dark:border-stroke hover:border-primary dark:hover:border-primary rounded-lg px-2 py-1 text-[11px] text-content-primary hover:text-primary hover:bg-primary/opacity-light transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-primary/opacity-medium ui-action-compact"
                             @click="openPacketDetails(packet)"
                           >
                             {{ t('dialogs.incidentDetails.open') }}
@@ -716,7 +716,7 @@ useDialogFocus(
             </div>
           </div>
           <!-- Footer -->
-          <div class="border-t border-stroke-subtle dark:border-stroke/opacity-light px-6 py-4">
+          <div class="border-t border-stroke-subtle dark:border-stroke/opacity-light py-4 ui-dialog-inset">
             <div class="modal-actions">
               <button type="button" class="modal-btn-primary" @click="emit('close')">
                 {{ t('dialogs.incidentDetails.close') }}
@@ -736,53 +736,6 @@ useDialogFocus(
 </template>
 
 <style scoped>
-.dialog-shell {
-  max-height: 90dvh;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.dialog-shell > :not(.dialog-scroll):not(form):not(.dialog-form) {
-  flex-shrink: 0;
-}
-.dialog-shell [data-dialog-form],
-.dialog-form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-.dialog-scroll {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  flex: 1 1 auto;
-}
-.dialog-shell button {
-  min-height: 44px;
-}
-.dialog-shell button:has(> svg:only-child) {
-  min-width: 44px;
-  flex-shrink: 0;
-}
-.dialog-shell button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-.dialog-shell .modal-actions {
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-@media (max-width: 639px) {
-  .dialog-shell {
-    padding: 1rem;
-  }
-  .dialog-shell .modal-actions > button {
-    min-width: 7rem;
-  }
-}
 
 .fade-enter-active,
 .fade-leave-active {

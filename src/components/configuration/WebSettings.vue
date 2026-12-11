@@ -1,12 +1,12 @@
 <template>
-  <div class="min-w-0 max-w-full space-y-12">
+  <div class="min-w-0 max-w-full cfg-panel">
     <!-- Page Heading -->
-    <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">
+    <div class="cfg-page-heading">
+      <div class="min-w-0 cfg-heading-copy">
+        <h2 class="cfg-section-title">
           {{ t('settings.WebSettings.webOptions') }}
-        </h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
+        </h2>
+        <p class="cfg-section-description">
           {{ t('settings.WebSettings.configureSiteIdentificationCorsPolicyAndWebFrontend') }}
         </p>
       </div>
@@ -15,10 +15,10 @@
     <!-- Frontend Switch Popup -->
     <div
       v-if="showSwitchingPopup"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 ui-dialog-backdrop"
     >
       <div
-        class="glass-card w-full max-w-md rounded-[15px] p-6 space-y-3 border border-accent-cyan/opacity-medium"
+        class="glass-card w-full max-w-md rounded-[15px] space-y-3 border border-accent-cyan/opacity-medium ui-dialog ui-dialog-padding ui-dialog-scroll"
       >
         <h4 class="text-base font-semibold text-content-primary">{{ t('settings.WebSettings.changingWebInterface') }}</h4>
         <p class="text-sm text-content-secondary dark:text-content-muted">
@@ -31,7 +31,7 @@
     <div class="cfg-section min-w-0 max-w-full">
       <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
-          <h3 class="text-lg font-semibold text-content-primary mb-1">{{ t('settings.WebSettings.siteIdentification') }}</h3>
+          <h3 class="mb-1 cfg-block-title">{{ t('settings.WebSettings.siteIdentification') }}</h3>
           <p class="text-sm text-content-secondary dark:text-content-muted">
             {{ t('settings.WebSettings.customiseTheBrowserTabTitleAndLoginPage') }}
           </p>
@@ -63,7 +63,7 @@
     <div class="cfg-section min-w-0 max-w-full">
       <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
-          <h3 class="text-lg font-semibold text-content-primary mb-1">{{ t('settings.WebSettings.corsSettings') }}</h3>
+          <h3 class="mb-1 cfg-block-title">{{ t('settings.WebSettings.corsSettings') }}</h3>
           <p class="text-sm text-content-secondary dark:text-content-muted">
             {{ t('settings.WebSettings.controlCrossOriginResourceSharingForApiAccess') }}
           </p>
@@ -108,7 +108,7 @@
     <div class="cfg-section min-w-0 max-w-full">
       <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
-          <h3 class="text-lg font-semibold text-content-primary mb-1">{{ t('settings.WebSettings.webFrontend') }}</h3>
+          <h3 class="mb-1 cfg-block-title">{{ t('settings.WebSettings.webFrontend') }}</h3>
           <p class="text-sm text-content-secondary dark:text-content-muted">
             {{ t('settings.WebSettings.chooseWhichWebInterfaceToUseAsThe') }}
             <code class="text-xs">/</code>{{ t('settings.WebSettings.applicationUiPluginsCanAlsoBeOpenedUnder') }}

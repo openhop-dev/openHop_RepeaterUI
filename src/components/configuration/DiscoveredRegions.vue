@@ -42,7 +42,7 @@ const reportedBy = (region: DiscoveredRegion) =>
   <div class="cfg-section min-w-0 max-w-full space-y-4 h-full flex flex-col">
     <div class="flex flex-col sm:flex-row items-start justify-between gap-3">
       <div class="min-w-0">
-        <h3 class="text-lg font-semibold text-content-primary">{{ t('settings.DiscoveredRegions.discoveredRegions') }}</h3>
+        <h3 class="cfg-block-title">{{ t('settings.DiscoveredRegions.discoveredRegions') }}</h3>
         <p class="text-content-secondary dark:text-content-muted text-xs mt-1">
           {{ t('settings.DiscoveredRegions.regionsNeighbouringRepeatersReportedWhenTheirScopesWere') }}
         </p>
@@ -128,7 +128,7 @@ const reportedBy = (region: DiscoveredRegion) =>
           <button
             v-else
             type="button"
-            class="min-h-11 min-w-11 max-w-full flex items-center justify-center w-6 h-6 flex-shrink-0 rounded-full text-accent-green hover:bg-accent-green/opacity-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            class="min-h-11 min-w-11 max-w-full flex items-center justify-center w-6 h-6 flex-shrink-0 rounded-full text-accent-green hover:bg-accent-green/opacity-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ui-action-compact ui-icon-button"
             :disabled="!canAdd"
             :aria-label="t('settings.DiscoveredRegions.addRegionValue', { p0: region.name })"
             :title="canAdd ? t('settings.DiscoveredRegions.addValueToTheRegionList', { p0: region.name }) : t('settings.DiscoveredRegions.clickEditSettingsFirst')"

@@ -573,18 +573,18 @@ onUnmounted(() => {
   <UnsavedChangesModal :show="showUnsavedModal" :is-saving="isSaving" :label="t('settings.LetsMeshSettings.brokerSettings')" @discard="handleDiscard" @save="handleSave" @cancel="handleCancel" />
 
   <!-- ── Main Content ───────────────────────────────────────────────────── -->
-  <div class="min-w-0 max-w-full space-y-12">
+  <div class="min-w-0 max-w-full cfg-panel">
     <!-- Page heading -->
-    <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">
+    <div class="cfg-page-heading">
+      <div class="min-w-0 cfg-heading-copy">
+        <h2 class="cfg-section-title">
           {{ t('settings.LetsMeshSettings.observerConfiguration') }}
-        </h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
+        </h2>
+        <p class="cfg-section-description">
           {{ t('settings.LetsMeshSettings.configureLetsmeshObserverSettingsMqttBrokersAndConnection') }}
         </p>
       </div>
-      <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0">
+      <div class="flex flex-wrap max-w-full items-center gap-2 cfg-heading-actions">
         <template v-if="!isGlobalEditing">
           <button
             @click="startGlobalEditing"
@@ -623,7 +623,7 @@ onUnmounted(() => {
     <!-- ── Observer Status ────────────────────────────────────────────── -->
     <div class="cfg-section min-w-0 max-w-full">
       <div class="mb-4">
-        <h3 class="text-lg font-semibold text-content-primary mb-1">{{ t('settings.LetsMeshSettings.observerStatus') }}</h3>
+        <h3 class="mb-1 cfg-block-title">{{ t('settings.LetsMeshSettings.observerStatus') }}</h3>
         <p class="text-sm text-content-secondary dark:text-content-muted">{{ t('settings.LetsMeshSettings.liveLetsmeshBrokerConnectionState') }}</p>
       </div>
 
@@ -678,7 +678,7 @@ onUnmounted(() => {
     <!-- ── Observer Setup ────────────────────────────────────────────── -->
     <div class="cfg-card p-6">
       <div class="mb-4">
-        <h3 class="text-lg font-semibold text-content-primary mb-1">{{ t('settings.LetsMeshSettings.observerSetup') }}</h3>
+        <h3 class="mb-1 cfg-block-title">{{ t('settings.LetsMeshSettings.observerSetup') }}</h3>
         <p class="text-sm text-content-secondary dark:text-content-muted">{{ t('settings.LetsMeshSettings.iataCodeStatusIntervalAndOwnerDetails') }}</p>
       </div>
 
@@ -739,7 +739,7 @@ onUnmounted(() => {
     <div class="cfg-card p-6">
       <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
-          <h3 class="text-lg font-semibold text-content-primary mb-1">{{ t('settings.LetsMeshSettings.brokerSettings2') }}</h3>
+          <h3 class="mb-1 cfg-block-title">{{ t('settings.LetsMeshSettings.brokerSettings2') }}</h3>
           <p class="text-sm text-content-secondary dark:text-content-muted">{{ t('settings.LetsMeshSettings.mqttBrokersForObserverPublishing') }}</p>
         </div>
         <div v-if="isGlobalEditing" class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0 ml-4">
@@ -794,7 +794,7 @@ onUnmounted(() => {
                         v-if="tpl.brokers.length > 1"
                         @click.stop="toggleTemplateExpansion(tpl.id)"
                         :title="expandedTemplateId === tpl.id ? t('settings.LetsMeshSettings.hideIndividualBrokers') : t('settings.LetsMeshSettings.pickIndividualBrokers')"
-                        class="flex-shrink-0 p-1 rounded hover:bg-primary/opacity-light text-content-secondary dark:text-content-muted hover:text-primary transition-colors"
+                        class="flex-shrink-0 p-1 rounded hover:bg-primary/opacity-light text-content-secondary dark:text-content-muted hover:text-primary transition-colors ui-icon-button"
                       >
                         <svg class="w-3.5 h-3.5 transition-transform" :class="expandedTemplateId === tpl.id ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
@@ -886,14 +886,14 @@ onUnmounted(() => {
             <div v-if="isGlobalEditing" class="flex items-center gap-1.5 flex-shrink-0">
               <button
                 @click="openBrokerEdit(broker)"
-                class="min-h-11 min-w-11 max-w-full px-2.5 py-1 text-xs bg-primary/opacity-medium hover:bg-primary/opacity-medium text-content-primary rounded border border-primary/opacity-heavy transition-colors"
+                class="min-h-11 min-w-11 max-w-full px-2.5 py-1 text-xs bg-primary/opacity-medium hover:bg-primary/opacity-medium text-content-primary rounded border border-primary/opacity-heavy transition-colors ui-action-compact"
               >
                 {{ t('settings.LetsMeshSettings.edit') }}
               </button>
               <button
                 @click="removeBrokerLocal(broker._id)"
                 :title="t('settings.LetsMeshSettings.remove')"
-                class="min-h-11 min-w-11 max-w-full p-1.5 rounded hover:bg-accent-red/opacity-light dark:hover:bg-accent-red/opacity-medium text-content-secondary dark:text-content-muted hover:text-accent-red dark:hover:text-accent-red transition-colors"
+                class="min-h-11 min-w-11 max-w-full p-1.5 rounded hover:bg-accent-red/opacity-light dark:hover:bg-accent-red/opacity-medium text-content-secondary dark:text-content-muted hover:text-accent-red dark:hover:text-accent-red transition-colors ui-icon-button"
               >
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -910,7 +910,7 @@ onUnmounted(() => {
     <div class="cfg-card p-6">
       <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-4 mb-4">
         <div>
-          <h3 class="text-lg font-semibold text-content-primary mb-1">{{ t('settings.LetsMeshSettings.neighbourPublishing') }}</h3>
+          <h3 class="mb-1 cfg-block-title">{{ t('settings.LetsMeshSettings.neighbourPublishing') }}</h3>
           <i18n-t tag="p" keypath="settings.LetsMeshSettings.publishingHelp" scope="global" class="text-sm text-content-secondary dark:text-content-muted">
   <template #topic><span class="font-mono text-xs">neighbors</span></template>
 </i18n-t>

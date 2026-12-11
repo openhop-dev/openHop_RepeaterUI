@@ -287,10 +287,10 @@ useDialogFocus(
       leave-active-class="transition-opacity duration-200"
       leave-to-class="opacity-0"
     >
-      <div v-if="modelValue" class="modal-backdrop" @click.self="close">
+      <div v-if="modelValue" class="modal-backdrop ui-dialog-backdrop" @click.self="close">
         <div
           ref="dialog"
-          class="dialog-shell modal-card max-w-md shadow-xl"
+          class="dialog-shell modal-card max-w-md shadow-xl ui-dialog ui-dialog-padding"
           role="dialog"
           aria-modal="true"
           :aria-label="t('dialogs.restart.defaultTitle')"
@@ -300,7 +300,7 @@ useDialogFocus(
             <div v-if="isRestarting" class="flex flex-col items-center gap-5 py-2">
               <Spinner size="lg" />
               <div class="text-center">
-                <h3 class="text-base font-semibold text-content-primary">
+                <h3 class="text-content-primary ui-dialog-title">
                   {{ t('dialogs.restart.restarting') }}
                 </h3>
                 <p class="mt-1 text-sm text-content-secondary dark:text-content-muted">
@@ -313,7 +313,7 @@ useDialogFocus(
             <div v-else-if="isValidating" class="flex flex-col items-center gap-5 py-2">
               <Spinner size="lg" />
               <div class="text-center">
-                <h3 class="text-base font-semibold text-content-primary">
+                <h3 class="text-content-primary ui-dialog-title">
                   {{ t('dialogs.restart.validatingConfiguration') }}
                 </h3>
                 <p class="mt-1 text-sm text-content-secondary dark:text-content-muted">
@@ -343,7 +343,7 @@ useDialogFocus(
                   </svg>
                 </div>
                 <div>
-                  <h3 class="text-base font-semibold text-content-primary">
+                  <h3 class="text-content-primary ui-dialog-title">
                     {{ t('dialogs.restart.serviceDidNotRestart') }}
                   </h3>
                   <p class="mt-1 text-sm text-content-secondary dark:text-content-muted">
@@ -374,7 +374,7 @@ useDialogFocus(
                   </svg>
                 </div>
                 <div>
-                  <h3 class="text-base font-semibold text-content-primary">
+                  <h3 class="text-content-primary ui-dialog-title">
                     {{ title ?? t('dialogs.restart.defaultTitle') }}
                   </h3>
                   <p class="mt-1 text-sm text-content-secondary dark:text-content-muted">
@@ -513,51 +513,4 @@ useDialogFocus(
 </template>
 
 <style scoped>
-.dialog-shell {
-  max-height: 90dvh;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.dialog-shell > :not(.dialog-scroll):not(form):not(.dialog-form) {
-  flex-shrink: 0;
-}
-.dialog-shell [data-dialog-form],
-.dialog-form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-.dialog-scroll {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  flex: 1 1 auto;
-}
-.dialog-shell button {
-  min-height: 44px;
-}
-.dialog-shell button:has(> svg:only-child) {
-  min-width: 44px;
-  flex-shrink: 0;
-}
-.dialog-shell button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-.dialog-shell .modal-actions {
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-@media (max-width: 639px) {
-  .dialog-shell {
-    padding: 1rem;
-  }
-  .dialog-shell .modal-actions > button {
-    min-width: 7rem;
-  }
-}
 </style>

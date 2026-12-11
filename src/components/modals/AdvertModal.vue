@@ -92,11 +92,11 @@ useDialogFocus(
 
 <template>
   <Teleport to="body">
-    <div v-if="showModal" class="modal-backdrop" @click.self="handleClose">
+    <div v-if="showModal" class="modal-backdrop ui-dialog-backdrop" @click.self="handleClose">
       <!-- Modal -->
       <div
         ref="dialog"
-        class="dialog-shell relative bg-white dark:bg-surface-elevated backdrop-blur-xl rounded-[20px] p-8 max-w-md w-full transform transition-all duration-300 border border-stroke-subtle dark:border-white/opacity-light"
+        class="dialog-shell relative bg-white dark:bg-surface-elevated backdrop-blur-xl rounded-[20px] max-w-md w-full transform transition-all duration-300 border border-stroke-subtle dark:border-white/opacity-light ui-dialog ui-dialog-padding"
         :class="showContent ? 'scale-100 opacity-100' : 'scale-95 opacity-0'"
         role="dialog"
         aria-modal="true"
@@ -106,7 +106,7 @@ useDialogFocus(
         <button
           v-if="!isLoading"
           @click="handleClose"
-          class="absolute top-4 right-4 text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors p-2"
+          class="absolute top-4 right-4 text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors p-2 ui-icon-button"
           :aria-label="t('dialogs.advert.closeAction')"
         >
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -122,7 +122,7 @@ useDialogFocus(
         <!-- Content -->
         <div class="text-center dialog-form">
           <!-- Title -->
-          <h2 class="text-content-primary text-xl font-semibold mb-6">
+          <h2 class="text-content-primary mb-6 ui-dialog-title">
             {{ t('dialogs.advert.sendAdvertisement') }}
           </h2>
 
@@ -313,7 +313,7 @@ useDialogFocus(
             >
               {{ t('dialogs.advert.cancel') }}
             </button>
-            <div class="w-full md:flex-1 flex flex-col gap-2">
+            <div class="w-full md:flex-1 flex flex-col gap-2 ui-dialog-actions">
               <button
                 @click="handleSend('flood')"
                 class="w-full rounded-[10px] px-4 py-3 font-medium transition-all duration-200 shadow-lg bg-primary hover:bg-primary/opacity-heavy text-background hover:shadow-primary/opacity-medium"
@@ -349,53 +349,6 @@ useDialogFocus(
 </template>
 
 <style scoped>
-.dialog-shell {
-  max-height: 90dvh;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.dialog-shell > :not(.dialog-scroll):not(form):not(.dialog-form) {
-  flex-shrink: 0;
-}
-.dialog-shell [data-dialog-form],
-.dialog-form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-.dialog-scroll {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  flex: 1 1 auto;
-}
-.dialog-shell button {
-  min-height: 44px;
-}
-.dialog-shell button:has(> svg:only-child) {
-  min-width: 44px;
-  flex-shrink: 0;
-}
-.dialog-shell button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-.dialog-shell .modal-actions {
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-@media (max-width: 639px) {
-  .dialog-shell {
-    padding: 1rem;
-  }
-  .dialog-shell .modal-actions > button {
-    min-width: 7rem;
-  }
-}
 
 /* Glass card enhancement for modal */
 .glass-card {

@@ -194,7 +194,7 @@ onUnmounted(() => {
     <button
       ref="buttonRef"
       @click="toggleMenu"
-      class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 shrink-0 p-1 rounded hover:bg-stroke-subtle dark:hover:bg-white/opacity-light transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary/opacity-heavy"
+      class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 shrink-0 p-1 rounded hover:bg-stroke-subtle dark:hover:bg-white/opacity-light transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary/opacity-heavy ui-icon-button"
       :class="{
         'bg-background-mute dark:bg-stroke/opacity-subtle text-content-primary/opacity-heavy':
           showMenu,

@@ -61,27 +61,27 @@ useDialogFocus(
   <div
     v-if="props.show"
     @click.self="emit('close')"
-    class="modal-backdrop"
+    class="modal-backdrop ui-dialog-backdrop"
   >
     <!-- Modal Content -->
     <div
       ref="dialog"
-      class="modal-card max-w-md max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]"
+      class="modal-card max-w-md overflow-y-auto [overflow-wrap:anywhere] ui-dialog ui-dialog-padding ui-dialog-scroll"
       role="alertdialog"
       aria-modal="true"
       :aria-labelledby="titleId"
       :aria-describedby="messageId"
     >
       <!-- Header -->
-      <div class="flex items-start justify-between gap-3 mb-4">
-        <h3 :id="titleId" class="text-xl font-semibold text-content-primary">
+      <div class="flex items-start justify-between gap-3 mb-4 ui-dialog-header">
+        <h3 :id="titleId" class="text-content-primary ui-dialog-title">
           {{ props.title ?? t('interface.confirmTitle') }}
         </h3>
         <button
           type="button"
           :aria-label="t('common.close')"
           @click="emit('close')"
-          class="min-h-11 min-w-11 shrink-0 text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors"
+          class="min-h-11 min-w-11 shrink-0 text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors ui-icon-button"
         >
           <svg class="w-6 h-6" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path

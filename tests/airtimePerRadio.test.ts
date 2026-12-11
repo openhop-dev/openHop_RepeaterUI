@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
+import { mount, flushPromises, enableAutoUnmount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 
 vi.mock('@/utils/streamingFetch', () => ({
@@ -27,6 +27,9 @@ import {
 } from '@/composables/useAirtimeSeries';
 
 const mockedGet = vi.mocked(streamingGet);
+
+// Unmount every chart before jsdom closes; late font-layout redraws then see no canvas.
+enableAutoUnmount(afterEach);
 
 const LOCAL_PROFILE = {
   frequency_hz: 869618000,
@@ -656,6 +659,35 @@ describe('RadioAirtimePanel crosshair', () => {
     await flushPromises();
 
     expect(tooltip()).toBeNull();
+  });
+
+  it('pins a touch tap inline, supports keyboard inspection, and leaves scroll gestures alone', async () => {
+    const wrapper = await mountPanel();
+    const canvas = wrapper.find('canvas').element;
+    const touch = async (type: string, x: number, y = 100) => {
+      const event = new PointerEvent(type, {
+        pointerType: 'touch',
+        clientX: x,
+        clientY: y,
+        bubbles: true,
+        cancelable: true,
+      });
+      canvas.dispatchEvent(event);
+      await flushPromises();
+      expect(event.defaultPrevented).toBe(false);
+    };
+    await touch('pointerdown', xForIndex(2));
+    await touch('pointerup', xForIndex(2));
+    expect(wrapper.find('[data-testid="airtime-readout"]').text()).toContain('12.75%');
+    expect(tooltip()).toBeNull();
+    await wrapper.find('input[type="range"]').setValue('4');
+    expect(wrapper.find('[data-testid="airtime-readout"]').text()).toContain('2.00%');
+    await touch('pointerdown', xForIndex(0));
+    await touch('pointermove', xForIndex(0), 150);
+    await touch('pointerup', xForIndex(0), 100);
+    expect(wrapper.find('[data-testid="airtime-readout"]').text()).toContain('2.00%');
+    await wrapper.setProps({ samples: [...readout] });
+    expect(wrapper.find('[data-testid="airtime-readout"]').exists()).toBe(false);
   });
 
   it('clears the readout when the pointer leaves', async () => {

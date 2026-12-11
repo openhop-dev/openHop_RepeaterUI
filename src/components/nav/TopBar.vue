@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, computed, defineAsyncComponent } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { Bell } from '@lucide/vue';
 import LanguageSelector from '@/components/ui/LanguageSelector.vue';
 import { useAnchoredDropdown } from '@/composables/useAnchoredDropdown';
 import ApiService from '@/utils/api';
@@ -11,6 +12,7 @@ import { CONTACT_TYPE_MAP } from '@/stores/neighbors';
 import { getUsername } from '@/utils/auth';
 import { useRouter } from 'vue-router';
 import ThemeToggle from '@/components/ThemeToggle.vue';
+import { useTheme } from '@/composables/useTheme';
 import UpdateModal from '@/components/modals/UpdateModal.vue';
 import RestartModal from '@/components/modals/RestartModal.vue';
 import ChangePasswordModal from '@/components/modals/ChangePasswordModal.vue';
@@ -32,6 +34,7 @@ const emit = defineEmits<Emits>();
 
 const router = useRouter();
 const { t, locale } = useI18n();
+const { theme, isCustomTheme, toggleTheme } = useTheme();
 const systemStore = useSystemStore();
 const neighborStore = useNeighborStore();
 const appRuntime = useAppRuntimeStore();
@@ -288,6 +291,11 @@ const showNotificationBadge = computed(
 );
 
 const radioWarning = computed(() => getRadioWarning(systemStore.stats, t));
+const mobileConnectionLabel = computed(() => t(
+  websocketStore.isConnected ? 'interface.connected'
+    : websocketStore.connectionState === 'reconnecting' ? 'interface.reconnecting'
+      : websocketStore.connectionState === 'closed' ? 'interface.connectionLost' : 'charts.connecting',
+));
 
 // Utility functions
 const getContactTypeColor = (contactType: string) => {
@@ -345,12 +353,12 @@ const toggleMobileSidebar = () => {
 </script>
 
 <template>
-  <div class="glass-card p-3 sm:p-6 mb-5 rounded-[20px] relative z-10">
-    <div class="flex justify-between items-center">
-      <div class="flex items-center gap-3">
+  <div class="topbar glass-card ui-card-padding mb-[var(--ui-section-gap)] rounded-[20px] relative z-10">
+    <div class="topbar-row flex justify-between items-center">
+      <div class="topbar-identity flex items-center gap-3">
         <button
           @click="toggleMobileSidebar"
-          class="lg:hidden topbar-icon-btn"
+          class="topbar-mobile-menu lg:hidden topbar-icon-btn ui-icon-button"
           :aria-label="t('topbar.openMenu')"
         >
           <svg
@@ -368,7 +376,14 @@ const toggleMobileSidebar = () => {
             />
           </svg>
         </button>
-        <div class="hidden sm:block">
+        <div class="topbar-mobile-identity">
+          <p class="topbar-repeater-name" :title="systemStore.nodeName">{{ systemStore.nodeName }}</p>
+          <p class="topbar-mobile-status text-content-muted">
+            <span class="topbar-connection-dot" :class="websocketStore.isConnected ? 'bg-accent-green' : 'bg-accent-amber'" aria-hidden="true"></span>
+            <span class="truncate" :title="mobileConnectionLabel">{{ mobileConnectionLabel }} · {{ t('topbar.nodes', totalTrackedNodes) }}</span>
+          </p>
+        </div>
+        <div class="topbar-desktop-only hidden sm:block">
           <h1
             class="text-content-primary text-ui-title sm:text-ui-title-lg font-bold mb-1 sm:mb-2"
           >
@@ -377,8 +392,8 @@ const toggleMobileSidebar = () => {
           <!-- <p class="text-white text-xl font-semibold">Repeater Dashboard</p> -->
         </div>
       </div>
-      <div class="flex items-center gap-3 sm:gap-4 relative">
-        <div class="text-right min-w-0 sm:min-w-[180px]">
+      <div class="topbar-actions flex items-center gap-3 sm:gap-4 relative">
+        <div class="topbar-desktop-only text-right min-w-0 sm:min-w-[180px]">
           <div v-if="loading" class="flex items-center gap-2 justify-end">
             <Spinner size="xs" />
             <p class="text-content-secondary dark:text-content-muted text-ui-caption sm:text-ui-label">
@@ -420,7 +435,7 @@ const toggleMobileSidebar = () => {
           href="https://github.com/openhop-dev/openhop_repeater/issues/new"
           target="_blank"
           rel="noopener noreferrer"
-          class="topbar-icon-btn hidden sm:flex"
+          class="topbar-desktop-only topbar-icon-btn hidden sm:flex"
           :title="t('topbar.reportBug')"
         >
           <svg
@@ -465,7 +480,7 @@ const toggleMobileSidebar = () => {
           href="/doc"
           target="_blank"
           rel="noopener noreferrer"
-          class="topbar-icon-btn hidden sm:flex"
+          class="topbar-desktop-only topbar-icon-btn hidden sm:flex"
           :title="t('topbar.apiDocs')"
         >
           <svg
@@ -487,37 +502,29 @@ const toggleMobileSidebar = () => {
           :ref="notif.triggerRef"
           @click="notif.toggle()"
           class="topbar-icon-btn relative"
+          :aria-label="t('topbar.systemStatus')"
+          :aria-expanded="notif.isOpen.value"
         >
-          <svg
-            class="w-5 h-5 text-content-secondary dark:text-content-primary"
-            viewBox="0 0 20 20"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path
-              d="M12.5 14.1667V15C12.5 16.3807 11.3807 17.5 9.99998 17.5C8.61927 17.5 7.49998 16.3807 7.49998 15V14.1667M12.5 14.1667L7.49998 14.1667M12.5 14.1667H15.8333C16.2936 14.1667 16.6666 13.7936 16.6666 13.3333V12.845C16.6666 12.624 16.5788 12.4122 16.4225 12.2559L15.9969 11.8302C15.8921 11.7255 15.8333 11.5833 15.8333 11.4351V8.33333C15.8333 8.1863 15.828 8.04045 15.817 7.89674M7.49998 14.1667L4.16665 14.1668C3.70641 14.1668 3.33331 13.7934 3.33331 13.3332V12.8451C3.33331 12.6241 3.42118 12.4124 3.57745 12.2561L4.00307 11.8299C4.10781 11.7251 4.16665 11.5835 4.16665 11.4353V8.33331C4.16665 5.11167 6.77831 2.5 9.99998 2.5C10.593 2.5 11.1653 2.58848 11.7045 2.75297M15.817 7.89674C16.8223 7.32275 17.5 6.24051 17.5 5C17.5 3.15905 16.0076 1.66666 14.1666 1.66666C13.1914 1.66666 12.3141 2.08544 11.7045 2.75297M15.817 7.89674C15.3304 8.17457 14.7671 8.33333 14.1666 8.33333C12.3257 8.33333 10.8333 6.84095 10.8333 5C10.8333 4.13425 11.1634 3.34558 11.7045 2.75297M15.817 7.89674C15.817 7.89674 15.817 7.89675 15.817 7.89674ZM11.7045 2.75297C11.7049 2.75309 11.7053 2.75321 11.7057 2.75333"
-              stroke="currentColor"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-          <span
-            v-if="notificationCount > 0"
-            class="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-[10px] leading-4 text-white text-center font-semibold bg-accent-red"
-          >
-            {{ notificationCount > 9 ? '9+' : notificationCount }}
+          <span class="relative inline-flex w-5 h-5">
+            <Bell class="w-5 h-5 text-content-secondary dark:text-content-primary" :stroke-width="1.5" aria-hidden="true" />
+            <span
+              v-if="notificationCount > 0"
+              class="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full text-[10px] leading-4 text-white text-center font-semibold bg-accent-red"
+            >
+              {{ notificationCount > 9 ? '9+' : notificationCount }}
+            </span>
+            <span
+              v-else-if="showNotificationBadge"
+              class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full"
+              :class="
+                updateInfo.isChecking || pluginUpdateInfo.isChecking
+                  ? 'bg-secondary animate-pulse'
+                  : updateInfo.hasUpdate
+                  ? 'bg-accent-red animate-pulse'
+                  : 'bg-content-muted/opacity-heavy'
+              "
+            ></span>
           </span>
-          <span
-            v-else-if="showNotificationBadge"
-            class="absolute top-2 right-2 w-2 h-2 rounded-full"
-            :class="
-              updateInfo.isChecking || pluginUpdateInfo.isChecking
-                ? 'bg-secondary animate-pulse'
-                : updateInfo.hasUpdate
-                ? 'bg-accent-red animate-pulse'
-                : 'bg-content-muted/opacity-heavy'
-            "
-          ></span>
         </button>
         <Teleport to="body">
         <div
@@ -534,7 +541,7 @@ const toggleMobileSidebar = () => {
               <button
                 @click="() => checkForUpdates()"
                 :disabled="updateInfo.isChecking"
-                class="text-xs text-primary hover:text-primary/opacity-heavy disabled:opacity-50"
+                class="text-xs text-primary hover:text-primary/opacity-heavy disabled:opacity-50 ui-action-compact"
                 :title="t('topbar.checkUpdates')"
               >
                 {{ updateInfo.isChecking ? t('topbar.checking') : t('topbar.checkUpdates') }}
@@ -543,7 +550,7 @@ const toggleMobileSidebar = () => {
               <button
                 @click="() => neighborStore.fetchAll()"
                 :disabled="loading"
-                class="text-xs text-primary hover:text-primary/opacity-heavy disabled:opacity-50"
+                class="text-xs text-primary hover:text-primary/opacity-heavy disabled:opacity-50 ui-action-compact"
               >
                 {{ loading ? t('topbar.updating') : t('topbar.refresh') }}
               </button>
@@ -571,7 +578,7 @@ const toggleMobileSidebar = () => {
                     showUpdateModal = true;
                     notif.close();
                   "
-                  class="text-xs px-3 py-1.5 rounded-lg font-medium transition-colors bg-accent-red/opacity-medium hover:bg-accent-red/opacity-medium border border-accent-red/opacity-heavy text-accent-red"
+                  class="text-xs px-3 py-1.5 rounded-lg font-medium transition-colors bg-accent-red/opacity-medium hover:bg-accent-red/opacity-medium border border-accent-red/opacity-heavy text-accent-red ui-action-compact"
                 >
                   {{ t('topbar.installUpdate') }}
                 </button>
@@ -585,7 +592,7 @@ const toggleMobileSidebar = () => {
                 <button
                   @click="checkForUpdates(true)"
                   :disabled="updateInfo.isChecking"
-                  class="text-xs text-content-muted hover:text-content-secondary disabled:opacity-50 transition-colors ml-auto"
+                  class="text-xs text-content-muted hover:text-content-secondary disabled:opacity-50 transition-colors ml-auto ui-action-compact"
                 >
                   {{ updateInfo.isChecking ? t('topbar.checking') : t('topbar.recheck') }}
                 </button>
@@ -641,14 +648,14 @@ const toggleMobileSidebar = () => {
                     showUpdateModal = true;
                     notif.close();
                   "
-                  class="text-xs bg-primary/opacity-light hover:bg-primary/opacity-medium text-primary px-3 py-1.5 rounded-lg font-medium transition-colors"
+                  class="text-xs bg-primary/opacity-light hover:bg-primary/opacity-medium text-primary px-3 py-1.5 rounded-lg font-medium transition-colors ui-action-compact"
                 >
                   {{ t('topbar.manageBranch') }}
                 </button>
                 <button
                   @click="checkForUpdates(true)"
                   :disabled="updateInfo.isChecking"
-                  class="text-xs text-content-muted hover:text-content-secondary disabled:opacity-50 transition-colors"
+                  class="text-xs text-content-muted hover:text-content-secondary disabled:opacity-50 transition-colors ui-action-compact"
                 >
                   {{ updateInfo.isChecking ? t('topbar.checking') : t('topbar.checkNow') }}
                 </button>
@@ -711,13 +718,13 @@ const toggleMobileSidebar = () => {
                 <button
                   @click="checkPluginUpdates(true)"
                   :disabled="pluginUpdateInfo.isChecking"
-                  class="text-xs text-content-muted hover:text-content-secondary disabled:opacity-50 transition-colors"
+                  class="text-xs text-content-muted hover:text-content-secondary disabled:opacity-50 transition-colors ui-action-compact"
                 >
                   {{ pluginUpdateInfo.isChecking ? t('topbar.checking') : t('topbar.recheck') }}
                 </button>
                 <button
                   @click="openPluginsPage"
-                  class="text-xs text-primary hover:text-primary/opacity-heavy transition-colors"
+                  class="text-xs text-primary hover:text-primary/opacity-heavy transition-colors ui-action-compact"
                 >
                   {{ t('topbar.openPlugins') }}
                 </button>
@@ -815,14 +822,16 @@ const toggleMobileSidebar = () => {
         </div>
 
         <!-- Theme Toggle -->
-        <ThemeToggle />
+        <div class="topbar-desktop-only"><ThemeToggle /></div>
 
         <div :ref="userMenu.wrapperRef">
           <button
             :ref="userMenu.triggerRef"
             @click="userMenu.toggle()"
-            class="topbar-icon-btn"
+            class="topbar-icon-btn ui-icon-button"
             :title="t('topbar.userMenu')"
+            :aria-label="t('topbar.userMenu')"
+            :aria-expanded="userMenu.isOpen.value"
           >
             <svg
               class="w-5 h-5 text-content-secondary dark:text-content-primary"
@@ -832,11 +841,9 @@ const toggleMobileSidebar = () => {
               stroke-width="1.5"
               xmlns="http://www.w3.org/2000/svg"
             >
-              <path
-                d="M13 3H15C16.1046 3 17 3.89543 17 5V15C17 16.1046 16.1046 17 15 17H13M8 7L4 10.5M4 10.5L8 14M4 10.5H13"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
+              <circle cx="10" cy="10" r="7.5" />
+              <circle cx="10" cy="7.5" r="2.5" />
+              <path d="M5 15.5v-1a5 5 0 0 1 10 0v1" stroke-linecap="round" />
             </svg>
           </button>
           <Teleport to="body">
@@ -852,6 +859,14 @@ const toggleMobileSidebar = () => {
               </label>
               <LanguageSelector id="interface-language" class="w-full" />
             </div>
+            <button
+              v-if="!isCustomTheme"
+              @click="toggleTheme"
+              class="topbar-mobile-theme user-menu-item w-full min-h-11 items-center gap-2.5 px-3 py-2.5 text-left text-sm text-content-primary rounded-lg transition-colors"
+            >
+              <svg class="w-4 h-4 text-content-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" stroke-linecap="round" /></svg>
+              <span>{{ t(theme === 'dark' ? 'theme.light' : 'theme.dark') }}</span>
+            </button>
             <div class="border-t border-stroke-subtle dark:border-stroke/opacity-heavy my-1 mx-2"></div>
             <button
               @click="openReleaseNotes"
@@ -982,6 +997,41 @@ const toggleMobileSidebar = () => {
 
 <style scoped>
 /* Simple z-index fix for notification dropdown */
+
+.topbar-mobile-menu,
+.topbar-mobile-identity,
+.topbar-mobile-theme { display: none; }
+
+@media (max-width: 1023px) {
+  .topbar {
+    margin-top: calc(-1 * var(--ui-page-padding));
+    margin-inline: calc(-1 * var(--ui-page-padding));
+    padding: calc(10px + var(--app-safe-area-top)) 8px 10px;
+    border-radius: 0;
+    border-width: 0 0 1px;
+    background: var(--color-surface-elevated);
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .topbar-row { gap: 8px; }
+  .topbar-identity { flex: 1; min-width: 0; gap: 8px; }
+  .topbar-mobile-menu { display: inline-flex; }
+  .topbar-mobile-identity { display: block; min-width: 0; }
+  .topbar-repeater-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+  .topbar-mobile-status { display: flex; align-items: center; gap: 5px; margin-top: 2px; font-size: 12px; }
+  .topbar-connection-dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; }
+  .topbar-actions { flex-shrink: 0; gap: 4px; }
+  .topbar-desktop-only { display: none; }
+  .topbar-icon-btn { flex-shrink: 0; background: transparent; border-radius: 12px; }
+  .topbar-mobile-theme { display: flex; }
+}
 
 .user-menu-item:hover span { text-shadow: var(--nav-hover-label-shadow); }
 .user-menu-item:hover svg  { filter: var(--nav-hover-icon-shadow); }

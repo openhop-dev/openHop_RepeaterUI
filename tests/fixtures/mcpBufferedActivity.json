@@ -1,0 +1,41 @@
+{
+  "success": true,
+  "data": {
+    "entries": [
+      {
+        "id": 1,
+        "created_at": 1796599789.561398,
+        "updated_at": 1796599789.593681,
+        "actor_id": "agent_Jr7UmFsqtSKoBG1Ynp7gUkwMuXkvzsfI",
+        "actor_name": "read_only",
+        "tool": "get_repeater_settings",
+        "targets": [
+          "repeater"
+        ],
+        "summary": [],
+        "status": "completed",
+        "saved": null,
+        "applied": null,
+        "scheduled": null,
+        "restart_required": false,
+        "error_code": null,
+        "kind": "read",
+        "actor_verified": true,
+        "recording_state": "pending"
+      }
+    ],
+    "has_more": false,
+    "next_before_id": null,
+    "recording": {
+      "available": true,
+      "unconfirmed_requests": 0,
+      "basis": "current-listener",
+      "buffered": true,
+      "pending_requests": 1,
+      "flush_interval_seconds": 30.0,
+      "oldest_pending_age_seconds": 0.048116363999724854,
+      "failure_code": null,
+      "generation": "3cf9550bfd2f4d668528700d472719dd"
+    }
+  }
+}

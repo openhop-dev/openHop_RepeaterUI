@@ -18,6 +18,7 @@ const { radios: configuredRadios } = useMultiRadioConfig();
 // A Fabric bridge draws one airtime graph per radio, which needs the full row;
 // Packet Types then takes its own row underneath.
 const isFabricBridge = computed(() => configuredRadios.value.length > 1);
+const chartHours = ref(24);
 const pluginManagerUnavailable = ref(false);
 const pluginManagerIssue = ref<string | null>(null);
 const checkingPluginManager = ref(false);
@@ -52,24 +53,37 @@ onMounted(() => {
 </script>
 
 <template>
-  <div>
+  <div class="ui-page">
     <div
       v-if="pluginManagerUnavailable"
-      class="mb-4 rounded-[15px] border border-accent-amber/opacity-medium bg-accent-amber/opacity-light p-4 text-sm text-content-primary shadow-sm"
+      class="rounded-[15px] border border-accent-amber/opacity-medium bg-accent-amber/opacity-light p-4 text-sm text-content-primary shadow-sm"
       role="alert"
     >
       <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p class="font-semibold text-accent-amber">{{ t('dashboard.pluginUnavailable') }}</p>
-          <i18n-t keypath="dashboard.pluginExplanation" tag="p" class="mt-1 text-content-secondary dark:text-content-muted">
+          <i18n-t
+            keypath="dashboard.pluginExplanation"
+            tag="p"
+            class="mt-1 text-content-secondary dark:text-content-muted"
+          >
             <template #service><code class="mx-1">openhop-plugin-manager</code></template>
           </i18n-t>
-          <i18n-t keypath="dashboard.pluginFix" tag="p" class="mt-2 text-content-secondary dark:text-content-muted">
+          <i18n-t
+            keypath="dashboard.pluginFix"
+            tag="p"
+            class="mt-2 text-content-secondary dark:text-content-muted"
+          >
             <template #command>
-              <code class="mx-1 rounded bg-black/10 px-1.5 py-0.5 text-content-primary dark:bg-white/10">{{ pluginManagerFixCommand }}</code>
+              <code
+                class="mx-1 rounded bg-black/10 px-1.5 py-0.5 text-content-primary dark:bg-white/10"
+                >{{ pluginManagerFixCommand }}</code
+              >
             </template>
           </i18n-t>
-          <p class="mt-2 text-content-secondary dark:text-content-muted">{{ t('dashboard.pluginCheckout') }}</p>
+          <p class="mt-2 text-content-secondary dark:text-content-muted">
+            {{ t('dashboard.pluginCheckout') }}
+          </p>
           <pre
             class="mt-2 rounded bg-black/10 px-3 py-2 text-xs leading-5 text-content-primary dark:bg-white/10 whitespace-pre-wrap overflow-x-auto"
           >
@@ -99,15 +113,39 @@ sudo ./manage.sh upgrade
     <!-- Stats Cards -->
     <StatsCards />
 
-    <!-- Charts Row -->
-    <div v-if="isFabricBridge" class="mb-2 flex flex-col gap-4">
-      <AirtimeUtilizationChart />
-      <PacketTypesChart />
-    </div>
-    <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-2">
-      <AirtimeUtilizationChart />
-      <PacketTypesChart />
-    </div>
+    <!-- One range applies to both charts; packet types cover all radios. -->
+    <section class="flex flex-col gap-3" :aria-label="t('charts.activity')">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-base font-semibold text-content-primary">{{ t('charts.activity') }}</h2>
+        <div
+          class="inline-flex rounded-lg border border-stroke-subtle bg-surface p-1"
+          role="group"
+          :aria-label="t('charts.range')"
+        >
+          <button
+            v-for="hours in [1, 6, 24]"
+            :key="hours"
+            type="button"
+            class="min-h-11 min-w-14 rounded-md px-3 text-sm font-medium"
+            :class="chartHours === hours ? 'bg-primary/10 text-primary' : 'text-content-secondary'"
+            :aria-pressed="chartHours === hours"
+            @click="chartHours = hours"
+          >
+            {{ t('charts.hours', { hours }) }}
+          </button>
+        </div>
+      </div>
+      <div
+        :class="
+          isFabricBridge
+            ? 'flex flex-col gap-4 sm:gap-6'
+            : 'grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6'
+        "
+      >
+        <AirtimeUtilizationChart :hours="chartHours" />
+        <PacketTypesChart :hours="chartHours" />
+      </div>
+    </section>
 
     <!-- Packet Table -->
     <PacketTable />

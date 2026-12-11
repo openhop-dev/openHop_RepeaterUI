@@ -67,7 +67,7 @@ onMounted(() => {
 
 <template>
   <div
-    class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7 gap-2 sm:gap-3 xl:gap-4 mb-5 stats-cards-container"
+    class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7 gap-2 sm:gap-3 xl:gap-4 stats-cards-container"
   >
     <!-- Up Time -->
     <ChartSparkline

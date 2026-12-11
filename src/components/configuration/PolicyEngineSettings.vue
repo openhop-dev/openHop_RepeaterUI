@@ -1326,17 +1326,17 @@ onMounted(loadPolicy);
     @cancel="handleCancel"
   />
 
-  <div class="space-y-6">
-    <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">
+  <div class="cfg-panel">
+    <div class="cfg-page-heading">
+      <div class="min-w-0 cfg-heading-copy">
+        <h2 class="cfg-section-title">
           {{ t('settings.PolicyEngineSettings.policyEngine') }}
-        </h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
+        </h2>
+        <p class="cfg-section-description">
           {{ t('settings.PolicyEngineSettings.policyAndObjectManagementWithChainedRuleConditions') }}
         </p>
       </div>
-      <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0">
+      <div class="flex flex-wrap max-w-full items-center gap-2 cfg-heading-actions">
         <button
           v-if="!isEditing"
           class="min-h-11 min-w-11 max-w-full cfg-btn-primary"
@@ -1384,7 +1384,7 @@ onMounted(loadPolicy);
       <div class="cfg-section min-w-0 max-w-full">
         <div class="flex flex-wrap items-center gap-2">
           <button
-            class="min-h-11 min-w-11 max-w-full px-3 py-1.5 text-xs sm:text-sm rounded-md border transition-colors"
+            class="min-h-11 min-w-11 max-w-full px-3 py-1.5 text-xs sm:text-sm rounded-md border transition-colors ui-action-compact"
             :class="activeView === 'policy'
               ? 'border-primary/opacity-heavy text-primary bg-primary/opacity-light'
               : 'border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary'"
@@ -1393,7 +1393,7 @@ onMounted(loadPolicy);
             {{ t('settings.PolicyEngineSettings.policy') }}
           </button>
           <button
-            class="min-h-11 min-w-11 max-w-full px-3 py-1.5 text-xs sm:text-sm rounded-md border transition-colors"
+            class="min-h-11 min-w-11 max-w-full px-3 py-1.5 text-xs sm:text-sm rounded-md border transition-colors ui-action-compact"
             :class="activeView === 'objects'
               ? 'border-primary/opacity-heavy text-primary bg-primary/opacity-light'
               : 'border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary'"
@@ -1437,9 +1437,9 @@ onMounted(loadPolicy);
             <div class="flex flex-wrap items-center justify-between gap-2">
               <label class="cfg-label">{{ t('settings.PolicyEngineSettings.policyRules') }}</label>
               <div class="flex flex-wrap items-center gap-2">
-                <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs" :disabled="!isEditing || saving" @click="openAddRuleModal">{{ t('settings.PolicyEngineSettings.addRule') }}</button>
+                <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs ui-action-compact" :disabled="!isEditing || saving" @click="openAddRuleModal">{{ t('settings.PolicyEngineSettings.addRule') }}</button>
                 <button
-                  class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs"
+                  class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs ui-action-compact"
                   :disabled="saving"
                   @click="useAdvancedJson = !useAdvancedJson"
                 >
@@ -1495,10 +1495,10 @@ onMounted(loadPolicy);
                     </td>
                     <td class="px-3 py-3 text-right">
                       <div class="inline-flex flex-wrap items-center justify-end gap-1">
-                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1" :disabled="!isEditing || saving" @click="moveRule(idx, -1)">▲</button>
-                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1" :disabled="!isEditing || saving" @click="moveRule(idx, 1)">▼</button>
-                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1" :disabled="!isEditing || saving" @click="openEditRuleModal(idx)">{{ t('settings.PolicyEngineSettings.edit') }}</button>
-                        <button class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light disabled:opacity-40" :disabled="!isEditing || saving" @click="removeRule(idx)">{{ t('settings.PolicyEngineSettings.del') }}</button>
+                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1 ui-action-compact" :disabled="!isEditing || saving" @click="moveRule(idx, -1)">▲</button>
+                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1 ui-action-compact" :disabled="!isEditing || saving" @click="moveRule(idx, 1)">▼</button>
+                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1 ui-action-compact" :disabled="!isEditing || saving" @click="openEditRuleModal(idx)">{{ t('settings.PolicyEngineSettings.edit') }}</button>
+                        <button class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light disabled:opacity-40 ui-action-compact" :disabled="!isEditing || saving" @click="removeRule(idx)">{{ t('settings.PolicyEngineSettings.del') }}</button>
                       </div>
                     </td>
                   </tr>
@@ -1524,7 +1524,7 @@ onMounted(loadPolicy);
                 placeholder='[{"id":1,"if":{"all":[{"field":"hop_count","op":"greater_than","value":4}]},"then":{"action":"drop"}}]'
               />
               <div class="flex justify-end">
-                <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs" :disabled="!isEditing || saving" @click="syncUiFromRulesJson">{{ t('settings.PolicyEngineSettings.applyJsonToTable') }}</button>
+                <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs ui-action-compact" :disabled="!isEditing || saving" @click="syncUiFromRulesJson">{{ t('settings.PolicyEngineSettings.applyJsonToTable') }}</button>
               </div>
             </div>
           </div>
@@ -1539,7 +1539,7 @@ onMounted(loadPolicy);
         <div class="cfg-section min-w-0 max-w-full">
           <div class="flex flex-wrap items-center gap-2">
             <button
-              class="min-h-11 min-w-11 max-w-full px-3 py-1.5 text-xs sm:text-sm rounded-md border transition-colors"
+              class="min-h-11 min-w-11 max-w-full px-3 py-1.5 text-xs sm:text-sm rounded-md border transition-colors ui-action-compact"
               :class="objectKind === 'channel_hashes'
                 ? 'border-primary/opacity-heavy text-primary bg-primary/opacity-light'
                 : 'border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted'"
@@ -1548,7 +1548,7 @@ onMounted(loadPolicy);
               {{ t('settings.PolicyEngineSettings.channelHashGroups') }}
             </button>
             <button
-              class="min-h-11 min-w-11 max-w-full px-3 py-1.5 text-xs sm:text-sm rounded-md border transition-colors"
+              class="min-h-11 min-w-11 max-w-full px-3 py-1.5 text-xs sm:text-sm rounded-md border transition-colors ui-action-compact"
               :class="objectKind === 'pubkeys'
                 ? 'border-primary/opacity-heavy text-primary bg-primary/opacity-light'
                 : 'border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted'"
@@ -1607,7 +1607,7 @@ onMounted(loadPolicy);
               </h4>
               <button
                 v-if="selectedGroup"
-                class="min-h-11 min-w-11 max-w-full text-xs px-2.5 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light"
+                class="min-h-11 min-w-11 max-w-full text-xs px-2.5 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light ui-action-compact"
                 :disabled="!isEditing || saving"
                 @click="deleteGroup(selectedGroup.id)"
               >
@@ -1630,7 +1630,7 @@ onMounted(loadPolicy);
                     <td class="px-3 py-2 font-mono text-xs text-content-secondary">{{ entry.value }}</td>
                     <td class="px-3 py-2 text-right">
                       <button
-                        class="min-h-11 min-w-11 max-w-full text-xs px-2.5 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light"
+                        class="min-h-11 min-w-11 max-w-full text-xs px-2.5 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light ui-action-compact"
                         :disabled="!isEditing || saving"
                         @click="removeEntry(entry.id)"
                       >
@@ -1669,29 +1669,29 @@ onMounted(loadPolicy);
 
     <div
       v-if="showRuleModal && ruleDraft"
-      class="modal-backdrop"
+      class="modal-backdrop ui-dialog-backdrop"
       @click.self="closeRuleModal"
     >
-      <div class="bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] p-5 max-w-5xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl space-y-4">
+      <div class="bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] max-w-5xl w-full overflow-y-auto shadow-2xl space-y-4 ui-dialog ui-dialog-padding ui-dialog-scroll">
         <div class="flex items-start justify-between gap-3">
           <div>
-            <h3 class="text-lg font-semibold text-content-primary">
+            <h3 class="text-content-primary ui-dialog-title">
               {{ editingRuleIndex === null ? t('settings.PolicyEngineSettings.addPolicyRule') : t('settings.PolicyEngineSettings.editPolicyRule') }}
             </h3>
             <p class="text-xs text-content-muted mt-1">
               {{ t('settings.PolicyEngineSettings.chooseMatchLogicThenAddOneOrMore') }} {{ ruleDraft.matchMode === 'all' ? t('settings.PolicyEngineSettings.all') : t('settings.PolicyEngineSettings.any') }} {{ t('settings.PolicyEngineSettings.conditionsMustMatch') }}
             </p>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2 ui-dialog-actions">
             <button
-              class="min-h-11 min-w-11 max-w-full w-7 h-7 rounded-full border border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary hover:bg-background-mute dark:hover:bg-white/opacity-light text-sm font-semibold"
+              class="min-h-11 min-w-11 max-w-full w-7 h-7 rounded-full border border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary hover:bg-background-mute dark:hover:bg-white/opacity-light text-sm font-semibold ui-action-compact"
               :class="showLogicMatrix ? 'bg-primary/opacity-light text-primary border-primary/opacity-heavy' : ''"
               :title="t('settings.PolicyEngineSettings.matchFieldLogicMatrix')"
               @click="showLogicMatrix = !showLogicMatrix"
             >
               i
             </button>
-            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs" @click="closeRuleModal">{{ t('settings.PolicyEngineSettings.close') }}</button>
+            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs ui-action-compact" @click="closeRuleModal">{{ t('settings.PolicyEngineSettings.close') }}</button>
           </div>
         </div>
 
@@ -1701,7 +1701,7 @@ onMounted(loadPolicy);
         >
           <div class="flex items-center justify-between">
             <h4 class="text-sm font-semibold text-content-primary">{{ t('settings.PolicyEngineSettings.matchFieldLogicMatrix') }}</h4>
-            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs" @click="showLogicMatrix = false">{{ t('settings.PolicyEngineSettings.hide') }}</button>
+            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs ui-action-compact" @click="showLogicMatrix = false">{{ t('settings.PolicyEngineSettings.hide') }}</button>
           </div>
           <div class="min-w-0 max-w-full overflow-x-auto rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium">
             <table class="w-full min-w-[840px] text-xs">
@@ -1757,7 +1757,7 @@ onMounted(loadPolicy);
         <div class="space-y-2">
           <div class="flex items-center justify-between">
             <h4 class="text-sm font-semibold text-content-primary">{{ t('settings.PolicyEngineSettings.conditions') }}</h4>
-            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs" @click="addDraftCondition">{{ t('settings.PolicyEngineSettings.addCondition') }}</button>
+            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs ui-action-compact" @click="addDraftCondition">{{ t('settings.PolicyEngineSettings.addCondition') }}</button>
           </div>
 
           <div
@@ -1796,7 +1796,7 @@ onMounted(loadPolicy);
                     <button
                       type="button"
                       draggable="true"
-                      class="min-h-11 min-w-11 max-w-full h-8 w-8 inline-flex items-center justify-center rounded border border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted hover:bg-background-mute dark:hover:bg-white/opacity-light cursor-grab active:cursor-grabbing"
+                      class="min-h-11 min-w-11 max-w-full h-8 w-8 inline-flex items-center justify-center rounded border border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted hover:bg-background-mute dark:hover:bg-white/opacity-light cursor-grab active:cursor-grabbing ui-action-compact"
                       :title="t('settings.PolicyEngineSettings.dragToReorder')"
                       @dragstart="onConditionDragStart(cIdx, $event)"
                       @dragend="onConditionDragEnd"
@@ -1849,7 +1849,7 @@ onMounted(loadPolicy);
                       <textarea
                         v-if="useMultilineLiteralInput(cond)"
                         v-model="cond.value"
-                        class="cfg-input min-h-11 min-h-[72px] text-xs font-mono py-2"
+                        class="cfg-input min-h-11 min-h-[72px] [--ui-control-min-height:72px] text-xs font-mono py-2"
                         :placeholder="getLiteralPlaceholder(cond)"
                       />
                       <input
@@ -1871,7 +1871,7 @@ onMounted(loadPolicy);
                   <td class="px-2 py-2 text-right">
                     <div class="inline-flex items-center gap-1">
                       <button
-                        class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded border border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted hover:bg-background-mute dark:hover:bg-white/opacity-light disabled:opacity-40"
+                        class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded border border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted hover:bg-background-mute dark:hover:bg-white/opacity-light disabled:opacity-40 ui-action-compact"
                         :disabled="cIdx === 0"
                         :title="t('settings.PolicyEngineSettings.moveConditionUp')"
                         :aria-label="t('settings.PolicyEngineSettings.moveConditionUp')"
@@ -1880,7 +1880,7 @@ onMounted(loadPolicy);
                         ▲
                       </button>
                       <button
-                        class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded border border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted hover:bg-background-mute dark:hover:bg-white/opacity-light disabled:opacity-40"
+                        class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded border border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted hover:bg-background-mute dark:hover:bg-white/opacity-light disabled:opacity-40 ui-action-compact"
                         :disabled="cIdx === ruleDraft.conditions.length - 1"
                         :title="t('settings.PolicyEngineSettings.moveConditionDown')"
                         :aria-label="t('settings.PolicyEngineSettings.moveConditionDown')"
@@ -1888,7 +1888,7 @@ onMounted(loadPolicy);
                       >
                         ▼
                       </button>
-                      <button class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light" @click="removeDraftCondition(cIdx)">{{ t('settings.PolicyEngineSettings.del') }}</button>
+                      <button class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light ui-action-compact" @click="removeDraftCondition(cIdx)">{{ t('settings.PolicyEngineSettings.del') }}</button>
                     </div>
                   </td>
                 </tr>
@@ -1907,7 +1907,7 @@ onMounted(loadPolicy);
           </div>
         </div>
 
-        <div class="flex flex-wrap justify-end gap-2">
+        <div class="flex flex-wrap justify-end gap-2 ui-dialog-actions">
           <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary" @click="closeRuleModal">{{ t('settings.PolicyEngineSettings.cancel') }}</button>
           <button class="min-h-11 min-w-11 max-w-full cfg-btn-primary" @click="saveRuleModal">{{ t('settings.PolicyEngineSettings.saveRule') }}</button>
         </div>

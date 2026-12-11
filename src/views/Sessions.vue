@@ -356,11 +356,11 @@ function formatOptionalAcl(value: unknown): string {
 </script>
 
 <template>
-  <div class="screen-mobile-page p-3 sm:p-6 space-y-4 sm:space-y-6">
+  <div class="ui-page screen-mobile-page">
     <!-- Header -->
     <div>
-      <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary"> {{ t('screens.Sessions.sessions_access_control') }} </h1>
-      <p class="text-content-secondary dark:text-content-muted mt-1 sm:mt-2 text-ui-label sm:text-ui-body"> {{ t('screens.Sessions.manage_sessions_and_the_keys_allowed_to_log') }} </p>
+      <h1 class="ui-page-title"> {{ t('screens.Sessions.sessions_access_control') }} </h1>
+      <p class="ui-page-description"> {{ t('screens.Sessions.manage_sessions_and_the_keys_allowed_to_log') }} </p>
       <p class="text-content-muted text-ui-label mt-1"> {{ t('screens.Sessions.repeater_room_servers_and_companion_identities_companions_do') }} </p>
     </div>
 
@@ -394,7 +394,7 @@ function formatOptionalAcl(value: unknown): string {
     </div>
 
     <!-- Main Content -->
-    <div class="glass-card rounded-[15px] p-6">
+    <div class="glass-card rounded-[15px] ui-card-padding">
       <!-- Tab Navigation -->
       <div ref="tabList" class="flex flex-wrap border-b border-stroke-subtle dark:border-stroke/opacity-light mb-6">
         <button
@@ -507,7 +507,7 @@ function formatOptionalAcl(value: unknown): string {
             <div
               v-for="identity in identityList"
               :key="identity.name"
-              class="glass-card rounded-[10px] p-4 border border-stroke-subtle dark:border-white/opacity-light hover:border-primary/opacity-medium dark:hover:border-primary/opacity-medium transition-colors"
+              class="glass-card rounded-[10px] border border-stroke-subtle dark:border-white/opacity-light hover:border-primary/opacity-medium dark:hover:border-primary/opacity-medium transition-colors ui-card-padding"
             >
               <div class="flex flex-wrap items-start justify-between">
                 <div class="flex-1 min-w-0">
@@ -777,7 +777,7 @@ function formatOptionalAcl(value: unknown): string {
                   <td class="py-3 text-right">
                     <button
                       type="button"
-                      class="btn-danger-xs"
+                      class="btn-danger-xs ui-action-compact"
                       :data-focus-key="`${entryKey(client)}:remove`"
                       :disabled="isBusy(client)"
                       :aria-label="t('screens.Sessions.remove_value1_from_value2', { value1: entryLabel(client), value2: client.identity_name })"
@@ -817,7 +817,7 @@ function formatOptionalAcl(value: unknown): string {
             <div
               v-for="client in filteredClients"
               :key="entryKey(client)"
-              class="glass-card rounded-[10px] p-4 border border-stroke-subtle dark:border-white/opacity-light"
+              class="glass-card rounded-[10px] border border-stroke-subtle dark:border-white/opacity-light p-4"
             >
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="flex-1 min-w-0">
@@ -885,7 +885,7 @@ function formatOptionalAcl(value: unknown): string {
                 </div>
                 <button
                   type="button"
-                  class="btn-danger-xs shrink-0"
+                  class="btn-danger-xs shrink-0 ui-action-compact"
                   :data-focus-key="`${entryKey(client)}:card-remove`"
                   :disabled="isBusy(client)"
                   :aria-label="t('screens.Sessions.remove_value1_from_value2', { value1: entryLabel(client), value2: client.identity_name })"
@@ -950,7 +950,7 @@ function formatOptionalAcl(value: unknown): string {
 
 <style scoped>
 .screen-mobile-page { min-width: 0; max-width: 100%; }
-.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+.screen-mobile-dialog { overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 639px) {
   .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
   .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }

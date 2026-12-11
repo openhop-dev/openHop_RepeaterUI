@@ -171,7 +171,11 @@
     "retryIn": "Erneuter Versuch in {seconds} s",
     "connecting": "Verbindung wird hergestellt...",
     "receiving": "Daten werden empfangen...",
-    "loading": "Diagrammdaten werden geladen..."
+    "loading": "Diagrammdaten werden geladen...",
+    "activity": "Funkaktivität",
+    "range": "Zeitraum der Diagramme",
+    "hours": "{hours} Std.",
+    "lastHours": "Letzte Stunde | Letzte {hours} Stunden"
   },
   "help": {
     "title": "Hilfe und Dokumentation",
@@ -236,22 +240,24 @@
     "title": "Pakettypen",
     "distribution": "Verteilung nach Typ",
     "empty": "Keine Paketdaten verfügbar",
-    "total": "Insgesamt: {count} Paket | Insgesamt: {count} Pakete"
+    "total": "Insgesamt: {count} Paket | Insgesamt: {count} Pakete",
+    "allRadios": "Alle Funkmodule · empfangene Pakete"
   },
   "packetGroups": {
     "Payload": "Nutzdaten",
     "Requests": "Anfragen",
     "Control": "Steuerung",
     "Routing": "Routing",
-    "Reserved": "Reserviert"
+    "Reserved": "Reserviert",
+    "Other": "Sonstige"
   },
   "airtime": {
     "canvasRadio": "Funkzeitauslastung für Funkmodul {radio}",
-    "canvas": "Funkzeitauslastung in den letzten 24 Stunden",
+    "canvas": "Sendezeitnutzung der letzten Stunde | Sendezeitnutzung der letzten {hours} Stunden",
     "profileUnavailable": "Funkzeitprofil des Funkmoduls nicht verfügbar",
     "rxUtil": "RX-Auslastung",
     "txUtil": "TX-Auslastung",
-    "empty": "Keine Aktivität in den letzten 24 Stunden.",
+    "empty": "Keine Aktivität in der letzten Stunde. | Keine Aktivität in den letzten {hours} Stunden.",
     "loadFailed": "Funkzeitdaten konnten nicht geladen werden",
     "chartFailed": "Diagrammdaten konnten nicht geladen werden",
     "perMinute": "{direction}/Min.",
@@ -260,7 +266,7 @@
     "perHour": "{direction}/Std.",
     "radio": "Funkmodul",
     "radioIdentity": "Funkmodul {radio}",
-    "summary": "{identity}{modulation}. {received} empfangen, {transmitted} gesendet in den letzten {hours} Stunden. Höchste Auslastung {peak}%.",
+    "summary": "{identity}{modulation}. {received} empfangen, {transmitted} gesendet in der letzten Stunde. Höchste Auslastung {peak}%. | {identity}{modulation}. {received} empfangen, {transmitted} gesendet in den letzten {hours} Stunden. Höchste Auslastung {peak}%.",
     "title": "Funkzeitauslastung",
     "activity": "Aktivität (letzte 24 Stunden)",
     "received": "Empfangen",
@@ -268,11 +274,15 @@
     "totalReceived": "Insgesamt empfangen",
     "totalTransmitted": "Insgesamt gesendet",
     "dropped": "Verworfen",
-    "emptyRadio": "Keine Aktivität auf diesem Funkmodul in den letzten 24 Stunden.",
+    "emptyRadio": "Keine Aktivität auf diesem Funkmodul in der letzten Stunde. | Keine Aktivität auf diesem Funkmodul in den letzten {hours} Stunden.",
     "unavailable": "Die Funkzeitauslastung ist noch nicht verfügbar.",
     "early": "Frühe Daten – kurze Laufzeit",
     "unattributed": "{received} empfangene und {transmitted} gesendete Pakete in diesem Zeitraum stammen aus der Zeit vor der Zuordnung zu Funkmodulen und werden daher in keinem der Diagramme gezählt.",
-    "modulationDetail": "{modulation} · Präambel: {symbols} Symbole"
+    "modulationDetail": "{modulation} · Präambel: {symbols} Symbole",
+    "averageRx": "RX-Durchschnitt",
+    "averageTx": "TX-Durchschnitt",
+    "inspectTime": "Diagramm antippen oder mit dem Regler einen Zeitpunkt wählen",
+    "clearPoint": "Auswahl aufheben"
   },
   "dashboard": {
     "pluginUnavailable": "Die Plugin-Verwaltung ist nicht verfügbar",
@@ -447,6 +457,16 @@
     "customRange": "Benutzerdefinierter Zeitraum",
     "live": "Live",
     "excellent": "Ausgezeichnet",
+    "paused": "Pausiert",
+    "pause": "Pause",
+    "resume": "Fortsetzen",
+    "pauseDescription": "Angezeigte Liste pausieren; Pakete werden weiterhin erfasst.",
+    "waitingForNew": "Warten auf neue Pakete…",
+    "resumeForNew": "Fortsetzen, um neue Pakete anzuzeigen; die Erfassung läuft während der Pause weiter.",
+    "noMatches": "Keine Pakete entsprechen den aktuellen Filtern.",
+    "filters": "Filter",
+    "copies": "{count} Kopie | {count} Kopien",
+    "newSince": "Neu seit {time}",
     "good": "Gut",
     "fair": "Mäßig",
     "poor": "Schlecht",

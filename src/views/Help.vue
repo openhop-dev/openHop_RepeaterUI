@@ -5,11 +5,11 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <div class="p-3 sm:p-6">
+  <div class="ui-page">
     <div
-      class="glass-card backdrop-blur border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-4 sm:p-8"
+      class="glass-card backdrop-blur border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] ui-card-padding"
     >
-      <h1 class="text-content-primary text-ui-title sm:text-ui-title-lg font-semibold mb-4 sm:mb-6">
+      <h1 class="ui-page-title mb-4 sm:mb-6">
         {{ t('help.title') }}
       </h1>
 

@@ -115,14 +115,14 @@ defineExpose({ requestLeave, isEditing });
     @cancel="handleCancel"
   />
 
-  <div class="min-w-0 max-w-full space-y-12">
+  <div class="min-w-0 max-w-full cfg-panel">
     <!-- Page Heading -->
-    <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.TransmissionDelays.txDelays') }}</h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.TransmissionDelays.configureTransmissionDelayFactorsForFloodAndDirect') }}</p>
+    <div class="cfg-page-heading">
+      <div class="min-w-0 cfg-heading-copy">
+        <h2 class="cfg-section-title">{{ t('settings.TransmissionDelays.txDelays') }}</h2>
+        <p class="cfg-section-description">{{ t('settings.TransmissionDelays.configureTransmissionDelayFactorsForFloodAndDirect') }}</p>
       </div>
-      <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0">
+      <div class="flex flex-wrap max-w-full items-center gap-2 cfg-heading-actions">
         <button
           v-if="!isEditing"
           @click="startEditing"

@@ -497,10 +497,10 @@ async function removeClient(publicKey: string, identityHash?: string) {
 </script>
 
 <template>
-  <div class="screen-mobile-page p-3 sm:p-6 space-y-4 sm:space-y-6">
+  <div class="ui-page screen-mobile-page">
     <!-- Header with Gradient -->
     <div
-      class="relative overflow-hidden rounded-[20px] p-4 sm:p-6 mb-4 sm:mb-6 glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light"
+      class="relative overflow-hidden rounded-[20px] glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light ui-card-padding"
     >
       <!-- Animated Gradient Background -->
       <div
@@ -533,8 +533,8 @@ async function removeClient(publicKey: string, identityHash?: string) {
           </div>
 
           <div>
-            <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary mb-1"> {{ t('screens.RoomServers.room_servers') }} </h1>
-            <p class="text-content-secondary dark:text-content-muted text-ui-label sm:text-ui-body"> {{ t('screens.RoomServers.manage_room_server_identities_and_messages') }} </p>
+            <h1 class="ui-page-title"> {{ t('screens.RoomServers.room_servers') }} </h1>
+            <p class="ui-page-description"> {{ t('screens.RoomServers.manage_room_server_identities_and_messages') }} </p>
           </div>
         </div>
         <button
@@ -617,7 +617,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
 
     <!-- Main Content -->
     <div
-      class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-6"
+      class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] ui-card-padding"
     >
       <!-- Loading State -->
       <div v-if="loading" class="flex flex-wrap items-center justify-center py-12">
@@ -644,7 +644,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
         <div
           v-for="identity in identities.configured"
           :key="identity.name"
-          class="glass-card backdrop-blur-xl rounded-[15px] p-5 border border-stroke-subtle dark:border-white/opacity-light"
+          class="glass-card backdrop-blur-xl rounded-[15px] border border-stroke-subtle dark:border-white/opacity-light ui-card-padding"
         >
           <div class="flex flex-wrap items-start justify-between">
             <div class="flex-1">
@@ -706,7 +706,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
                   </span>
                   <button
                     @click="toggleKeyVisibility(identity.name)"
-                    class="text-primary/opacity-heavy hover:text-primary text-xs underline"
+                    class="text-primary/opacity-heavy hover:text-primary text-xs underline ui-action-compact"
                   >
                     {{ visibleKeys.has(identity.name) ? t('screens.RoomServers.hide') : t('screens.RoomServers.show') }}
                   </button>
@@ -761,7 +761,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 >
                 <span v-else class="ml-2 text-content-muted">—</span>
                 <button
-                  class="ml-2 inline-flex items-center gap-1.5 rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium px-2 py-1 text-[11px] text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  class="ml-2 inline-flex items-center gap-1.5 rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium px-2 py-1 text-[11px] text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50 ui-action-compact"
                   :disabled="!isValidMeshCorePublicKey(identity.public_key)"
                   @click="openRoomServerQr(identity)"
                   :title="t('screens.RoomServers.show_meshcore_add_contact_qr')"
@@ -837,11 +837,11 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 </svg> {{ t('screens.RoomServers.send_advert') }} </button>
               <button
                 @click="openEditModal(identity)"
-                class="btn-primary-xs"
+                class="btn-primary-xs ui-action-compact"
               > {{ t('screens.RoomServers.edit') }} </button>
               <button
                 @click="promptDeleteIdentity(identity.name)"
-                class="btn-danger-xs"
+                class="btn-danger-xs ui-action-compact"
               > {{ t('screens.RoomServers.delete') }} </button>
             </div>
           </div>
@@ -882,20 +882,20 @@ async function removeClient(publicKey: string, identityHash?: string) {
     >
     <div
       v-if="showCreateModal"
-      class="modal-backdrop"
+      class="modal-backdrop ui-dialog-backdrop"
       @click.self="closeModals"
     >
-      <div class="modal-card max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+      <div class="modal-card max-w-2xl w-full overflow-y-auto ui-dialog ui-dialog-padding ui-dialog-scroll">
 
         <!-- Header -->
-        <div class="flex flex-wrap items-center justify-between mb-7">
+        <div class="flex flex-wrap items-center justify-between mb-7 ui-dialog-header">
           <div>
-            <h3 class="text-xl font-semibold text-content-primary"> {{ t('screens.RoomServers.add_room_server') }} </h3>
+            <h3 class="text-content-primary ui-dialog-title"> {{ t('screens.RoomServers.add_room_server') }} </h3>
             <p class="text-content-secondary dark:text-content-muted text-sm mt-1"> {{ t('screens.RoomServers.configure_a_new_room_server_identity') }} </p>
           </div>
           <button
             @click="closeModals"
-            class="text-content-secondary dark:text-white/60 hover:text-content-primary dark:hover:text-white transition-colors"
+            class="text-content-secondary dark:text-white/60 hover:text-content-primary dark:hover:text-white transition-colors ui-icon-button"
           >
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -924,7 +924,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
               <button
                 @click="showKeyInCreate = !showKeyInCreate"
                 type="button"
-                class="text-primary/opacity-heavy hover:text-primary text-xs underline"
+                class="text-primary/opacity-heavy hover:text-primary text-xs underline ui-action-compact"
               >
                 {{ showKeyInCreate ? t('screens.RoomServers.hide') : t('screens.RoomServers.show_edit') }}
               </button>
@@ -958,7 +958,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
             <button
               type="button"
               @click="showLocationPickerCreate = true"
-              class="flex items-center gap-1.5 px-2.5 py-1 mb-3 text-xs bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light text-content-secondary dark:text-content-primary rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium transition-colors"
+              class="flex items-center gap-1.5 px-2.5 py-1 mb-3 text-xs bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light text-content-secondary dark:text-content-primary rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium transition-colors ui-action-compact"
               :title="t('screens.RoomServers.pick_location_on_map')"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1087,20 +1087,20 @@ async function removeClient(publicKey: string, identityHash?: string) {
     >
     <div
       v-if="showEditModal && editingIdentity"
-      class="modal-backdrop"
+      class="modal-backdrop ui-dialog-backdrop"
       @click.self="closeModals"
     >
-      <div class="modal-card max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+      <div class="modal-card max-w-2xl w-full overflow-y-auto ui-dialog ui-dialog-padding ui-dialog-scroll">
 
         <!-- Header -->
-        <div class="flex flex-wrap items-center justify-between mb-7">
+        <div class="flex flex-wrap items-center justify-between mb-7 ui-dialog-header">
           <div>
-            <h3 class="text-xl font-semibold text-content-primary"> {{ t('screens.RoomServers.edit_room_server') }} </h3>
+            <h3 class="text-content-primary ui-dialog-title"> {{ t('screens.RoomServers.edit_room_server') }} </h3>
             <p class="text-content-secondary dark:text-content-muted text-sm mt-1"> {{ t('screens.RoomServers.update_room_server_identity') }} </p>
           </div>
           <button
             @click="closeModals"
-            class="text-content-secondary dark:text-white/60 hover:text-content-primary dark:hover:text-white transition-colors"
+            class="text-content-secondary dark:text-white/60 hover:text-content-primary dark:hover:text-white transition-colors ui-icon-button"
           >
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -1128,7 +1128,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
               <button
                 @click="showKeyInEdit = !showKeyInEdit"
                 type="button"
-                class="text-primary/opacity-heavy hover:text-primary text-xs underline"
+                class="text-primary/opacity-heavy hover:text-primary text-xs underline ui-action-compact"
               >
                 {{ showKeyInEdit ? t('screens.RoomServers.hide') : t('screens.RoomServers.show_edit') }}
               </button>
@@ -1161,7 +1161,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
             <button
               type="button"
               @click="showLocationPickerEdit = true"
-              class="flex items-center gap-1.5 px-2.5 py-1 mb-3 text-xs bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light text-content-secondary dark:text-content-primary rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium transition-colors"
+              class="flex items-center gap-1.5 px-2.5 py-1 mb-3 text-xs bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light text-content-secondary dark:text-content-primary rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium transition-colors ui-action-compact"
               :title="t('screens.RoomServers.pick_location_on_map')"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1320,11 +1320,11 @@ async function removeClient(publicKey: string, identityHash?: string) {
   <Teleport class="screen-mobile-page" to="body">
   <div
     v-if="showMessagesDialog"
-    class="modal-backdrop"
+    class="modal-backdrop ui-dialog-backdrop"
     @click.self="showMessagesDialog = false"
   >
     <div
-      class="bg-white dark:bg-surface-elevated backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[20px] p-6 max-w-4xl w-full h-[85vh] flex flex-col shadow-2xl"
+      class="bg-white dark:bg-surface-elevated backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[20px] max-w-4xl w-full h-[85vh] flex flex-col shadow-2xl ui-dialog ui-dialog-padding"
     >
       <!-- Enhanced Header with Gradient -->
       <div
@@ -1360,7 +1360,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
               </div>
             </div>
             <div>
-              <h2 class="text-2xl font-bold text-content-primary mb-1"> {{ t('screens.RoomServers.room_messages') }} </h2>
+              <h2 class="text-content-primary mb-1 ui-dialog-title"> {{ t('screens.RoomServers.room_messages') }} </h2>
               <p
                 class="text-content-secondary dark:text-content-muted text-sm flex items-center gap-2"
               >
@@ -1376,10 +1376,10 @@ async function removeClient(publicKey: string, identityHash?: string) {
               </p>
             </div>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2 ui-dialog-actions">
             <button
               @click="showSessionsDialog = true"
-              class="group px-3 py-2 bg-primary/opacity-medium hover:bg-primary/opacity-medium text-primary rounded-[10px] text-xs font-medium transition-all hover:scale-105 border border-primary/opacity-medium flex items-center gap-2"
+              class="group px-3 py-2 bg-primary/opacity-medium hover:bg-primary/opacity-medium text-primary rounded-[10px] text-xs font-medium transition-all hover:scale-105 border border-primary/opacity-medium flex items-center gap-2 ui-action-compact"
               :title="t('screens.RoomServers.view_active_sessions')"
             >
               <svg
@@ -1402,7 +1402,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
             </button>
             <button
               @click="closeMessagesDialog"
-              class="p-2 text-content-secondary dark:text-content-primary/opacity-heavy hover:text-content-primary dark:hover:text-content-primary hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-[10px] transition-all"
+              class="p-2 text-content-secondary dark:text-content-primary/opacity-heavy hover:text-content-primary dark:hover:text-content-primary hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-[10px] transition-all ui-icon-button"
             >
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
@@ -1449,7 +1449,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
           <div
             v-for="(message, index) in roomMessages"
             :key="message.id || index"
-            class="group relative overflow-hidden glass-card backdrop-blur-xl rounded-[12px] p-4 border border-stroke-subtle dark:border-white/opacity-light hover:border-accent-amber/opacity-medium dark:hover:border-accent-amber/opacity-medium transition-all duration-300 hover:shadow-lg hover:shadow-secondary/10"
+            class="group relative overflow-hidden glass-card backdrop-blur-xl rounded-[12px] border border-stroke-subtle dark:border-white/opacity-light hover:border-accent-amber/opacity-medium dark:hover:border-accent-amber/opacity-medium transition-all duration-300 hover:shadow-lg hover:shadow-secondary/10 ui-card-padding"
           >
             <!-- Subtle gradient on hover -->
             <div
@@ -1523,7 +1523,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
               <!-- Delete Button -->
               <button
                 @click="deleteMessage(message.id)"
-                class="group/delete flex-shrink-0 p-2 bg-accent-red/opacity-light hover:bg-accent-red/opacity-medium text-accent-red rounded-[8px] transition-all hover:scale-110 border border-accent-red/opacity-medium"
+                class="group/delete flex-shrink-0 p-2 bg-accent-red/opacity-light hover:bg-accent-red/opacity-medium text-accent-red rounded-[8px] transition-all hover:scale-110 border border-accent-red/opacity-medium ui-icon-button"
                 :title="t('screens.RoomServers.delete_this_message')"
               >
                 <svg
@@ -1671,24 +1671,24 @@ async function removeClient(publicKey: string, identityHash?: string) {
   <Teleport class="screen-mobile-page" to="body">
   <div
     v-if="showSessionsDialog"
-    class="modal-backdrop z-[350]!"
+    class="modal-backdrop z-[350]! ui-dialog-backdrop"
   >
     <div
-      class="bg-white dark:bg-surface-elevated backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-6 max-w-3xl w-full max-h-[80vh] flex flex-col"
+      class="bg-white dark:bg-surface-elevated backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] max-w-3xl w-full flex flex-col ui-dialog ui-dialog-padding"
     >
       <!-- Header -->
       <div
-        class="flex flex-wrap items-center justify-between mb-4 pb-4 border-b border-stroke-subtle dark:border-white/opacity-light"
+        class="flex flex-wrap items-center justify-between mb-4 pb-4 border-b border-stroke-subtle dark:border-white/opacity-light ui-dialog-header"
       >
         <div>
-          <h2 class="text-xl font-bold text-content-primary"> {{ t('screens.RoomServers.active_sessions') }} </h2>
+          <h2 class="text-content-primary ui-dialog-title"> {{ t('screens.RoomServers.active_sessions') }} </h2>
           <p class="text-content-secondary dark:text-content-primary/opacity-heavy text-sm mt-1">
             {{ t('screens.RoomServers.room') }} <span class="text-primary">{{ selectedRoom }}</span>
           </p>
         </div>
         <button
           @click="showSessionsDialog = false"
-          class="text-content-secondary dark:text-content-primary/opacity-heavy hover:text-content-primary dark:hover:text-content-primary transition-colors"
+          class="text-content-secondary dark:text-content-primary/opacity-heavy hover:text-content-primary dark:hover:text-content-primary transition-colors ui-icon-button"
         >
           <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
@@ -1710,7 +1710,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
         <div
           v-for="(client, index) in aclClients"
           :key="client.public_key_full || index"
-          class="glass-card backdrop-blur-xl rounded-[10px] p-4 border border-stroke-subtle dark:border-white/opacity-light"
+          class="glass-card backdrop-blur-xl rounded-[10px] border border-stroke-subtle dark:border-white/opacity-light ui-card-padding"
         >
           <div class="space-y-2">
             <!-- Identity Name & Permissions -->
@@ -1736,7 +1736,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
                 }}</span>
                 <button
                   @click="removeClient(client.public_key_full, client.identity_hash)"
-                  class="px-2 py-1 bg-accent-red/opacity-medium hover:bg-accent-red/opacity-medium text-accent-red rounded text-xs transition-colors"
+                  class="px-2 py-1 bg-accent-red/opacity-medium hover:bg-accent-red/opacity-medium text-accent-red rounded text-xs transition-colors ui-action-compact"
                   :title="t('screens.RoomServers.remove_client_from_acl')"
                 > {{ t('screens.RoomServers.remove') }} </button>
               </div>
@@ -1783,7 +1783,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
 
 <style scoped>
 .screen-mobile-page { min-width: 0; max-width: 100%; }
-.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+.screen-mobile-dialog { overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 639px) {
   .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
   .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }

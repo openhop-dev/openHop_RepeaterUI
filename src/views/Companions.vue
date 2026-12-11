@@ -279,10 +279,10 @@ function closeQrModal() {
 </script>
 
 <template>
-  <div class="screen-mobile-page p-3 sm:p-6 space-y-4 sm:space-y-6">
+  <div class="ui-page screen-mobile-page">
     <!-- Header -->
     <div
-      class="relative overflow-hidden rounded-[20px] p-4 sm:p-6 mb-4 sm:mb-6 glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light"
+      class="relative overflow-hidden rounded-[20px] glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light ui-card-padding"
     >
       <div
         class="absolute inset-0 bg-gradient-to-br from-primary/20 via-secondary/10 to-accent-purple/20 opacity-50"
@@ -312,8 +312,8 @@ function closeQrModal() {
             </div>
           </div>
           <div>
-            <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary mb-1"> {{ t('screens.Companions.companions') }} </h1>
-            <p class="text-content-secondary dark:text-content-muted text-ui-label sm:text-ui-body"> {{ t('screens.Companions.manage_companion_identities_tcp_frame_server') }} </p>
+            <h1 class="ui-page-title"> {{ t('screens.Companions.companions') }} </h1>
+            <p class="ui-page-description"> {{ t('screens.Companions.manage_companion_identities_tcp_frame_server') }} </p>
           </div>
         </div>
         <button
@@ -393,7 +393,7 @@ function closeQrModal() {
 
     <!-- Main Content -->
     <div
-      class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-6"
+      class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] ui-card-padding"
     >
       <div v-if="loading" class="flex flex-wrap items-center justify-center py-12">
         <div class="text-center">
@@ -418,7 +418,7 @@ function closeQrModal() {
         <div
           v-for="identity in configuredCompanions()"
           :key="identity.name"
-          class="glass-card backdrop-blur-xl rounded-[15px] p-5 border border-stroke-subtle dark:border-white/opacity-light"
+          class="glass-card backdrop-blur-xl rounded-[15px] border border-stroke-subtle dark:border-white/opacity-light ui-card-padding"
         >
           <div class="flex flex-wrap items-start justify-between">
             <div class="flex-1">
@@ -487,7 +487,7 @@ function closeQrModal() {
                   >
                   <button
                     @click="toggleKeyVisibility(identity.name)"
-                    class="text-primary/opacity-heavy hover:text-primary text-xs underline"
+                    class="text-primary/opacity-heavy hover:text-primary text-xs underline ui-action-compact"
                   >
                     {{ visibleKeys.has(identity.name) ? t('screens.Companions.hide') : t('screens.Companions.show') }}
                   </button>
@@ -503,7 +503,7 @@ function closeQrModal() {
                 >
                 <span v-else class="ml-2 text-content-muted">—</span>
                 <button
-                  class="ml-2 inline-flex items-center gap-1.5 rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium px-2 py-1 text-[11px] text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  class="ml-2 inline-flex items-center gap-1.5 rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium px-2 py-1 text-[11px] text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50 ui-action-compact"
                   :disabled="!isValidMeshCorePublicKey(identity.public_key)"
                   @click="openCompanionQr(identity)"
                   :title="t('screens.Companions.show_meshcore_add_contact_qr')"
@@ -517,15 +517,15 @@ function closeQrModal() {
             <div class="ml-4 flex flex-wrap gap-2">
               <button
                 @click="openImportModal(identity.name)"
-                class="btn-primary-xs"
+                class="btn-primary-xs ui-action-compact"
               > {{ t('screens.Companions.import_contacts') }} </button>
               <button
                 @click="openEditModal(identity)"
-                class="btn-primary-xs"
+                class="btn-primary-xs ui-action-compact"
               > {{ t('screens.Companions.edit') }} </button>
               <button
                 @click="promptDeleteIdentity(identity.name)"
-                class="btn-danger-xs"
+                class="btn-danger-xs ui-action-compact"
               > {{ t('screens.Companions.delete') }} </button>
             </div>
           </div>
@@ -560,13 +560,13 @@ function closeQrModal() {
     <Teleport to="body">
     <div
       v-if="showCreateModal"
-      class="modal-backdrop"
+      class="modal-backdrop ui-dialog-backdrop"
       @click.self="showCreateModal = false"
     >
       <div
-        class="bg-white dark:bg-surface-elevated backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+        class="bg-white dark:bg-surface-elevated backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] max-w-2xl w-full overflow-y-auto ui-dialog ui-dialog-padding ui-dialog-scroll"
       >
-        <h2 class="text-xl font-bold text-content-primary mb-4"> {{ t('screens.Companions.add_companion') }} </h2>
+        <h2 class="text-content-primary mb-4 ui-dialog-title"> {{ t('screens.Companions.add_companion') }} </h2>
 
         <div class="space-y-4">
           <div>
@@ -585,7 +585,7 @@ function closeQrModal() {
             <label class="block text-content-secondary dark:text-content-primary/opacity-heavy text-sm mb-2"> {{ t('screens.Companions.identity_key_optional') }} <button
                 @click="showKeyInCreate = !showKeyInCreate"
                 type="button"
-                class="ml-2 text-primary/opacity-heavy hover:text-primary text-xs underline"
+                class="ml-2 text-primary/opacity-heavy hover:text-primary text-xs underline ui-action-compact"
               >
                 {{ showKeyInCreate ? t('screens.Companions.hide') : t('screens.Companions.show_edit') }}
               </button>
@@ -641,7 +641,7 @@ function closeQrModal() {
           </div>
         </div>
 
-        <div class="flex flex-wrap justify-end gap-3 mt-6">
+        <div class="flex flex-wrap justify-end gap-3 mt-6 ui-dialog-actions">
           <button
             @click="closeModals"
             class="px-4 py-2 bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light text-content-primary rounded-lg transition-colors"
@@ -659,13 +659,13 @@ function closeQrModal() {
     <Teleport to="body">
     <div
       v-if="showEditModal && editingIdentity"
-      class="modal-backdrop"
+      class="modal-backdrop ui-dialog-backdrop"
       @click.self="closeModals"
     >
       <div
-        class="bg-white dark:bg-surface-elevated backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+        class="bg-white dark:bg-surface-elevated backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] max-w-2xl w-full overflow-y-auto ui-dialog ui-dialog-padding ui-dialog-scroll"
       >
-        <h2 class="text-xl font-bold text-content-primary mb-4"> {{ t('screens.Companions.edit_companion') }} </h2>
+        <h2 class="text-content-primary mb-4 ui-dialog-title"> {{ t('screens.Companions.edit_companion') }} </h2>
 
         <div class="space-y-4">
           <div>
@@ -683,7 +683,7 @@ function closeQrModal() {
             <label class="block text-content-secondary dark:text-content-primary/opacity-heavy text-sm mb-2"> {{ t('screens.Companions.identity_key_optional') }} <button
                 @click="showKeyInEdit = !showKeyInEdit"
                 type="button"
-                class="ml-2 text-primary/opacity-heavy hover:text-primary text-xs underline"
+                class="ml-2 text-primary/opacity-heavy hover:text-primary text-xs underline ui-action-compact"
               >
                 {{ showKeyInEdit ? t('screens.Companions.hide') : t('screens.Companions.show_edit') }}
               </button>
@@ -735,7 +735,7 @@ function closeQrModal() {
           </div>
         </div>
 
-        <div class="flex flex-wrap justify-end gap-3 mt-6">
+        <div class="flex flex-wrap justify-end gap-3 mt-6 ui-dialog-actions">
           <button
             @click="closeModals"
             class="px-4 py-2 bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light text-content-primary rounded-lg transition-colors"
@@ -792,7 +792,7 @@ function closeQrModal() {
 
 <style scoped>
 .screen-mobile-page { min-width: 0; max-width: 100%; }
-.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+.screen-mobile-dialog { overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 639px) {
   .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
   .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }

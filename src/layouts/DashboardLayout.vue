@@ -48,7 +48,7 @@ const closeMobileSidebar = () => {
       <Sidebar :mobile-open="showMobileSidebar" @close="closeMobileSidebar" />
 
       <!-- Main Content -->
-      <main class="flex-1 p-4 pb-[calc(var(--app-safe-area-bottom)+1rem)] lg:p-[15px] lg:pb-[15px] overflow-y-auto overscroll-contain h-full [webkit-overflow-scrolling:touch]">
+      <main class="ui-app-main flex-1 min-w-0 overflow-y-auto overscroll-contain h-full [webkit-overflow-scrolling:touch]">
         <!-- Top Bar -->
         <TopBar @toggle-mobile-sidebar="toggleMobileSidebar" />
 

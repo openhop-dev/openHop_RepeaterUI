@@ -25,9 +25,9 @@ defineEmits<{
     >
       <div
         v-if="show"
-        class="modal-backdrop"
+        class="modal-backdrop ui-dialog-backdrop"
       >
-        <div class="modal-card max-w-md">
+        <div class="modal-card max-w-md ui-dialog ui-dialog-padding ui-dialog-scroll">
           <div class="flex items-start gap-3 mb-4">
             <div
               class="flex-shrink-0 w-10 h-10 rounded-full bg-accent-amber/opacity-light dark:bg-accent-amber/opacity-medium flex items-center justify-center"
@@ -47,7 +47,7 @@ defineEmits<{
               </svg>
             </div>
             <div>
-              <h3 class="text-base font-semibold text-content-primary">
+              <h3 class="text-base text-content-primary ui-dialog-title">
                 {{ t('unsaved.title') }}
               </h3>
               <p class="mt-1 text-sm text-content-secondary dark:text-content-muted">

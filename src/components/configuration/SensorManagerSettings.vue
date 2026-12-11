@@ -330,18 +330,18 @@ watch(
     @cancel="handleCancel"
   />
 
-  <div class="min-w-0 max-w-full space-y-6">
+  <div class="min-w-0 max-w-full cfg-panel">
     <!-- Header -->
-    <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">
+    <div class="cfg-page-heading">
+      <div class="min-w-0 cfg-heading-copy">
+        <h2 class="cfg-section-title">
           {{ t('settings.SensorManagerSettings.sensorManager') }}
-        </h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">
+        </h2>
+        <p class="cfg-section-description">
           {{ t('settings.SensorManagerSettings.configureAndManageI2cSensorsAddEditEnable') }}
         </p>
       </div>
-      <div class="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+      <div class="flex flex-wrap items-center gap-2 max-w-full cfg-heading-actions">
         <template v-if="!isEditing">
           <button @click="startEditing" class="min-h-11 min-w-11 max-w-full cfg-btn-primary">{{ t('settings.SensorManagerSettings.editSensors') }}</button>
         </template>
@@ -477,7 +477,7 @@ watch(
       >
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div class="text-sm font-semibold text-content-primary">{{ t('settings.SensorManagerSettings.configuredSensors') }}</div>
-          <button v-if="!showAddForm" @click="beginAddSensor" class="min-h-11 min-w-11 max-w-full cfg-btn-primary text-xs">
+          <button v-if="!showAddForm" @click="beginAddSensor" class="min-h-11 min-w-11 max-w-full cfg-btn-primary text-xs ui-action-compact">
             {{ t('settings.SensorManagerSettings.addSensor') }}
           </button>
         </div>
@@ -553,7 +553,7 @@ watch(
               <button
                 @click="addSensor"
                 :disabled="!canAddSensor()"
-                class="min-h-11 min-w-11 max-w-full cfg-btn-primary text-xs"
+                class="min-h-11 min-w-11 max-w-full cfg-btn-primary text-xs ui-action-compact"
               >
                 {{ t('settings.SensorManagerSettings.add') }}
               </button>
@@ -564,7 +564,7 @@ watch(
                     resetAddForm();
                   }
                 "
-                class="cfg-btn-secondary text-xs"
+                class="cfg-btn-secondary text-xs ui-action-compact"
               >
                 {{ t('settings.SensorManagerSettings.cancel') }}
               </button>
@@ -602,12 +602,12 @@ watch(
                   </label>
                 </div>
                 <div class="flex items-center gap-1">
-                  <button @click="beginEditSensor(idx)" class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1">
+                  <button @click="beginEditSensor(idx)" class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1 ui-action-compact">
                     {{ t('settings.SensorManagerSettings.edit') }}
                   </button>
                   <button
                     @click="removeSensor(idx)"
-                    class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded-lg border border-accent-red/opacity-medium text-accent-red hover:bg-accent-red/opacity-light"
+                    class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded-lg border border-accent-red/opacity-medium text-accent-red hover:bg-accent-red/opacity-light ui-action-compact"
                   >
                     {{ t('settings.SensorManagerSettings.delete') }}
                   </button>
@@ -651,8 +651,8 @@ watch(
                 </div>
               </div>
               <div class="flex items-center gap-2 pt-2">
-                <button @click="saveEditSensor" class="min-h-11 min-w-11 max-w-full cfg-btn-primary text-xs">{{ t('settings.SensorManagerSettings.save') }}</button>
-                <button @click="cancelEditSensor" class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs">{{ t('settings.SensorManagerSettings.cancel') }}</button>
+                <button @click="saveEditSensor" class="min-h-11 min-w-11 max-w-full cfg-btn-primary text-xs ui-action-compact">{{ t('settings.SensorManagerSettings.save') }}</button>
+                <button @click="cancelEditSensor" class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs ui-action-compact">{{ t('settings.SensorManagerSettings.cancel') }}</button>
               </div>
             </div>
           </div>

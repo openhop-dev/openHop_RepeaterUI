@@ -275,21 +275,21 @@ const signalQuality = computed(() => {
     <Transition name="modal" appear>
       <div
         v-if="isOpen && neighbor"
-        class="modal-backdrop overflow-hidden"
+        class="modal-backdrop overflow-hidden ui-dialog-backdrop"
         @click="handleBackdropClick"
         @keydown="handleKeyDown"
         tabindex="0"
       >
         <!-- Modal Content -->
-        <div class="relative w-full max-w-4xl max-h-[90vh] flex flex-col" @click.stop>
+        <div class="relative w-full max-w-4xl flex flex-col ui-dialog" @click.stop>
           <!-- Glass Card Container -->
           <div
-            class="bg-white dark:bg-surface-elevated backdrop-blur-xl rounded-[20px] shadow-2xl border border-stroke-subtle dark:border-white/opacity-light flex flex-col h-full overflow-hidden"
+            class="bg-white dark:bg-surface-elevated backdrop-blur-xl rounded-[20px] shadow-2xl border border-stroke-subtle dark:border-white/opacity-light flex flex-col h-full overflow-hidden ui-dialog-surface"
           >
             <!-- Header -->
-            <div class="flex items-start justify-between gap-3 p-4 sm:p-8 pb-4 shrink-0 max-h-[40vh] overflow-y-auto">
+            <div class="flex items-start justify-between gap-3 pb-4 shrink-0 max-h-[40vh] overflow-y-auto ui-dialog-padding">
               <div class="flex-1 min-w-0">
-                <h2 class="text-xl sm:text-2xl font-bold text-content-primary mb-1 break-all">
+                <h2 class="text-content-primary mb-1 break-all ui-dialog-title">
                   {{ neighbor.node_name || t('neighbors.unknownNode') }}
                 </h2>
                 <p
@@ -304,7 +304,7 @@ const signalQuality = computed(() => {
                   type="button"
                   :aria-label="t('neighbors.closeDetails')"
                   @click="emit('close')"
-                  class="w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center rounded-full bg-background-mute dark:bg-white/opacity-light hover:bg-stroke-subtle dark:hover:bg-white/opacity-medium transition-colors duration-200 text-content-secondary dark:text-content-primary"
+                  class="w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center rounded-full bg-background-mute dark:bg-white/opacity-light hover:bg-stroke-subtle dark:hover:bg-white/opacity-medium transition-colors duration-200 text-content-secondary dark:text-content-primary ui-icon-button"
                 >
                   <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
@@ -319,7 +319,7 @@ const signalQuality = computed(() => {
             </div>
 
             <!-- Content Area -->
-            <div class="flex-1 overflow-y-auto custom-scrollbar px-4 sm:px-8">
+            <div class="flex-1 overflow-y-auto custom-scrollbar ui-dialog-inset">
               <!-- Basic Information -->
               <div class="mb-6">
                 <h3 class="text-lg font-semibold text-content-primary mb-4">{{ t('neighbors.basic') }}</h3>
@@ -479,7 +479,7 @@ const signalQuality = computed(() => {
                     <button
                       v-else
                       @click="copyCoordinates"
-                      class="w-full px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-1.5 bg-primary/opacity-medium hover:bg-primary/opacity-medium border border-primary/opacity-heavy text-primary"
+                      class="w-full px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-1.5 bg-primary/opacity-medium hover:bg-primary/opacity-medium border border-primary/opacity-heavy text-primary ui-action-compact"
                     >
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path
@@ -504,7 +504,7 @@ const signalQuality = computed(() => {
 
             <!-- Footer -->
             <div
-              class="p-4 sm:p-8 pt-4 border-t border-stroke-subtle dark:border-white/opacity-light flex-shrink-0"
+              class="pt-4 border-t border-stroke-subtle dark:border-white/opacity-light flex-shrink-0 ui-dialog-padding"
             >
               <button
                 @click="emit('close')"

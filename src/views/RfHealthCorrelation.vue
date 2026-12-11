@@ -2118,11 +2118,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="min-w-0 sm:p-6 space-y-4 sm:space-y-6 [overflow-wrap:anywhere]">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+  <div class="ui-page min-w-0 [overflow-wrap:anywhere]">
+    <div class="ui-page-header">
       <div>
-        <h2 class="text-xl sm:text-2xl font-bold text-content-primary">{{ t('rf.title') }}</h2>
-        <p class="text-xs sm:text-sm text-content-secondary mt-1">
+        <h2 class="ui-page-title">{{ t('rf.title') }}</h2>
+        <p class="ui-page-description">
           {{ t('rf.intro') }}
         </p>
         <p
@@ -2190,7 +2190,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div class="glass-card rounded-[15px] p-3 sm:p-5">
+    <div class="glass-card rounded-[15px] ui-card-padding">
       <h3 class="text-content-primary text-lg sm:text-xl font-semibold mb-3">{{ t('rf.timeline') }}</h3>
       <p class="sm:hidden text-xs text-content-muted mb-2">{{ t('rf.swipeChart') }}</p>
       <div role="region" :aria-label="t('rf.timeline')" tabindex="0" class="max-w-full overflow-x-auto overscroll-x-contain">
@@ -2208,7 +2208,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div class="glass-card rounded-[15px] p-3 sm:p-5">
+    <div class="glass-card rounded-[15px] ui-card-padding">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between mb-3">
         <div>
           <h3 class="text-content-primary text-lg sm:text-xl font-semibold mb-1">{{ t('rf.dropReasons') }}</h3>
@@ -2226,7 +2226,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           :aria-pressed="hideExpectedDropReasons"
-          class="inline-flex min-h-11 max-w-full shrink-0 self-start sm:self-auto items-center text-left rounded-full px-3 py-1.5 text-xs sm:text-sm select-none transition-colors border"
+          class="inline-flex min-h-11 max-w-full shrink-0 self-start sm:self-auto items-center text-left rounded-full px-3 py-1.5 text-xs sm:text-sm select-none transition-colors border ui-action-compact"
           :class="hideExpectedDropReasons
             ? 'bg-primary/opacity-medium border-primary/opacity-heavy text-primary'
             : 'bg-background-mute dark:bg-white/opacity-subtle border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary'"
@@ -2256,7 +2256,7 @@ onBeforeUnmount(() => {
       </ChartCard>
     </div>
 
-    <div class="glass-card rounded-[15px] p-4 sm:p-6 space-y-4">
+    <div class="glass-card rounded-[15px] space-y-4 ui-card-padding">
       <div class="flex flex-col sm:flex-row items-start justify-between gap-3">
         <div>
           <h3 class="text-content-primary text-lg sm:text-xl font-semibold">
@@ -2280,7 +2280,7 @@ onBeforeUnmount(() => {
         <div class="min-w-0 max-w-full flex flex-col items-start sm:items-end gap-2">
           <div class="inline-flex rounded-lg border border-stroke-subtle overflow-hidden text-xs">
             <button
-              class="min-h-11 px-3 py-1.5"
+              class="min-h-11 px-3 py-1.5 ui-action-compact"
               :aria-pressed="lbtChartMode === 'all'"
               :class="lbtChartMode === 'all' ? 'bg-surface-hover text-content-primary' : 'bg-transparent text-content-secondary'"
               @click="lbtChartMode = 'all'; createOrUpdateLbtChart()"
@@ -2288,7 +2288,7 @@ onBeforeUnmount(() => {
               {{ t('rf.allAttempts') }}
             </button>
             <button
-              class="min-h-11 px-3 py-1.5 border-l border-stroke-subtle"
+              class="min-h-11 px-3 py-1.5 border-l border-stroke-subtle ui-action-compact"
               :aria-pressed="lbtChartMode === 'retries'"
               :class="lbtChartMode === 'retries' ? 'bg-surface-hover text-content-primary' : 'bg-transparent text-content-secondary'"
               @click="lbtChartMode = 'retries'; createOrUpdateLbtChart()"
@@ -2387,14 +2387,14 @@ onBeforeUnmount(() => {
             <div class="flex flex-wrap items-center gap-2">
               <button
                 v-if="hiddenInactiveRowCount > 0"
-                class="min-h-11 text-xs px-2.5 py-1 rounded-md border border-stroke-subtle text-content-secondary hover:text-content-primary"
+                class="min-h-11 text-xs px-2.5 py-1 rounded-md border border-stroke-subtle text-content-secondary hover:text-content-primary ui-action-compact"
                 @click="showInactivePacketTypes = !showInactivePacketTypes"
               >
                 {{ showInactivePacketTypes ? t('rf.hideInactive') : t('rf.showInactive', { count: hiddenInactiveRowCount }) }}
               </button>
               <button
                 v-if="heatmapViewMode === 'mobile' && hiddenMobileRowCount > 0"
-                class="min-h-11 text-xs px-2.5 py-1 rounded-md border border-stroke-subtle text-content-secondary hover:text-content-primary"
+                class="min-h-11 text-xs px-2.5 py-1 rounded-md border border-stroke-subtle text-content-secondary hover:text-content-primary ui-action-compact"
                 @click="showAllMobileRows = !showAllMobileRows"
               >
                 {{ showAllMobileRows ? t('rf.fewerTypes') : t('rf.moreTypes', { count: hiddenMobileRowCount }) }}
@@ -2486,7 +2486,7 @@ onBeforeUnmount(() => {
       <Teleport to="body">
       <div
         v-if="selectedHeatmapDetail"
-        class="fixed inset-0 z-[300] bg-black/40 flex items-end sm:items-center sm:justify-center p-2 pb-[calc(var(--app-safe-area-bottom)+0.5rem)]"
+        class="fixed inset-0 z-[300] bg-black/40 flex items-end sm:items-center sm:justify-center pb-[calc(var(--app-safe-area-bottom)+0.5rem)] ui-dialog-backdrop"
         @click.self="closeHeatmapDetail"
       >
         <div ref="heatmapDialogRef" role="dialog" aria-modal="true" :aria-label="heatmapDetailTitle" class="w-full sm:w-[28rem] max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere] bg-surface-elevated border border-stroke-subtle rounded-t-2xl sm:rounded-2xl p-4 space-y-3">
@@ -2495,7 +2495,7 @@ onBeforeUnmount(() => {
               <h5 class="text-sm font-semibold text-content-primary">{{ heatmapDetailTitle }}</h5>
             </div>
             <button
-              class="min-h-11 min-w-11 shrink-0 text-xs px-2 py-1 rounded border border-stroke-subtle text-content-secondary"
+              class="min-h-11 min-w-11 shrink-0 text-xs px-2 py-1 rounded border border-stroke-subtle text-content-secondary ui-action-compact"
               @click="closeHeatmapDetail"
             >
               {{ t('rf.close') }}
@@ -2530,7 +2530,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
-      <div class="glass-card rounded-[15px] p-4 sm:p-6">
+      <div class="glass-card rounded-[15px] ui-card-padding">
         <h3 class="text-content-primary text-lg font-semibold mb-1">{{ t('rf.details') }}</h3>
         <p v-if="isMultiRadio" class="text-xs text-content-muted mb-4" data-testid="details-scope">
           {{ t('rf.detailScope', { radio: radioScope }) }}
@@ -2553,7 +2553,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="glass-card rounded-[15px] p-4 sm:p-6">
+      <div class="glass-card rounded-[15px] ui-card-padding">
         <h3 class="text-content-primary text-lg font-semibold mb-4">{{ t('rf.incidents') }}</h3>
 
         <div v-if="incidents.length === 0" class="text-content-secondary text-sm">
@@ -2593,7 +2593,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div class="glass-card rounded-[15px] p-4 sm:p-6">
+    <div class="glass-card rounded-[15px] ui-card-padding">
       <h3 class="text-content-primary text-lg font-semibold mb-4">{{ t('rf.quality') }}</h3>
       <div class="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
         <div class="border border-stroke-subtle rounded-lg p-3">

@@ -129,11 +129,13 @@ const capabilities = computed<Record<typeof knownCapabilities[number], boolean>>
   const stats = systemStore.stats as {
     gps?: { enabled?: boolean };
     sensors?: { enabled?: boolean };
+    mcp?: { enabled?: boolean };
     config?: { gps?: { enabled?: boolean }; sensors?: { enabled?: boolean } };
   } | null;
   return {
     gps:     stats?.gps?.enabled === true || stats?.config?.gps?.enabled === true,
     sensors: stats?.sensors?.enabled === true || stats?.config?.sensors?.enabled === true,
+    mcp:     stats?.mcp?.enabled === true,
   };
 });
 
@@ -416,12 +418,12 @@ function closeRepeaterQr() {
               v-model="navSearch"
               type="text"
               :placeholder="t('sidebar.search')"
-              class="w-full h-8 rounded-[10px] border border-stroke-subtle dark:border-stroke/opacity-medium bg-surface dark:bg-white/opacity-subtle px-3 pr-8 text-xs text-content-primary placeholder:text-content-muted focus:outline-none focus:ring-1 focus:ring-primary/opacity-heavy"
+              class="w-full h-8 rounded-[10px] border border-stroke-subtle dark:border-stroke/opacity-medium bg-surface dark:bg-white/opacity-subtle px-3 pr-8 text-xs ui-control-clearable text-content-primary placeholder:text-content-muted focus:outline-none focus:ring-1 focus:ring-primary/opacity-heavy"
             />
             <button
               v-if="navSearch"
               type="button"
-              class="absolute right-1 top-1/2 -translate-y-1/2 w-6 h-6 inline-flex items-center justify-center text-content-muted hover:text-content-primary transition-colors"
+              class="absolute right-1 top-1/2 -translate-y-1/2 w-6 h-6 inline-flex items-center justify-center text-content-muted hover:text-content-primary transition-colors ui-action-compact ui-icon-button"
               :title="t('sidebar.clearSearch')"
               @click="clearNavSearch"
             >

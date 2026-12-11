@@ -148,16 +148,16 @@ async function save() {
 
 <template>
   <Teleport to="body">
-    <div v-if="show" class="modal-backdrop" @click.self="close">
+    <div v-if="show" class="modal-backdrop ui-dialog-backdrop" @click.self="close">
       <div
         ref="dialog"
-        class="dialog-shell modal-card max-w-lg shadow-xl max-h-[90dvh] overflow-y-auto"
+        class="dialog-shell modal-card max-w-lg shadow-xl overflow-y-auto ui-dialog ui-dialog-padding"
         role="dialog"
         aria-modal="true"
         aria-labelledby="acl-entry-title"
         aria-describedby="acl-entry-description"
       >
-        <h3 id="acl-entry-title" class="text-xl font-semibold text-content-primary mb-1">
+        <h3 id="acl-entry-title" class="text-content-primary mb-1 ui-dialog-title">
           {{ t('dialogs.aclEntry.addAccessEntry') }}
         </h3>
         <p
@@ -293,51 +293,4 @@ async function save() {
 </template>
 
 <style scoped>
-.dialog-shell {
-  max-height: 90dvh;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.dialog-shell > :not(.dialog-scroll):not(form):not(.dialog-form) {
-  flex-shrink: 0;
-}
-.dialog-shell [data-dialog-form],
-.dialog-form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-.dialog-scroll {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  flex: 1 1 auto;
-}
-.dialog-shell button {
-  min-height: 44px;
-}
-.dialog-shell button:has(> svg:only-child) {
-  min-width: 44px;
-  flex-shrink: 0;
-}
-.dialog-shell button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-.dialog-shell .modal-actions {
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-@media (max-width: 639px) {
-  .dialog-shell {
-    padding: 1rem;
-  }
-  .dialog-shell .modal-actions > button {
-    min-width: 7rem;
-  }
-}
 </style>

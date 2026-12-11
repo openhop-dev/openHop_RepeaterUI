@@ -1,10 +1,10 @@
 <template>
-  <div class="min-w-0 max-w-full space-y-12">
+  <div class="min-w-0 max-w-full cfg-panel">
     <!-- Page Heading -->
-    <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.BackupRestore.backupRestore') }}</h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.BackupRestore.exportImportAndRestoreYourRepeaterConfiguration') }}</p>
+    <div class="cfg-page-heading">
+      <div class="min-w-0 cfg-heading-copy">
+        <h2 class="cfg-section-title">{{ t('settings.BackupRestore.backupRestore') }}</h2>
+        <p class="cfg-section-description">{{ t('settings.BackupRestore.exportImportAndRestoreYourRepeaterConfiguration') }}</p>
       </div>
     </div>
 
@@ -43,7 +43,7 @@
     <div class="cfg-section min-w-0 max-w-full">
       <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
-          <h3 class="text-lg font-semibold text-content-primary mb-1">
+          <h3 class="mb-1 cfg-block-title">
             {{ t('settings.BackupRestore.exportSettings') }}
           </h3>
           <i18n-t tag="p" keypath="settings.BackupRestore.redactedExportHelp" scope="global" class="text-sm text-content-secondary dark:text-content-muted">
@@ -84,7 +84,7 @@
     <div class="cfg-section min-w-0 max-w-full">
       <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
-          <h3 class="text-lg font-semibold text-content-primary mb-1">
+          <h3 class="mb-1 cfg-block-title">
             {{ t('settings.BackupRestore.fullBackup') }}
           </h3>
           <i18n-t tag="p" keypath="settings.BackupRestore.fullBackupHelp" scope="global" class="text-sm text-content-secondary dark:text-content-muted">
@@ -177,7 +177,7 @@
     <div class="cfg-section min-w-0 max-w-full">
       <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
-          <h3 class="text-lg font-semibold text-content-primary mb-1">
+          <h3 class="mb-1 cfg-block-title">
             {{ t('settings.BackupRestore.importConfiguration') }}
           </h3>
           <i18n-t tag="p" keypath="settings.BackupRestore.importHelp" scope="global" class="text-sm text-content-secondary dark:text-content-muted">
@@ -323,7 +323,7 @@
     <div class="cfg-section min-w-0 max-w-full">
       <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
-          <h3 class="text-lg font-semibold text-content-primary mb-1">
+          <h3 class="mb-1 cfg-block-title">
             {{ t('settings.BackupRestore.exportIdentityKey') }}
           </h3>
           <p class="text-sm text-content-secondary dark:text-content-muted">
@@ -420,7 +420,7 @@
               identityData = null;
               showIdentityConfirm = false;
             "
-            class="min-h-11 min-w-11 max-w-full text-xs text-content-muted hover:text-content-secondary transition-colors"
+            class="min-h-11 min-w-11 max-w-full text-xs text-content-muted hover:text-content-secondary transition-colors ui-action-compact"
           >
             {{ t('settings.BackupRestore.dismiss') }}
           </button>
@@ -593,13 +593,8 @@ async function importConfig() {
   try {
     const res = await ApiService.importConfig(importPreview.value.config);
     if (res.success) {
-      const data = res.data as {
-        sections_updated?: string[];
-        restart_required?: boolean;
-        message?: string;
-      };
-      const message = res.message || data?.message || uiMessage('settings.BackupRestore.configurationImported');
-      importSuccess.value = data?.restart_required
+      const message = res.message || uiMessage('settings.BackupRestore.configurationImported');
+      importSuccess.value = res.restart_required
         ? uiMessage('settings.BackupRestore.importedRestart', { message })
         : message;
       showImportConfirm.value = false;

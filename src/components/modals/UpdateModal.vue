@@ -509,17 +509,17 @@ useDialogFocus(
 
 <template>
   <Teleport to="body">
-    <div v-if="props.show" class="modal-backdrop" @click="handleBackdropClick">
+    <div v-if="props.show" class="modal-backdrop ui-dialog-backdrop" @click="handleBackdropClick">
       <div
         ref="dialog"
-        class="dialog-shell bg-white dark:bg-surface-elevated rounded-[20px] w-full max-w-lg border border-stroke-subtle dark:border-white/opacity-light shadow-2xl flex flex-col max-h-[90dvh]"
+        class="dialog-shell bg-white dark:bg-surface-elevated rounded-[20px] w-full max-w-lg border border-stroke-subtle dark:border-white/opacity-light shadow-2xl flex flex-col ui-dialog"
         @click.stop
         role="dialog"
         aria-modal="true"
         :aria-label="t('dialogs.update.otaUpdate')"
       >
         <!-- Header -->
-        <div class="flex items-center justify-between p-6 pb-0 shrink-0">
+        <div class="flex items-center justify-between pb-0 shrink-0 ui-dialog-padding ui-dialog-no-bottom ui-dialog-header">
           <div class="flex items-center gap-3">
             <div
               class="w-10 h-10 rounded-xl bg-primary/opacity-light flex items-center justify-center"
@@ -539,7 +539,7 @@ useDialogFocus(
               </svg>
             </div>
             <div>
-              <h3 class="text-lg font-semibold text-content-primary">
+              <h3 class="text-content-primary ui-dialog-title">
                 {{ t('dialogs.update.otaUpdate') }}
               </h3>
               <p class="text-xs text-content-muted">
@@ -554,7 +554,7 @@ useDialogFocus(
               installState !== 'verified'
             "
             @click="emit('close')"
-            class="text-content-secondary hover:text-content-primary transition-colors"
+            class="text-content-secondary hover:text-content-primary transition-colors ui-icon-button"
             :aria-label="t('dialogs.update.closeAction')"
           >
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -569,7 +569,7 @@ useDialogFocus(
         </div>
 
         <!-- Body -->
-        <div class="p-6 space-y-5 dialog-scroll">
+        <div class="space-y-5 dialog-scroll ui-dialog-padding">
           <!-- Version info -->
           <div class="grid grid-cols-2 gap-3">
             <div
@@ -673,7 +673,7 @@ sudo ./manage.sh upgrade
           <div v-if="changelog.length > 0 || changelogLoading" class="space-y-1">
             <button
               @click="changelogOpen = !changelogOpen"
-              class="flex items-center justify-between w-full text-xs font-medium text-content-secondary uppercase tracking-wide py-1 hover:text-content-primary transition-colors"
+              class="flex items-center justify-between w-full text-xs font-medium text-content-secondary uppercase tracking-wide py-1 hover:text-content-primary transition-colors ui-action-compact"
             >
               <span>{{ t('dialogs.update.whatSNew') }}</span>
               <span class="flex items-center gap-1">
@@ -1009,7 +1009,7 @@ sudo ./manage.sh upgrade
             <button
               v-if="logLines.length > 0"
               @click="logVisible = !logVisible"
-              class="w-full text-xs text-accent-red/opacity-heavy hover:text-accent-red underline underline-offset-2 hover:no-underline transition-all"
+              class="w-full text-xs text-accent-red/opacity-heavy hover:text-accent-red underline underline-offset-2 hover:no-underline transition-all ui-action-compact"
             >
               {{
                 logVisible ? t('dialogs.update.hideInstallLog') : t('dialogs.update.viewInstallLog')
@@ -1019,7 +1019,7 @@ sudo ./manage.sh upgrade
         </div>
 
         <!-- Footer -->
-        <div class="p-6 pt-0 flex items-center gap-3 shrink-0">
+        <div class="pt-0 flex items-center gap-3 shrink-0 ui-dialog-padding ui-dialog-no-top ui-dialog-actions">
           <button
             @click="startInstall"
             :disabled="!canInstall"
@@ -1068,51 +1068,4 @@ sudo ./manage.sh upgrade
 </template>
 
 <style scoped>
-.dialog-shell {
-  max-height: 90dvh;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.dialog-shell > :not(.dialog-scroll):not(form):not(.dialog-form) {
-  flex-shrink: 0;
-}
-.dialog-shell [data-dialog-form],
-.dialog-form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-.dialog-scroll {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  flex: 1 1 auto;
-}
-.dialog-shell button {
-  min-height: 44px;
-}
-.dialog-shell button:has(> svg:only-child) {
-  min-width: 44px;
-  flex-shrink: 0;
-}
-.dialog-shell button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-.dialog-shell .modal-actions {
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-@media (max-width: 639px) {
-  .dialog-shell {
-    padding: 1rem;
-  }
-  .dialog-shell .modal-actions > button {
-    min-width: 7rem;
-  }
-}
 </style>
