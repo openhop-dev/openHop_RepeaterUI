@@ -5,8 +5,8 @@ import { useI18n } from 'vue-i18n';
  *
  * One radio's slice of the Airtime Utilization card: heading, legend, canvas
  * and summary. Rendering only. The parent owns fetching, bucketing, smoothing
- * and the shared Y scale, so two panels of a Fabric bridge stay directly
- * comparable instead of each drawing on its own axis.
+ * and each radio’s Y scale. Touch inspection and keyboard selection stay inline
+ * so they do not obstruct the chart or prevent page scrolling.
  */
 import { ref, onMounted, onBeforeUnmount, watch, nextTick, computed } from 'vue';
 import ChartCard from '@/components/ui/ChartCard.vue';
@@ -15,28 +15,34 @@ import { axisLabelDecimals, type UtilSample } from '@/composables/useAirtimeSeri
 defineOptions({ name: 'RadioAirtimePanel' });
 const { t, locale } = useI18n();
 
-const props = defineProps<{
-  /** Radio id, shown as the heading when the node has more than one radio */
-  radioId?: string | null;
-  /** Frequency line, already formatted (e.g. "869.618 MHz") */
-  frequency?: string | null;
-  /** Modulation line, already formatted (e.g. "SF8 · 62.5 kHz · CR 4/8") */
-  modulation?: string | null;
-  /** Full modulation detail including preamble, used as tooltip and for readers */
-  modulationDetail?: string | null;
-  samples: UtilSample[];
-  /** Full-scale percentage for this panel's own Y axis */
-  yAxisMax: number;
-  isLoading: boolean;
-  isUpdating?: boolean;
-  error?: string | null;
-  errorKey?: string | null;
-  status?: string;
-  /** Shown inside the chart frame when this radio carried nothing */
-  emptyMessage?: string;
-  /** Sentence read by screen readers in place of the canvas */
-  summary?: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    hours?: number;
+    averageRx?: number;
+    averageTx?: number;
+    /** Radio id, shown as the heading when the node has more than one radio */
+    radioId?: string | null;
+    /** Frequency line, already formatted (e.g. "869.618 MHz") */
+    frequency?: string | null;
+    /** Modulation line, already formatted (e.g. "SF8 · 62.5 kHz · CR 4/8") */
+    modulation?: string | null;
+    /** Full modulation detail including preamble, used as tooltip and for readers */
+    modulationDetail?: string | null;
+    samples: UtilSample[];
+    /** Full-scale percentage for this panel's own Y axis */
+    yAxisMax: number;
+    isLoading: boolean;
+    isUpdating?: boolean;
+    error?: string | null;
+    errorKey?: string | null;
+    status?: string;
+    /** Shown inside the chart frame when this radio carried nothing */
+    emptyMessage?: string;
+    /** Sentence read by screen readers in place of the canvas */
+    summary?: string;
+  }>(),
+  { hours: 24 },
+);
 
 const emit = defineEmits<{ retry: [] }>();
 
@@ -71,6 +77,26 @@ const geometry = ref<{
 } | null>(null);
 
 const hoverIndex = ref<number | null>(null);
+const inspectionIndex = ref<number | null>(null);
+let touchStart: { x: number; y: number; moved: boolean } | null = null;
+let resizeObserver: ResizeObserver | null = null;
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
+const inspectedSample = computed(() =>
+  inspectionIndex.value === null ? null : props.samples[inspectionIndex.value],
+);
+const formatTime = (timestamp: number) =>
+  new Date(timestamp * 1000).toLocaleTimeString(locale.value, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+const formatUtil = (value: number) =>
+  value.toLocaleString(locale.value, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
+const inspectionText = computed(() =>
+  inspectedSample.value
+    ? `${formatTime(inspectedSample.value.timestamp)} · RX ${formatUtil(inspectedSample.value.rxUtil)} · TX ${formatUtil(inspectedSample.value.txUtil)}`
+    : '',
+);
 const tooltipClientX = ref(0);
 const tooltipClientY = ref(0);
 const tooltipFlipLeft = ref(false);
@@ -99,13 +125,46 @@ const tooltipStyle = computed(() => ({
 
 const isInteractive = computed(() => !props.isLoading && !props.error && props.samples.length > 1);
 
+const indexAt = (clientX: number): number | null => {
+  const canvas = chartRef.value;
+  const plot = geometry.value;
+  if (!canvas || !plot || !isInteractive.value) return null;
+  const fraction =
+    (clientX - canvas.getBoundingClientRect().left - plot.leftMargin) / plot.chartWidth;
+  return Math.round(Math.max(0, Math.min(1, fraction)) * (props.samples.length - 1));
+};
+const onPointerDown = (event: PointerEvent) => {
+  if (event.pointerType === 'touch')
+    touchStart = { x: event.clientX, y: event.clientY, moved: false };
+};
+const onPointerUp = (event: PointerEvent) => {
+  if (
+    event.pointerType === 'touch' &&
+    touchStart &&
+    !touchStart.moved &&
+    Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y) < 8
+  ) {
+    inspectionIndex.value = indexAt(event.clientX);
+  }
+  touchStart = null;
+};
+const onPointerCancel = () => {
+  touchStart = null;
+  hoverIndex.value = null;
+};
+const inspectFromSlider = (event: Event) => {
+  inspectionIndex.value = Number((event.target as HTMLInputElement).value);
+};
+
 const onPointerMove = (event: PointerEvent) => {
   const canvas = chartRef.value;
   const plot = geometry.value;
   if (!canvas || !plot || !isInteractive.value) return;
-  // Touch has no hover to end, so a tap would leave the readout stuck open and
-  // a drag would fight the page scroll. Hovering pointers only.
-  if (event.pointerType && event.pointerType !== 'mouse' && event.pointerType !== 'pen') return;
+  if (event.pointerType === 'touch') {
+    if (touchStart && Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y) >= 8)
+      touchStart.moved = true;
+    return;
+  }
 
   const rect = canvas.getBoundingClientRect();
   const fraction = (event.clientX - rect.left - plot.leftMargin) / plot.chartWidth;
@@ -126,7 +185,7 @@ const hasActivity = computed(() => props.samples.some((s) => s.rxUtil > 0 || s.t
 const canvasLabel = computed(() =>
   props.radioId
     ? t('airtime.canvasRadio', { radio: props.radioId })
-    : t('airtime.canvas'),
+    : t('airtime.canvas', { hours: props.hours }, props.hours),
 );
 
 const drawChart = () => {
@@ -170,7 +229,8 @@ const drawChart = () => {
   const samples = props.samples;
 
   const chartWidth = width - leftMargin - padding;
-  const chartHeight = height - padding * 2;
+  const plotBottom = height - 32; // Leave room for readable time labels.
+  const chartHeight = plotBottom - padding;
   geometry.value = { leftMargin, padding, chartWidth, chartHeight, height };
   const displayRange = props.yAxisMax || 1;
   // Each panel scales to its own traffic, so the axis can be a fraction of a
@@ -197,11 +257,21 @@ const drawChart = () => {
     const x = leftMargin + (chartWidth * i) / 6;
     ctx.beginPath();
     ctx.moveTo(x, padding);
-    ctx.lineTo(x, height - padding);
+    ctx.lineTo(x, plotBottom);
     ctx.stroke();
   }
 
   if (samples.length < 2) return;
+  ctx.fillStyle = chrome.axisLabel;
+  for (const fraction of [0, 0.5, 1]) {
+    const index = Math.round(fraction * (samples.length - 1));
+    ctx.textAlign = fraction === 0 ? 'left' : fraction === 1 ? 'right' : 'center';
+    ctx.fillText(
+      formatTime(samples[index].timestamp),
+      leftMargin + chartWidth * fraction,
+      height - 8,
+    );
+  }
 
   const drawSeries = (key: 'rxUtil' | 'txUtil', color: string) => {
     ctx.strokeStyle = color;
@@ -209,8 +279,7 @@ const drawChart = () => {
     ctx.beginPath();
     samples.forEach((point, index) => {
       const x = leftMargin + (chartWidth * index) / (samples.length - 1);
-      const y =
-        height - padding - (Math.min(point[key], displayRange) / displayRange) * chartHeight;
+      const y = plotBottom - (Math.min(point[key], displayRange) / displayRange) * chartHeight;
       if (index === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
@@ -220,7 +289,7 @@ const drawChart = () => {
   drawSeries('rxUtil', CHART_COLORS.rx);
   drawSeries('txUtil', CHART_COLORS.tx);
 
-  const hovered = hoverIndex.value;
+  const hovered = hoverIndex.value ?? inspectionIndex.value;
   if (hovered === null || hovered < 0 || hovered >= samples.length) return;
 
   // Readout crosshair: the axis has no time labels, so the only way to ask
@@ -230,7 +299,7 @@ const drawChart = () => {
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(x, padding);
-  ctx.lineTo(x, height - padding);
+  ctx.lineTo(x, plotBottom);
   ctx.stroke();
 
   for (const [key, color] of [
@@ -238,7 +307,7 @@ const drawChart = () => {
     ['txUtil', CHART_COLORS.tx],
   ] as const) {
     const value = Math.min(samples[hovered][key], displayRange);
-    const y = height - padding - (value / displayRange) * chartHeight;
+    const y = plotBottom - (value / displayRange) * chartHeight;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(x, y, 3, 0, Math.PI * 2);
@@ -253,13 +322,14 @@ watch(
 
 // Redraw for the crosshair alone: repainting ~480 points costs less than
 // keeping a second overlay canvas in sync with the series.
-watch(hoverIndex, () => drawChart());
+watch([hoverIndex, inspectionIndex], () => drawChart());
 
 // A refresh can shorten the series out from under a held pointer.
 watch(
-  () => props.samples.length,
+  () => props.samples,
   () => {
     hoverIndex.value = null;
+    inspectionIndex.value = null;
   },
 );
 
@@ -267,13 +337,19 @@ onMounted(() => {
   nextTick(() => {
     drawChart();
     // Second pass once fonts and the grid have settled the container width.
-    setTimeout(() => drawChart(), 100);
+    settleTimer = setTimeout(() => drawChart(), 100);
+    if (typeof ResizeObserver !== 'undefined' && chartRef.value?.parentElement) {
+      resizeObserver = new ResizeObserver(drawChart);
+      resizeObserver.observe(chartRef.value.parentElement);
+    }
   });
   window.addEventListener('resize', drawChart);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', drawChart);
+  resizeObserver?.disconnect();
+  if (settleTimer) clearTimeout(settleTimer);
 });
 
 defineExpose({ drawChart });
@@ -297,23 +373,40 @@ defineExpose({ drawChart });
       </p>
     </header>
 
-    <div class="flex items-center gap-4 lg:gap-6 mb-3 lg:mb-4">
+    <div
+      v-if="!isLoading && !error && averageRx != null && averageTx != null"
+      class="mb-3 grid grid-cols-2 gap-3 lg:hidden"
+    >
+      <div>
+        <p class="text-xs text-content-muted">{{ t('airtime.averageRx') }}</p>
+        <p class="mt-1 text-2xl font-semibold tabular-nums text-accent-purple">
+          {{ formatUtil(averageRx) }}
+        </p>
+      </div>
+      <div>
+        <p class="text-xs text-content-muted">{{ t('airtime.averageTx') }}</p>
+        <p class="mt-1 text-2xl font-semibold tabular-nums text-accent-red">
+          {{ formatUtil(averageTx) }}
+        </p>
+      </div>
+    </div>
+    <div class="hidden lg:flex items-center gap-4 lg:gap-6 mb-3 lg:mb-4">
       <div class="flex items-center gap-2">
         <div class="w-5 lg:w-7 h-2 rounded bg-accent-purple"></div>
-        <span class="text-content-secondary dark:text-content-primary text-xs lg:text-sm"
-          >{{ t('airtime.rxUtil') }}</span
-        >
+        <span class="text-content-secondary dark:text-content-primary text-xs lg:text-sm">{{
+          t('airtime.rxUtil')
+        }}</span>
       </div>
       <div class="flex items-center gap-2">
         <div class="w-5 lg:w-7 h-2 rounded bg-accent-red"></div>
-        <span class="text-content-secondary dark:text-content-primary text-xs lg:text-sm"
-          >{{ t('airtime.txUtil') }}</span
-        >
+        <span class="text-content-secondary dark:text-content-primary text-xs lg:text-sm">{{
+          t('airtime.txUtil')
+        }}</span>
       </div>
     </div>
 
     <ChartCard
-      class="h-40 lg:h-48"
+      class="h-44 lg:h-48"
       :is-loading="isLoading"
       :is-updating="isUpdating"
       :error="error"
@@ -327,18 +420,46 @@ defineExpose({ drawChart });
         :class="isInteractive ? 'cursor-crosshair' : ''"
         role="img"
         :aria-label="canvasLabel"
+        @pointerdown="onPointerDown"
+        @pointerup="onPointerUp"
         @pointermove="onPointerMove"
         @pointerleave="onPointerLeave"
-        @pointercancel="onPointerLeave"
+        @pointercancel="onPointerCancel"
       ></canvas>
       <p class="sr-only">{{ summary }}</p>
       <p
         v-if="!isLoading && !error && !hasActivity"
         class="absolute inset-0 flex items-center justify-center px-4 text-center text-xs text-content-muted pointer-events-none"
       >
-        {{ emptyMessage ?? t('airtime.empty') }}
+        {{ emptyMessage ?? t('airtime.empty', { hours }, hours) }}
       </p>
     </ChartCard>
+
+    <div v-if="isInteractive" class="mt-2">
+      <p
+        v-if="inspectedSample"
+        data-testid="airtime-readout"
+        class="flex flex-wrap items-center justify-between gap-x-3 text-xs text-content-primary"
+      >
+        <span>{{ inspectionText }}</span>
+        <button type="button" class="min-h-11 text-primary" @click="inspectionIndex = null">
+          {{ t('airtime.clearPoint') }}
+        </button>
+      </p>
+      <label class="block text-xs text-content-muted">
+        {{ t('airtime.inspectTime') }}
+        <input
+          type="range"
+          min="0"
+          :max="samples.length - 1"
+          step="1"
+          :value="inspectionIndex ?? samples.length - 1"
+          :aria-valuetext="inspectionText || undefined"
+          class="block min-h-11 w-full accent-primary"
+          @input="inspectFromSlider"
+        />
+      </label>
+    </div>
 
     <!-- Teleported so the panel's own bounds cannot clip it -->
     <Teleport to="body">

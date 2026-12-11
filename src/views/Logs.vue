@@ -534,14 +534,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div class="glass-card backdrop-blur border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-6 space-y-5">
+  <div class="ui-page">
+    <div class="glass-card backdrop-blur border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] space-y-5 ui-card-padding">
       <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <h1 class="text-content-primary text-ui-title sm:text-ui-title-lg font-semibold mb-1 sm:mb-2">
+          <h1 class="ui-page-title sm:mb-2">
             {{ t('logs.title') }}
           </h1>
-          <p class="text-content-secondary dark:text-content-muted text-ui-label sm:text-ui-body max-w-2xl">
+          <p class="ui-page-description">
             {{ t('logs.description') }}
           </p>
         </div>
@@ -632,8 +632,8 @@ onBeforeUnmount(() => {
                 <div class="text-xs text-content-secondary dark:text-content-muted">{{ t('logs.selection', { selected: visibleLevelCount, total: allLevels.size }) }}</div>
               </div>
               <div class="flex items-center gap-2">
-                <button @click="selectAllLevels" class="btn-success-xs">{{ t('logs.all') }}</button>
-                <button @click="clearAllLevels" class="btn-danger-xs">{{ t('logs.none') }}</button>
+                <button @click="selectAllLevels" class="btn-success-xs ui-action-compact">{{ t('logs.all') }}</button>
+                <button @click="clearAllLevels" class="btn-danger-xs ui-action-compact">{{ t('logs.none') }}</button>
               </div>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -674,8 +674,8 @@ onBeforeUnmount(() => {
                   :placeholder="t('logs.loggerPlaceholder')"
                 />
                 <div class="flex flex-wrap items-center gap-2">
-                  <button @click="selectAllLoggers" class="btn-success-xs">{{ t('logs.allLoggers') }}</button>
-                  <button @click="clearAllLoggers" class="btn-danger-xs">{{ t('logs.clearLoggers') }}</button>
+                  <button @click="selectAllLoggers" class="btn-success-xs ui-action-compact">{{ t('logs.allLoggers') }}</button>
+                  <button @click="clearAllLoggers" class="btn-danger-xs ui-action-compact">{{ t('logs.clearLoggers') }}</button>
                 </div>
               </div>
 

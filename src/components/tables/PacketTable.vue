@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watch, useId } from 'vue';
+import { ArrowRight, Copy, Pause, Play, SlidersHorizontal, Check, X, ArrowDown } from '@lucide/vue';
 import { usePacketStore } from '@/stores/packets';
 import { useDataService } from '@/stores/dataService';
 import type { RecentPacket } from '@/types/api';
@@ -115,6 +116,7 @@ const isSamePacket = (
   right: RecentPacket | null | undefined,
 ): boolean => {
   if (!left || !right) return false;
+  if (left.id != null && right.id != null) return left.id === right.id;
   return (
     left.packet_hash === right.packet_hash &&
     left.timestamp === right.timestamp &&
@@ -198,6 +200,27 @@ const selectedRoute = ref<string>(getPreference('packetTable_selectedRoute', 'al
 const selectedDropReason = ref<string>(getPreference('packetArchive_selectedDropReason', 'all'));
 const showOnlyNewPackets = ref<boolean>(false); // Don't persist - temporary filter
 const newPacketsTimestamp = ref<number | null>(null);
+const dashboardPaused = ref(false);
+const dashboardSnapshot = ref<RecentPacket[]>([]);
+const dashboardFiltersOpen = ref(false);
+const filtersId = useId();
+const dashboardFilterCount = computed(() =>
+  Number(selectedType.value !== 'all') + Number(selectedRoute.value !== 'all') + Number(showOnlyNewPackets.value),
+);
+
+const toggleDashboardPause = () => {
+  if (!dashboardPaused.value) {
+    // Freeze only this view; websocket collection and the shared store stay live.
+    dashboardSnapshot.value = packetStore.recentPackets.map(packet => ({
+      ...packet,
+      original_path: Array.isArray(packet.original_path) ? [...packet.original_path] : packet.original_path,
+      forwarded_path: Array.isArray(packet.forwarded_path) ? [...packet.forwarded_path] : packet.forwarded_path,
+    }));
+  } else {
+    dashboardSnapshot.value = [];
+  }
+  dashboardPaused.value = !dashboardPaused.value;
+};
 
 // Available filter options
 const packetTypes = ['all', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
@@ -281,6 +304,7 @@ watch(archiveAutoUpdateEnabled, (enabled) => {
 });
 
 const packetSource = computed(() => {
+  if (props.mode === 'dashboard' && dashboardPaused.value) return dashboardSnapshot.value;
   if (props.mode === 'archive' && !archiveAutoUpdateEnabled.value) {
     return archiveSnapshotPackets.value;
   }
@@ -519,7 +543,7 @@ const isOnLastPage = computed(() => {
 
 // Check if we might have more data to load (reached current limit)
 const mightHaveMoreData = computed(() => {
-  return packetStore.recentPackets.length >= currentLimit.value && currentLimit.value < maxLimit;
+  return packetSource.value.length >= currentLimit.value && currentLimit.value < maxLimit && !(props.mode === 'dashboard' && dashboardPaused.value);
 });
 
 // Check if we should show the "Load More" option
@@ -1007,7 +1031,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="glass-card w-full max-w-none rounded-[20px] p-3 sm:p-6">
+  <div class="glass-card w-full max-w-none rounded-[20px] ui-card-padding" :class="{ 'dashboard-packet-view': props.mode === 'dashboard' }">
     <!-- Header with title and filters -->
     <div
       class="flex flex-col mb-6 gap-4 filter-container"
@@ -1020,15 +1044,15 @@ onBeforeUnmount(() => {
           {{ visibleTitle }}
         </h3>
         <span class="text-content-secondary dark:text-content-muted text-sm packet-count">
-          {{ t('packets.ofCount', { shown: filteredPackets.length, total: packetStore.recentPackets.length }) }}
+          {{ t('packets.ofCount', { shown: filteredPackets.length, total: packetSource.length }) }}
         </span>
         <span
           v-if="showOnlyNewPackets && props.mode !== 'archive'"
           class="text-primary text-xs sm:text-sm bg-primary/opacity-light px-2 py-1 rounded-md border border-primary/opacity-medium live-mode-badge whitespace-nowrap"
           :title="t('packets.filterActivated', { time: formatFilterTime })"
         >
-          <span class="hidden sm:inline">{{ t('packets.liveSince', { time: formatFilterTime }) }}</span>
-          <span class="sm:hidden">{{ t('packets.live') }}</span>
+          <span class="hidden sm:inline">{{ t('packets.newSince', { time: formatFilterTime }) }}</span>
+          <span class="sm:hidden">{{ t('packets.newOnly') }}</span>
         </span>
         <span
           v-if="props.mode === 'archive'"
@@ -1047,8 +1071,23 @@ onBeforeUnmount(() => {
         }}</span>
       </div>
 
+      <div v-if="props.mode === 'dashboard'" class="dashboard-packet-toolbar">
+        <span class="dashboard-packet-live" :class="{ 'is-paused': dashboardPaused }" role="status">
+          <span class="dashboard-packet-dot" aria-hidden="true"></span>
+          {{ t(dashboardPaused ? 'packets.paused' : 'packets.live') }}
+        </span>
+        <button type="button" class="dashboard-packet-control" data-action="pause-packets" :aria-pressed="dashboardPaused" :title="t('packets.pauseDescription')" @click="toggleDashboardPause">
+          <Play v-if="dashboardPaused" :size="15" aria-hidden="true" /><Pause v-else :size="15" aria-hidden="true" />
+          {{ t(dashboardPaused ? 'packets.resume' : 'packets.pause') }}
+        </button>
+        <button type="button" class="dashboard-packet-control dashboard-filter-toggle" data-action="packet-filters" :aria-expanded="dashboardFiltersOpen" :aria-controls="filtersId" @click="dashboardFiltersOpen = !dashboardFiltersOpen">
+          <SlidersHorizontal :size="15" aria-hidden="true" />
+          {{ t('packets.filters') }}<span v-if="dashboardFilterCount"> · {{ dashboardFilterCount }}</span>
+        </button>
+      </div>
+
       <!-- Filter Controls -->
-      <div class="filter-controls w-full" :class="{ 'archive-filter-controls': props.mode === 'archive' }">
+      <div :id="filtersId" class="filter-controls w-full" :class="{ 'archive-filter-controls': props.mode === 'archive', 'dashboard-filters-open': dashboardFiltersOpen }">
         <div v-if="props.mode === 'archive'" class="archive-controls">
           <div class="flex flex-col archive-search-control">
             <label class="text-content-secondary dark:text-content-muted text-xs mb-1">{{ t('packets.search') }}</label>
@@ -1058,7 +1097,7 @@ onBeforeUnmount(() => {
               :aria-label="t('packets.search')"
                 type="search"
                 :placeholder="t('packets.searchPlaceholder')"
-                class="glass-card border border-stroke-subtle dark:border-stroke rounded-[10px] px-3 py-2 pr-9 text-content-primary text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/opacity-medium transition-all duration-200 archive-search-input"
+                class="glass-card border border-stroke-subtle dark:border-stroke rounded-[10px] px-3 py-2 pr-9 ui-control-clearable text-content-primary text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/opacity-medium transition-all duration-200 archive-search-input"
               />
               <button
                 v-if="archiveQuery"
@@ -1080,7 +1119,7 @@ onBeforeUnmount(() => {
                   v-for="option in archiveRangeOptions"
                   :key="option.hours"
                   type="button"
-                  class="glass-card border rounded-[10px] px-2.5 py-2 text-xs transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-primary/opacity-medium"
+                  class="glass-card border rounded-[10px] px-2.5 py-2 text-xs transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-primary/opacity-medium ui-action-compact"
                   :class="{
                     'border-primary bg-primary/opacity-light text-primary':
                       Math.abs(archiveEnd - archiveStart - option.hours * 60 * 60) < 120,
@@ -1253,6 +1292,9 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Table Rows -->
+    <p v-if="props.mode === 'dashboard' && filteredPacketGroups.length === 0" class="py-6 text-sm text-content-muted text-center" role="status">
+      {{ t(showOnlyNewPackets ? dashboardPaused ? 'packets.resumeForNew' : 'packets.waitingForNew' : 'packets.noMatches') }}
+    </p>
     <div class="space-y-4 w-full">
       <div
         v-for="group in paginatedPacketGroups"
@@ -1375,7 +1417,7 @@ onBeforeUnmount(() => {
                   <div v-if="hasDuplicateGroup(packet)" class="mt-1 flex items-center gap-2">
                     <button
                       type="button"
-                      class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold transition-all duration-200 border bg-primary/opacity-medium hover:bg-primary/opacity-medium border-primary/opacity-heavy text-primary"
+                      class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold transition-all duration-200 border bg-primary/opacity-medium hover:bg-primary/opacity-medium border-primary/opacity-heavy text-primary ui-action-compact"
                       @click.stop="toggleDuplicateGroup(packet)"
                     >
                       <svg
@@ -1483,7 +1525,53 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- Mobile Condensed List View -->
-          <div class="lg:hidden space-y-2">
+          <div v-if="props.mode === 'dashboard'" class="dashboard-packet-card lg:hidden">
+            <button
+              type="button"
+              class="dashboard-packet-open"
+              @click.stop="openPacketDetails(packet)"
+            >
+              <span class="sr-only">{{ t('packets.details') }}: </span>
+              <span class="dashboard-packet-heading">
+                <span class="dashboard-packet-type">{{ getPacketTypeName(packet.type) }}</span>
+                <span class="dashboard-packet-route">{{ getRouteTypeName(packet.route) }}</span>
+                <time class="dashboard-packet-time">{{ formatTime(packet.timestamp) }}</time>
+              </span>
+              <span v-if="isDuplicateGroupRow(packet)" class="dashboard-packet-caption">
+                {{ t('packets.duplicateNumber', { number: getPacketMeta(packet)?.duplicateIndex }) }}
+              </span>
+              <span v-if="packet.type === 4 && getAdvertNodeName(packet)" class="dashboard-packet-advert">{{ getAdvertNodeName(packet) }}</span>
+              <span class="dashboard-packet-path">
+                <span class="sr-only">{{ t('packets.path') }}: </span>
+                <template v-if="getPathInfo(packet)">
+                  <template v-for="(node, idx) in getPathInfo(packet)!.nodes" :key="`dashboard-path-${idx}`">
+                    <span class="dashboard-packet-hop" :class="{ 'is-source': idx === 0 }">{{ node }}</span>
+                    <ArrowRight v-if="idx < getPathInfo(packet)!.nodes.length - 1" :size="12" aria-hidden="true" />
+                  </template>
+                </template>
+                <template v-else>
+                  <span class="dashboard-packet-hop is-source">{{ packet.src_hash?.slice(-4) || '????' }}</span>
+                  <ArrowRight :size="12" aria-hidden="true" />
+                  <span class="dashboard-packet-hop">{{ packet.dst_hash?.slice(-4).toUpperCase() || 'BCAST' }}</span>
+                </template>
+              </span>
+              <span class="dashboard-packet-signals">
+                <span><span class="dashboard-packet-caption">SNR</span> <strong>{{ packet.snr != null ? packet.snr.toFixed(1) + ' dB' : '—' }}</strong></span>
+                <span><span class="dashboard-packet-caption">RSSI</span> <strong>{{ packet.rssi != null ? packet.rssi.toFixed(0) + ' dBm' : '—' }}</strong></span>
+              </span>
+            </button>
+            <div class="dashboard-packet-footer">
+              <span class="dashboard-packet-outcome" :class="packet.drop_reason ? 'text-accent-red' : getStatusClass(packet)">
+                <X v-if="packet.drop_reason" :size="13" aria-hidden="true" /><Check v-else-if="packet.transmitted" :size="13" aria-hidden="true" /><ArrowDown v-else :size="13" aria-hidden="true" />
+                {{ getStatusText(packet) }}
+              </span>
+              <button v-if="hasDuplicateGroup(packet)" type="button" class="dashboard-packet-copies" :aria-expanded="duplicateGroupExpanded(packet)" :aria-label="duplicateToggleLabel(packet)" @click.stop="toggleDuplicateGroup(packet)">
+                <Copy :size="13" aria-hidden="true" />{{ t('packets.copies', duplicateGroupSize(packet)) }}
+              </button>
+            </div>
+            <p v-if="packet.drop_reason" class="dashboard-packet-reason">{{ packet.drop_reason }}</p>
+          </div>
+          <div v-else class="lg:hidden space-y-2">
             <div class="mobile-packet-card space-y-3 rounded-[16px] p-3 sm:p-4">
               <!-- Line 1: Type/route + timestamp/status + duplicate icon -->
               <div class="mobile-packet-header flex items-start justify-between gap-3">
@@ -1734,7 +1822,7 @@ onBeforeUnmount(() => {
           <button
             @click="loadMoreRecords"
             :disabled="isLoadingMore"
-            class="glass-card border border-primary rounded-[8px] px-3 py-1.5 text-xs transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-primary/opacity-medium hover:bg-primary/opacity-light"
+            class="glass-card border border-primary rounded-[8px] px-3 py-1.5 text-xs transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-primary/opacity-medium hover:bg-primary/opacity-light ui-action-compact"
             :class="{
               'text-primary border-primary cursor-pointer': !isLoadingMore,
               'text-content-secondary dark:text-content-muted border-stroke-subtle dark:border-stroke cursor-not-allowed opacity-50':
@@ -2000,6 +2088,41 @@ onBeforeUnmount(() => {
     color-mix(in srgb, var(--color-primary) 8%, transparent) 100%
   );
 }
+.dashboard-packet-toolbar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.dashboard-packet-live { display:inline-flex; align-items:center; gap:6px; margin-right:auto; color:color-mix(in srgb,var(--color-accent-green) 60%,var(--color-text-primary)); font-size:12px; }
+.dashboard-packet-dot { width:6px; height:6px; flex:none; border-radius:50%; background:currentColor; }
+.dashboard-packet-live.is-paused { color:var(--color-text-muted); }
+.dashboard-packet-control { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:8px 10px; border:1px solid var(--color-border-subtle); border-radius:9px; background:var(--color-surface-elevated); color:var(--color-text-secondary); font-size:12px; }
+.dashboard-packet-control svg { flex-shrink:0; }
+.dashboard-filter-toggle { display:none; }
+@media (min-width:1024px) {
+  .dashboard-packet-view .filter-container { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+  .dashboard-packet-view .filter-controls { grid-column:1 / -1; }
+  .dashboard-packet-toolbar { justify-content:flex-end; }
+  .dashboard-packet-live { margin-right:8px; }
+}
+.dashboard-packet-card { background:var(--color-surface-elevated); border:1px solid var(--color-border-subtle); border-radius:14px; overflow:hidden; }
+.dashboard-packet-open { display:block; width:100%; padding:13px 12px 9px; background:transparent; color:var(--color-text-primary); text-align:left; }
+.dashboard-packet-heading { display:flex; align-items:center; flex-wrap:wrap; gap:5px 7px; }
+.dashboard-packet-type { font-size:14px; font-weight:600; letter-spacing:.02em; }
+.dashboard-packet-route { font-size:11px; padding:2px 6px; border-radius:5px; background:var(--color-background-mute); color:var(--color-text-secondary); overflow-wrap:anywhere; }
+.dashboard-packet-time { margin-left:auto; font-size:11px; font-variant-numeric:tabular-nums; color:var(--color-text-muted); }
+.dashboard-packet-caption { font-size:11px; color:var(--color-text-muted); }
+.dashboard-packet-advert { display:block; margin-top:5px; font-size:12px; color:var(--color-text-secondary); overflow-wrap:anywhere; }
+.dashboard-packet-path { display:flex; flex-wrap:wrap; align-items:center; gap:3px 5px; margin-top:10px; min-width:0; }
+.dashboard-packet-path>svg { color:var(--color-text-muted); flex-shrink:0; }
+.dashboard-packet-hop { font:500 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; padding:1px 3px; overflow-wrap:anywhere; }
+.dashboard-packet-hop.is-source { color:var(--color-primary); background:color-mix(in srgb,var(--color-primary) 12%,transparent); border-radius:4px; }
+.dashboard-packet-signals { display:flex; align-items:center; flex-wrap:wrap; gap:5px 15px; margin-top:10px; font-size:13px; font-variant-numeric:tabular-nums; }
+.dashboard-packet-signals strong { font-weight:600; }
+.dashboard-packet-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 12px 8px; min-height:31px; }
+.dashboard-packet-outcome { display:inline-flex; align-items:center; gap:4px; min-width:0; font-size:11px; overflow-wrap:anywhere; }
+.dashboard-packet-outcome svg { flex-shrink:0; }
+.dashboard-packet-outcome.text-accent-green { color:color-mix(in srgb,var(--color-accent-green) 60%,var(--color-text-primary)); }
+.dashboard-packet-outcome.text-accent-red { color:color-mix(in srgb,var(--color-accent-red) 75%,var(--color-text-primary)); }
+.dashboard-packet-copies { display:inline-flex; align-items:center; gap:5px; flex-shrink:0; min-height:44px; padding:0 2px; background:transparent; color:color-mix(in srgb,var(--color-primary) 75%,var(--color-text-primary)); font-size:11px; }
+.dashboard-packet-reason { padding:0 12px 10px; color:color-mix(in srgb,var(--color-accent-red) 75%,var(--color-text-primary)); font-size:11px; overflow-wrap:anywhere; }
+
 .mobile-packet-card {
   overflow-wrap: anywhere;
   border: 1px solid color-mix(in srgb, var(--color-primary) 30%, var(--color-border-subtle));
@@ -2145,6 +2268,16 @@ onBeforeUnmount(() => {
 
 
 @media (max-width: 1023px) {
+  .dashboard-packet-view .filter-container { margin-bottom:12px; gap:12px; }
+  .dashboard-packet-view .header-info { flex-direction:row; flex-wrap:wrap; align-items:center; gap:4px 8px; }
+  .dashboard-packet-view .packet-count { font-size:11px; }
+  .dashboard-packet-view .header-info h3 { font-size:19px; }
+  .dashboard-packet-view .filter-controls:not(.dashboard-filters-open) { display:none; }
+  .dashboard-filter-toggle { display:inline-flex; }
+  .dashboard-packet-view .packet-row { border:0; padding:0; background:transparent; box-shadow:none; }
+  .dashboard-packet-view .duplicate-group-container { border:0; background:transparent; box-shadow:none; overflow:visible; }
+  .dashboard-packet-view .duplicate-group-banner { display:none; }
+  .dashboard-packet-view .duplicate-packet-row { margin-left:10px; width:calc(100% - 10px); }
   .filter-container {
     flex-direction: column;
     gap: 1rem;

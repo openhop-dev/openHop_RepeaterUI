@@ -74,15 +74,15 @@ const formatNodeLabel = (result: DiscoveryResult) => {
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="show" class="modal-backdrop" @click.self="close">
+      <div v-if="show" class="modal-backdrop ui-dialog-backdrop" @click.self="close">
         <div role="dialog"
           aria-modal="true"
           :aria-label="t('discovery.title')"
-          class="modal-card-glass max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden" @click.stop>
+          class="modal-card-glass max-w-3xl flex flex-col overflow-hidden ui-dialog" @click.stop>
           <div
-            class="bg-gradient-to-r from-primary/20 to-accent-green/20 border-b border-stroke-subtle dark:border-stroke/opacity-light px-4 sm:px-6 py-4 shrink-0"
+            class="bg-gradient-to-r from-primary/20 to-accent-green/20 border-b border-stroke-subtle dark:border-stroke/opacity-light py-4 shrink-0 ui-dialog-inset"
           >
-            <div class="flex items-start justify-between gap-3">
+            <div class="flex items-start justify-between gap-3 ui-dialog-header">
               <div class="min-w-0 flex items-start gap-3">
                 <div class="hidden min-[390px]:block shrink-0 p-2 bg-accent-green/opacity-medium dark:bg-primary/opacity-medium rounded-lg">
                   <svg
@@ -100,7 +100,7 @@ const formatNodeLabel = (result: DiscoveryResult) => {
                   </svg>
                 </div>
                 <div class="min-w-0 [overflow-wrap:anywhere]">
-                  <h2 class="text-xl font-bold text-content-primary">{{ t('discovery.title') }}</h2>
+                  <h2 class="text-content-primary ui-dialog-title">{{ t('discovery.title') }}</h2>
                   <p class="text-sm text-content-secondary dark:text-content-muted">
                     {{ t('discovery.subtitle') }}
                   </p>
@@ -110,7 +110,7 @@ const formatNodeLabel = (result: DiscoveryResult) => {
                 type="button"
                 :aria-label="t('discovery.closeLabel')"
                 @click="close"
-                class="min-h-11 min-w-11 shrink-0 p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary"
+                class="min-h-11 min-w-11 shrink-0 p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary ui-icon-button"
               >
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
@@ -124,7 +124,7 @@ const formatNodeLabel = (result: DiscoveryResult) => {
             </div>
           </div>
 
-          <div class="min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 [overflow-wrap:anywhere]">
+          <div class="min-h-0 overflow-y-auto space-y-4 [overflow-wrap:anywhere] ui-dialog-padding">
             <div class="flex flex-wrap items-center gap-3 text-sm">
               <span
                 class="px-3 py-1 rounded-full border"
@@ -216,7 +216,7 @@ const formatNodeLabel = (result: DiscoveryResult) => {
                       </div>
                     </div>
                   </div>
-                  <div class="shrink-0 flex flex-wrap items-center gap-2">
+                  <div class="shrink-0 flex flex-wrap items-center gap-2 ui-dialog-actions">
                     <button
                       v-if="!result.known_neighbor && !result.is_self"
                       @click="add(result)"
@@ -237,7 +237,7 @@ const formatNodeLabel = (result: DiscoveryResult) => {
             </div>
           </div>
 
-          <div class="px-4 sm:px-6 py-4 shrink-0 border-t border-stroke-subtle dark:border-stroke/opacity-light flex flex-col sm:flex-row sm:items-center justify-end gap-3">
+          <div class="py-4 shrink-0 border-t border-stroke-subtle dark:border-stroke/opacity-light flex flex-col sm:flex-row sm:items-center justify-end gap-3 ui-dialog-inset">
             <button
               @click="close"
               class="min-h-11 px-4 py-2 rounded-lg bg-background-mute dark:bg-white/opacity-light text-content-secondary dark:text-content-primary border border-stroke-subtle dark:border-stroke/opacity-medium hover:bg-stroke-subtle dark:hover:bg-white/opacity-medium transition-colors"

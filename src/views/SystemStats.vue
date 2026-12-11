@@ -654,10 +654,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="screen-mobile-page p-6 space-y-6">
+  <div class="ui-page screen-mobile-page">
     <!-- Header -->
-    <div class="flex flex-wrap justify-between items-center">
-      <h2 class="text-2xl font-bold text-content-primary"> {{ t('screens.SystemStats.system_statistics') }} </h2>
+    <div class="ui-page-header">
+      <h2 class="ui-page-title"> {{ t('screens.SystemStats.system_statistics') }} </h2>
       <div class="text-content-secondary dark:text-content-muted text-sm"> {{ t('screens.SystemStats.updates_every_5_seconds') }} </div>
     </div>
 
@@ -707,9 +707,9 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- System Information Cards -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
       <!-- CPU Details -->
-      <div class="glass-card rounded-[15px] p-6">
+      <div class="glass-card rounded-[15px] ui-card-padding">
         <h3 class="text-content-primary text-xl font-semibold mb-4"> {{ t('screens.SystemStats.cpu_performance') }} </h3>
 
         <!-- CPU Chart -->
@@ -751,7 +751,7 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Memory Details -->
-      <div class="glass-card rounded-[15px] p-6">
+      <div class="glass-card rounded-[15px] ui-card-padding">
         <h3 class="text-content-primary text-xl font-semibold mb-4"> {{ t('screens.SystemStats.memory_usage') }} </h3>
 
         <!-- Memory Chart -->
@@ -796,9 +796,9 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Storage and Network Section -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
       <!-- Disk Usage -->
-      <div class="glass-card rounded-[15px] p-6">
+      <div class="glass-card rounded-[15px] ui-card-padding">
         <h3 class="text-content-primary text-xl font-semibold mb-4"> {{ t('screens.SystemStats.storage_usage') }} </h3>
 
         <!-- Disk Chart -->
@@ -830,7 +830,7 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Network Stats -->
-      <div class="glass-card rounded-[15px] p-6">
+      <div class="glass-card rounded-[15px] ui-card-padding">
         <h3 class="text-content-primary text-xl font-semibold mb-4"> {{ t('screens.SystemStats.network_statistics') }} </h3>
 
         <div v-if="hardwareStats" class="space-y-4">
@@ -883,7 +883,7 @@ onBeforeUnmount(() => {
     <NetworkUsageCard />
 
     <!-- Top Processes Section -->
-    <div class="glass-card rounded-[15px] p-6">
+    <div class="glass-card rounded-[15px] ui-card-padding">
       <h3 class="text-content-primary text-xl font-semibold mb-4"> {{ t('screens.SystemStats.top_processes') }} </h3>
 
       <div
@@ -963,7 +963,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .screen-mobile-page { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .screen-mobile-page :deep(.grid > *) { min-width: 0; }
-.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+.screen-mobile-dialog { overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 639px) {
   .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
   .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }

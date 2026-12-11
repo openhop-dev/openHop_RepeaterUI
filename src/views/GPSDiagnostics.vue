@@ -1082,12 +1082,12 @@ const rawSnapshot = computed(() => JSON.stringify(gps.value ?? {}, null, 2));
 </script>
 
 <template>
-  <div class="screen-mobile-page space-y-4">
+  <div class="ui-page screen-mobile-page">
     <!-- ── Header ─────────────────────────────────────────────────────────── -->
-    <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+    <div class="ui-page-header">
       <div>
-        <h1 class="text-ui-title sm:text-ui-title-lg font-semibold text-content-heading">{{ t('screens.GPSDiagnostics.gps_diagnostics') }}</h1>
-        <p class="text-ui-label sm:text-ui-body text-content-muted"> {{ t('screens.GPSDiagnostics.live_nmea_receiver_state_parsed_fix_data_and') }} </p>
+        <h1 class="ui-page-title">{{ t('screens.GPSDiagnostics.gps_diagnostics') }}</h1>
+        <p class="ui-page-description"> {{ t('screens.GPSDiagnostics.live_nmea_receiver_state_parsed_fix_data_and') }} </p>
       </div>
       <button
         type="button"
@@ -1136,7 +1136,7 @@ const rawSnapshot = computed(() => JSON.stringify(gps.value ?? {}, null, 2));
 
       <!-- Globe card with inner Globe / Table toggle -->
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(340px,0.85fr)]">
-        <section class="glass-card p-5">
+        <section class="glass-card ui-card-padding">
           <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 class="text-lg font-semibold text-content-heading"> {{ t('screens.GPSDiagnostics.satellites') }} </h2>
@@ -1260,7 +1260,7 @@ const rawSnapshot = computed(() => JSON.stringify(gps.value ?? {}, null, 2));
         </section>
 
         <!-- Position card -->
-        <section class="glass-card p-5">
+        <section class="glass-card ui-card-padding">
           <h2 class="mb-4 text-lg font-semibold text-content-heading">{{ t('screens.GPSDiagnostics.position') }}</h2>
           <div class="space-y-3 text-sm">
             <div class="grid grid-cols-[150px_minmax(0,1fr)] gap-3">
@@ -1292,7 +1292,7 @@ const rawSnapshot = computed(() => JSON.stringify(gps.value ?? {}, null, 2));
 
     <!-- ══════════════════════ SATELLITES TAB ════════════════════════════════ -->
     <div v-show="activeTab === 'satellites'">
-      <section class="glass-card p-5">
+      <section class="glass-card ui-card-padding">
         <h2 class="mb-4 text-lg font-semibold text-content-heading">{{ t('screens.GPSDiagnostics.satellites_in_view') }}</h2>
         <div class="overflow-x-auto">
           <table class="w-full min-w-[540px] text-left text-sm">
@@ -1427,12 +1427,12 @@ const rawSnapshot = computed(() => JSON.stringify(gps.value ?? {}, null, 2));
       </section>
 
       <!-- Raw snapshot (collapsed by default) -->
-      <section class="glass-card p-5">
+      <section class="glass-card ui-card-padding">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h2 class="text-lg font-semibold text-content-heading">{{ t('screens.GPSDiagnostics.raw_snapshot') }}</h2>
           <button
             type="button"
-            class="rounded-[10px] border border-stroke-subtle dark:border-white/opacity-light bg-surface dark:bg-white/opacity-light px-3 py-1.5 text-xs font-semibold text-content-primary hover:bg-white dark:hover:bg-white/opacity-medium"
+            class="rounded-[10px] border border-stroke-subtle dark:border-white/opacity-light bg-surface dark:bg-white/opacity-light px-3 py-1.5 text-xs font-semibold text-content-primary hover:bg-white dark:hover:bg-white/opacity-medium ui-action-compact"
             @click="showRawSnapshot = !showRawSnapshot"
           >
             {{ showRawSnapshot ? t('screens.GPSDiagnostics.hide') : t('screens.GPSDiagnostics.show') }}
@@ -1451,7 +1451,7 @@ const rawSnapshot = computed(() => JSON.stringify(gps.value ?? {}, null, 2));
 
 <style scoped>
 .screen-mobile-page { min-width: 0; max-width: 100%; }
-.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+.screen-mobile-dialog { overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 639px) {
   .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
   .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }

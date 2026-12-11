@@ -1,17 +1,17 @@
 <template>
-  <div class="min-w-0 max-w-full space-y-12">
+  <div class="min-w-0 max-w-full cfg-panel">
     <!-- Page Heading -->
-    <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.MemoryDebug.memory') }}</h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.MemoryDebug.diagnoseMemoryUsageAndTraceAllocations') }}</p>
+    <div class="cfg-page-heading">
+      <div class="min-w-0 cfg-heading-copy">
+        <h2 class="cfg-section-title">{{ t('settings.MemoryDebug.memory') }}</h2>
+        <p class="cfg-section-description">{{ t('settings.MemoryDebug.diagnoseMemoryUsageAndTraceAllocations') }}</p>
       </div>
     </div>
 
     <div class="cfg-section min-w-0 max-w-full">
       <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
-          <h3 class="text-lg font-semibold text-content-primary mb-1">
+          <h3 class="mb-1 cfg-block-title">
             {{ t('settings.MemoryDebug.memoryDiagnostics') }}
           </h3>
           <p class="text-sm text-content-secondary dark:text-content-muted">
@@ -34,7 +34,7 @@
           <button
             @click="toggleTracing"
             :disabled="toggling"
-            class="min-h-11 min-w-11 max-w-full px-3 py-1.5 rounded-lg border text-sm transition-colors disabled:opacity-50"
+            class="min-h-11 min-w-11 max-w-full px-3 py-1.5 rounded-lg border text-sm transition-colors disabled:opacity-50 ui-action-compact"
             :class="tracing
               ? 'bg-accent-red/opacity-medium hover:bg-accent-red/opacity-medium text-accent-red border-accent-red/opacity-heavy'
               : 'bg-accent-green/opacity-medium hover:bg-accent-green/opacity-medium text-accent-green border-accent-green/opacity-heavy'"

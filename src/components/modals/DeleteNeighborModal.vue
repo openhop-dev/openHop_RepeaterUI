@@ -60,14 +60,14 @@ const handleClose = () => {
   <div
     v-if="show && neighbor"
     @click.self="handleClose()"
-    class="modal-backdrop-heavy"
+    class="modal-backdrop-heavy ui-dialog-backdrop"
   >
     <!-- Modal Content -->
     <div
-      class="modal-card max-w-md max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]"
+      class="modal-card max-w-md overflow-y-auto [overflow-wrap:anywhere] ui-dialog ui-dialog-padding ui-dialog-scroll"
     >
       <!-- Header -->
-      <div class="flex items-start gap-3 mb-6">
+      <div class="flex items-start gap-3 mb-6 ui-dialog-header">
         <svg class="w-6 h-6 shrink-0 text-accent-red" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path
             stroke-linecap="round"
@@ -77,7 +77,7 @@ const handleClose = () => {
           />
         </svg>
         <div>
-          <h3 class="text-xl font-semibold text-content-primary">
+          <h3 class="text-content-primary ui-dialog-title">
             {{ t('neighbors.deleteHeading') }}
           </h3>
           <p class="text-content-secondary dark:text-content-muted text-sm mt-1">
@@ -88,7 +88,7 @@ const handleClose = () => {
           @click="handleClose"
           type="button"
           :aria-label="t('neighbors.closeDelete')"
-          class="min-h-11 min-w-11 shrink-0 ml-auto text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors"
+          class="min-h-11 min-w-11 shrink-0 ml-auto text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors ui-icon-button"
         >
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
@@ -138,7 +138,7 @@ const handleClose = () => {
       </div>
 
       <!-- Action Buttons -->
-      <div class="flex gap-3">
+      <div class="flex gap-3 ui-dialog-actions">
         <button
           @click="handleClose"
           class="flex-1 px-4 py-3 bg-background-mute dark:bg-white/opacity-subtle hover:bg-stroke-subtle dark:hover:bg-white/opacity-light border border-stroke-subtle dark:border-stroke/opacity-medium text-content-primary rounded-lg transition-colors"

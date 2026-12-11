@@ -35,10 +35,10 @@ useDialogFocus(toRef(props, 'open'), dialog, close, closeButton);
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="release-notes-overlay" @click.self="close">
+    <div v-if="open" class="release-notes-overlay ui-dialog-backdrop" @click.self="close">
       <section
         ref="dialog"
-        class="release-notes-dialog"
+        class="release-notes-dialog ui-dialog ui-dialog-scroll"
         role="dialog"
         aria-modal="true"
         aria-labelledby="release-notes-title"
@@ -51,7 +51,7 @@ useDialogFocus(toRef(props, 'open'), dialog, close, closeButton);
           <header class="release-header">
             <button
               ref="closeButton"
-              class="release-close"
+              class="release-close ui-icon-button"
               data-test="close-release-notes"
               :aria-label="t('releaseNotes.close')"
               @click="close"
@@ -173,20 +173,18 @@ useDialogFocus(toRef(props, 'open'), dialog, close, closeButton);
   z-index: 300;
   display: grid;
   place-items: center;
-  padding: 16px;
   background: #02050ab8;
   backdrop-filter: blur(3px);
 }
 .release-notes-dialog {
   position: relative;
   width: min(660px, 100%);
-  max-height: calc(100dvh - 32px);
   display: flex;
   flex-direction: column;
   background: #020711;
   color: #edf2fa;
   border: 1px solid #2e3d56;
-  border-radius: 24px;
+  border-radius: var(--ui-dialog-radius);
   box-shadow: 0 32px 120px #000a;
   overflow: hidden;
   overflow-wrap: anywhere;
@@ -212,7 +210,7 @@ useDialogFocus(toRef(props, 'open'), dialog, close, closeButton);
   display: block;
 }
 .release-header {
-  padding: 12px 30px 17px;
+  padding: 12px var(--ui-card-padding) 16px;
   position: relative;
   border-bottom: 1px solid #1d2b40;
   background: #020711;
@@ -270,7 +268,7 @@ useDialogFocus(toRef(props, 'open'), dialog, close, closeButton);
   background: #172235;
 }
 .release-content {
-  padding: 23px 30px 25px;
+  padding: var(--ui-card-padding);
   background: #020711;
 }
 .release-summary {
@@ -440,9 +438,10 @@ useDialogFocus(toRef(props, 'open'), dialog, close, closeButton);
 }
 .release-footer {
   flex-shrink: 0;
-  padding: 15px 30px;
+  padding: 16px var(--ui-card-padding);
   display: flex;
   justify-content: space-between;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   border-top: 1px solid #1d2b40;
@@ -483,14 +482,14 @@ useDialogFocus(toRef(props, 'open'), dialog, close, closeButton);
 }
 @media (max-width: 600px) {
   .release-notes-overlay {
-    padding: 10px;
+    padding-block: var(--ui-dialog-top) var(--ui-dialog-bottom);
   }
   .release-notes-dialog {
     border-radius: 20px;
-    max-height: calc(100dvh - 20px);
+    max-height: calc(100dvh - var(--ui-dialog-top) - var(--ui-dialog-bottom));
   }
   .release-header {
-    padding: 12px 21px 16px;
+    padding: 12px var(--ui-card-padding) 16px;
   }
   .release-heading {
     gap: 9px;
@@ -499,10 +498,10 @@ useDialogFocus(toRef(props, 'open'), dialog, close, closeButton);
     font-size: 27px;
   }
   .release-content {
-    padding: 20px 21px;
+    padding: var(--ui-card-padding);
   }
   .release-footer {
-    padding: 14px 21px;
+    padding: 16px var(--ui-card-padding);
   }
   .release-highlight {
     gap: 11px;

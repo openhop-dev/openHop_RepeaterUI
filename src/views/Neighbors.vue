@@ -739,7 +739,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="ui-page">
     <!-- Loading State -->
     <div v-if="loading" class="flex items-center justify-center py-12">
       <div class="text-center">
@@ -793,7 +793,7 @@ onUnmounted(() => {
           <div>
             <button
               @click="startDiscovery"
-              class="inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg bg-accent-cyan/opacity-light text-accent-cyan border border-accent-cyan/opacity-medium hover:bg-accent-cyan/opacity-medium transition-colors shadow-sm"
+              class="inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg bg-accent-cyan/opacity-light text-accent-cyan border border-accent-cyan/opacity-medium hover:bg-accent-cyan/opacity-medium transition-colors shadow-sm ui-action-compact"
             >
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
@@ -812,7 +812,7 @@ onUnmounted(() => {
               class="hidden lg:flex bg-background-mute dark:bg-surface-elevated/30 backdrop-blur rounded-lg border border-stroke-subtle dark:border-stroke/opacity-light mb p-1"
             >
               <!-- Comfortable View Button -->
-              <button
+              <button class="ui-icon-button"
                 @click="isCompactView = false"
                 :class="[
                   'p-2 rounded-md transition-colors',
@@ -851,7 +851,7 @@ onUnmounted(() => {
               </button>
 
               <!-- Compact View Button -->
-              <button
+              <button class="ui-icon-button"
                 @click="isCompactView = true"
                 :class="[
                   'p-2 rounded-md transition-colors',
@@ -962,7 +962,7 @@ onUnmounted(() => {
               <button
                 v-if="hasActiveFilters"
                 @click="resetFilters"
-                class="px-3 py-1.5 text-xs rounded-lg bg-background-mute dark:bg-white/opacity-light text-content-secondary dark:text-content-primary border border-stroke-subtle dark:border-stroke/opacity-medium hover:bg-stroke-subtle dark:hover:bg-white/opacity-medium transition-colors"
+                class="px-3 py-1.5 text-xs rounded-lg bg-background-mute dark:bg-white/opacity-light text-content-secondary dark:text-content-primary border border-stroke-subtle dark:border-stroke/opacity-medium hover:bg-stroke-subtle dark:hover:bg-white/opacity-medium transition-colors ui-action-compact"
               >
                 {{ t('neighbors.clearFilters') }}
               </button>

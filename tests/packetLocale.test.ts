@@ -88,6 +88,26 @@ describe('packet view localization', () => {
     expect(view.get('h3').text()).toBe('My RX station');
   });
 
+  it('shows total packet size separately from payload length in packet details', async () => {
+    const view = modal();
+    const size = () => view.findAll('.packet-field-row').find(row => row.text().includes('Size'));
+    expect(size()?.text()).toContain('7 bytes');
+    expect(view.text()).toContain('4 bytes');
+    await german();
+    const translated = view.findAll('.packet-field-row').find(row => row.text().includes('Größe'));
+    expect(translated?.text()).toContain('7 Bytes');
+  });
+
+  it('keeps legacy encoded hop IDs intact when inspecting linked copies', () => {
+    const path = JSON.stringify(JSON.stringify(['AABBCCDD', '11223344']));
+    const legacy = { ...sample, original_path: path, forwarded_path: path } as unknown as RecentPacket;
+    const copy = { ...legacy, id: 2, transmitted: false, original_path: JSON.stringify(JSON.stringify(['AABBCCDD', '99887766'])) } as unknown as RecentPacket;
+    const view = modal({ packet: legacy, linkedDuplicatePackets: [legacy, copy] });
+    expect(view.text()).toContain('AABBCCDD');
+    expect(view.text()).toContain('11223344');
+    expect(view.text()).toContain('99887766');
+  });
+
   it('localizes archive filters without changing server query values or backend drop reasons', async () => {
     usePacketStore().recentPackets = [
       { ...sample, drop_reason: 'Policy blocked packet: test-rule' },

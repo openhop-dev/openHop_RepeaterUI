@@ -170,12 +170,12 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="screen-mobile-page p-3 sm:p-6 space-y-4 sm:space-y-6">
+  <div class="ui-page screen-mobile-page">
     <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+    <div class="ui-page-header">
       <div>
-        <h1 class="text-ui-title sm:text-ui-title-lg font-bold text-content-primary"> {{ t('screens.Configuration.configuration') }} </h1>
-        <p class="text-content-secondary dark:text-content-muted mt-1 sm:mt-2 text-ui-label sm:text-ui-body"> {{ t('screens.Configuration.system_configuration_and_settings') }} </p>
+        <h1 class="ui-page-title"> {{ t('screens.Configuration.configuration') }} </h1>
+        <p class="ui-page-description"> {{ t('screens.Configuration.system_configuration_and_settings') }} </p>
       </div>
 
       <!-- CAD Calibration Tool Banner — shown only when no calibration is saved yet -->
@@ -202,7 +202,7 @@ onMounted(async () => {
     </div>
 
     <!-- Content panel -->
-    <div class="glass-card rounded-[15px] p-3 sm:p-6 mt-4 sm:mt-6">
+    <div class="glass-card rounded-[15px] ui-card-padding">
       <!-- Loading state — only on initial load -->
       <div
         v-if="!initialLoadComplete && systemStore.isLoading"
@@ -274,7 +274,7 @@ onMounted(async () => {
 
 <style scoped>
 .screen-mobile-page { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
-.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+.screen-mobile-dialog { overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 639px) {
   .screen-mobile-page :deep(.cfg-section) { padding: 1rem; }
   .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),

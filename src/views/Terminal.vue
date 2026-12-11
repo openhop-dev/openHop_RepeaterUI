@@ -833,17 +833,17 @@ const handleMobileBackspace = () => {
 </script>
 
 <template>
-  <div class="screen-mobile-page space-y-4 md:space-y-6">
+  <div class="ui-page screen-mobile-page">
     <!-- Header -->
     <div
-      class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-3 md:p-4"
+      class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] ui-card-padding"
     >
-      <div class="flex flex-wrap items-center justify-between">
+      <div class="ui-page-header">
         <div>
           <h1
-            class="text-content-primary text-lg md:text-xl font-semibold"
+            class="ui-page-title"
           > {{ t('screens.Terminal.terminal') }} </h1>
-          <p class="text-content-secondary dark:text-content-muted text-sm hidden md:block"> {{ t('screens.Terminal.interactive_command_line_interface') }} </p>
+          <p class="ui-page-description"> {{ t('screens.Terminal.interactive_command_line_interface') }} </p>
         </div>
         <div class="flex flex-wrap items-center gap-2 md:gap-3">
           <!-- Mobile: Use full window mode (better compatibility than native fullscreen) -->
@@ -954,7 +954,7 @@ const handleMobileBackspace = () => {
     <!-- Search Bar -->
     <div
       v-if="showSearch"
-      class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-4"
+      class="glass-card backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] ui-card-padding"
     >
       <div class="flex flex-wrap items-center gap-3">
         <input
@@ -998,7 +998,7 @@ const handleMobileBackspace = () => {
       <button
         v-if="isFullWindow && !isFullScreen"
         @click="exitFullWindow"
-        class="absolute top-4 right-4 z-50 p-2 bg-black/80 backdrop-blur-sm hover:bg-black/80 text-white border border-white/opacity-medium rounded-lg transition-colors"
+        class="absolute top-4 right-4 z-50 p-2 bg-black/80 backdrop-blur-sm hover:bg-black/80 text-white border border-white/opacity-medium rounded-lg transition-colors ui-icon-button"
         :title="t('screens.Terminal.exit_full_window_esc')"
       >
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1048,7 +1048,7 @@ const handleMobileBackspace = () => {
 
 <style scoped>
 .screen-mobile-page { min-width: 0; max-width: 100%; }
-.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+.screen-mobile-dialog { overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 639px) {
   .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
   .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }

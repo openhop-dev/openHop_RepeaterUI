@@ -10,7 +10,7 @@ const { t } = useI18n();
   <button
     v-if="!isCustomTheme"
     @click="toggleTheme"
-    class="topbar-icon-btn"
+    class="topbar-icon-btn ui-icon-button"
     :aria-label="theme === 'dark' ? t('theme.light') : t('theme.dark')"
     :title="theme === 'dark' ? t('theme.light') : t('theme.dark')"
   >

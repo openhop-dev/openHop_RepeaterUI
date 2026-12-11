@@ -95,7 +95,7 @@ onBeforeUnmount(clearTimers);
       <p class="text-sm font-semibold text-content-primary">{{ t('charts.loadingFailed') }}</p>
       <p class="text-xs text-content-secondary mt-1 max-w-[12rem] text-center">{{ error }}</p>
       <!-- min-h-11 keeps the 44px tap target that the compact text size would lose. -->
-      <button class="btn-secondary mt-3 text-xs px-4 min-h-11 inline-flex items-center" @click="emit('retry')">{{ t('charts.retry') }}</button>
+      <button class="btn-secondary mt-3 text-xs px-4 min-h-11 inline-flex items-center ui-action-compact" @click="emit('retry')">{{ t('charts.retry') }}</button>
       <p v-if="countdown > 0" class="mt-2 text-xs text-content-muted">{{ t('charts.retryIn', { seconds: countdown }) }}</p>
     </div>
   </div>

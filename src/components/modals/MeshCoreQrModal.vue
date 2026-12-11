@@ -76,20 +76,20 @@ watch(
 
 <template>
   <Teleport to="body">
-    <div v-if="isOpen" class="modal-backdrop" @click.self="emit('close')">
+    <div v-if="isOpen" class="modal-backdrop ui-dialog-backdrop" @click.self="emit('close')">
       <div
-        class="bg-white dark:bg-surface-elevated backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] p-4 sm:p-6 max-w-lg w-full max-h-[90dvh] overflow-y-auto"
+        class="bg-white dark:bg-surface-elevated backdrop-blur-xl border border-stroke-subtle dark:border-white/opacity-light rounded-[15px] max-w-lg w-full overflow-y-auto ui-dialog ui-dialog-padding ui-dialog-scroll"
       >
-        <div class="flex items-start justify-between gap-4 mb-4">
+        <div class="flex items-start justify-between gap-4 mb-4 ui-dialog-header">
           <div class="min-w-0 [overflow-wrap:anywhere]">
-            <h3 class="text-xl font-bold text-content-primary">{{ title }}</h3>
+            <h3 class="text-content-primary ui-dialog-title">{{ title }}</h3>
             <p v-if="subtitle" class="mt-1 text-sm text-content-secondary dark:text-content-muted">
               {{ subtitle }}
             </p>
           </div>
           <button
             type="button"
-            class="min-w-11 min-h-11 shrink-0 flex items-center justify-center text-content-secondary hover:text-content-primary dark:text-content-muted dark:hover:text-content-primary"
+            class="min-w-11 min-h-11 shrink-0 flex items-center justify-center text-content-secondary hover:text-content-primary dark:text-content-muted dark:hover:text-content-primary ui-icon-button"
             @click="emit('close')"
             :aria-label="t('neighbors.closeQr')"
           >
@@ -120,7 +120,7 @@ watch(
           </p>
         </div>
 
-        <div class="mt-5 flex flex-wrap justify-end gap-2">
+        <div class="mt-5 flex flex-wrap justify-end gap-2 ui-dialog-actions">
           <button type="button" class="btn-secondary" @click="copyPayload">{{ t('neighbors.copyLink') }}</button>
           <button type="button" class="btn-primary" @click="emit('close')">{{ t('neighbors.close') }}</button>
         </div>

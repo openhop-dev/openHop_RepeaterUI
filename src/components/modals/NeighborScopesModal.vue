@@ -98,19 +98,19 @@ const addScope = (name: string) => {
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="show && neighbor" class="modal-backdrop" @click.self="close">
-        <div class="modal-card-glass max-w-md max-h-[90dvh] flex flex-col overflow-hidden" @click.stop>
+      <div v-if="show && neighbor" class="modal-backdrop ui-dialog-backdrop" @click.self="close">
+        <div class="modal-card-glass max-w-md flex flex-col overflow-hidden ui-dialog" @click.stop>
           <!-- Header -->
           <div
-            class="bg-gradient-to-r from-primary/20 to-accent-cyan/20 border-b border-stroke-subtle dark:border-stroke/opacity-light px-4 sm:px-6 py-4 shrink-0"
+            class="bg-gradient-to-r from-primary/20 to-accent-cyan/20 border-b border-stroke-subtle dark:border-stroke/opacity-light py-4 shrink-0 ui-dialog-inset"
           >
-            <div class="flex items-start justify-between gap-2">
+            <div class="flex items-start justify-between gap-2 ui-dialog-header">
               <div class="min-w-0 flex items-start gap-3">
                 <div class="p-2 bg-accent-cyan/opacity-medium dark:bg-primary/opacity-medium rounded-lg">
                   <Tag class="w-5 h-5 text-accent-cyan dark:text-primary" :stroke-width="2" />
                 </div>
                 <div class="min-w-0 break-words [overflow-wrap:anywhere]">
-                  <h2 class="text-xl font-bold text-content-primary">{{ t('neighbors.scopeHeading') }}</h2>
+                  <h2 class="text-content-primary ui-dialog-title">{{ t('neighbors.scopeHeading') }}</h2>
                   <p class="text-sm text-content-secondary dark:text-content-muted">
                     {{ neighbor.node_name || t('neighbors.unknownNode') }}
                     <span class="font-mono text-xs">({{ formatPubkey(neighbor.pubkey) }})</span>
@@ -121,7 +121,7 @@ const addScope = (name: string) => {
                 @click="close"
                 type="button"
                 :aria-label="t('neighbors.closeScopes')"
-                class="min-h-11 min-w-11 shrink-0 p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary"
+                class="min-h-11 min-w-11 shrink-0 p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg transition-colors text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary ui-icon-button"
               >
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
@@ -136,7 +136,7 @@ const addScope = (name: string) => {
           </div>
 
           <!-- Content -->
-          <div class="p-4 sm:p-6 space-y-4 overflow-y-auto min-h-0">
+          <div class="space-y-4 overflow-y-auto min-h-0 ui-dialog-padding">
             <!-- Scopes -->
             <div>
               <div class="text-content-secondary dark:text-content-muted text-sm mb-2">
@@ -303,8 +303,8 @@ const addScope = (name: string) => {
           </div>
 
           <!-- Footer -->
-          <div class="border-t border-stroke-subtle dark:border-stroke/opacity-light px-4 sm:px-6 py-4 shrink-0">
-            <div class="flex flex-col min-[390px]:flex-row gap-3">
+          <div class="border-t border-stroke-subtle dark:border-stroke/opacity-light py-4 shrink-0 ui-dialog-inset">
+            <div class="flex flex-col min-[390px]:flex-row gap-3 ui-dialog-actions">
               <button type="button" class="modal-btn-cancel" @click="close">{{ t('neighbors.close') }}</button>
               <button
                 type="button"

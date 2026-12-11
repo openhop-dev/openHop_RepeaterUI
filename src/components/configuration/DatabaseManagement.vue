@@ -1,12 +1,12 @@
 <template>
-  <div class="min-w-0 max-w-full space-y-12">
+  <div class="min-w-0 max-w-full cfg-panel">
     <!-- Page Heading -->
-    <div class="cfg-page-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="text-base sm:text-lg font-semibold text-content-primary mb-1 sm:mb-2">{{ t('settings.DatabaseManagement.database') }}</h3>
-        <p class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.DatabaseManagement.viewDatabaseStatisticsAndPerformMaintenance') }}</p>
+    <div class="cfg-page-heading">
+      <div class="min-w-0 cfg-heading-copy">
+        <h2 class="cfg-section-title">{{ t('settings.DatabaseManagement.database') }}</h2>
+        <p class="cfg-section-description">{{ t('settings.DatabaseManagement.viewDatabaseStatisticsAndPerformMaintenance') }}</p>
       </div>
-      <div class="flex flex-wrap max-w-full items-center gap-2 flex-shrink-0">
+      <div class="flex flex-wrap max-w-full items-center gap-2 cfg-heading-actions">
         <button @click="isUnlocked = !isUnlocked" class="min-h-11 min-w-11 max-w-full cfg-btn-primary">
           {{ isUnlocked ? t('settings.DatabaseManagement.lock') : t('settings.DatabaseManagement.unlock') }}
         </button>
@@ -17,7 +17,7 @@
     <div class="cfg-section min-w-0 max-w-full">
       <div class="flex flex-col sm:flex-row items-start sm:justify-between gap-3 mb-4">
         <div>
-          <h3 class="text-lg font-semibold text-content-primary mb-1">
+          <h3 class="mb-1 cfg-block-title">
             {{ t('settings.DatabaseManagement.databaseOverview') }}
           </h3>
           <p class="text-sm text-content-secondary dark:text-content-muted">
@@ -154,7 +154,7 @@
                     v-if="isUnlocked && isPurgeable(table.name) && table.row_count > 0"
                     @click="confirmPurge(table.name, table.row_count)"
                     :disabled="purging[table.name]"
-                    class="px-2.5 py-1 bg-accent-red/opacity-light dark:bg-accent-red/opacity-light hover:bg-accent-red/opacity-medium dark:hover:bg-accent-red/opacity-medium text-accent-red rounded border border-accent-red/opacity-medium dark:border-accent-red/opacity-medium transition-colors text-xs disabled:opacity-50"
+                    class="px-2.5 py-1 bg-accent-red/opacity-light dark:bg-accent-red/opacity-light hover:bg-accent-red/opacity-medium dark:hover:bg-accent-red/opacity-medium text-accent-red rounded border border-accent-red/opacity-medium dark:border-accent-red/opacity-medium transition-colors text-xs disabled:opacity-50 ui-action-compact"
                   >
                     <span v-if="purging[table.name]" class="flex items-center gap-1">
                       <Spinner size="xs" color="current" class="inline-block" />
@@ -177,11 +177,11 @@
     <Teleport to="body">
       <div
         v-if="purgeConfirm"
-        class="modal-backdrop-heavy"
+        class="modal-backdrop-heavy ui-dialog-backdrop"
         @click.self="!purgeConfirm.executing && (purgeConfirm = null)"
       >
         <div
-          class="modal-card max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto"
+          class="modal-card max-w-lg overflow-y-auto ui-dialog ui-dialog-padding ui-dialog-scroll"
           @click.stop
         >
           <div class="flex items-start gap-3 mb-5">
@@ -191,7 +191,7 @@
               </svg>
             </div>
             <div class="flex-1 min-w-0">
-              <h3 class="text-lg font-semibold text-content-primary">
+              <h3 class="text-content-primary ui-dialog-title">
                 {{ purgeConfirm.table === 'all' ? t('settings.DatabaseManagement.purgeAllTables') : t('settings.DatabaseManagement.purgeValue', { p0: purgeConfirm.table }) }}
               </h3>
               <p class="text-sm text-content-secondary dark:text-content-muted mt-1">
@@ -204,7 +204,7 @@
               </p>
             </div>
           </div>
-          <div class="flex flex-wrap gap-3">
+          <div class="flex flex-wrap gap-3 ui-dialog-actions">
             <button
               @click="purgeConfirm = null"
               :disabled="purgeConfirm.executing"
@@ -226,7 +226,7 @@
 
     <!-- Bulk Actions -->
     <div class="cfg-section min-w-0 max-w-full">
-      <h3 class="text-lg font-semibold text-content-primary mb-4">
+      <h3 class="mb-4 cfg-block-title">
         {{ t('settings.DatabaseManagement.maintenance') }}
       </h3>
       <div class="flex flex-wrap gap-3">

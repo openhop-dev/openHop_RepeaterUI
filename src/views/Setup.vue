@@ -1188,11 +1188,11 @@ const stepTitles = computed(() => [
     <Transition name="modal">
       <div
         v-if="showDialog"
-        class="modal-backdrop"
+        class="modal-backdrop ui-dialog-backdrop"
         @click="closeDialog"
       >
         <div
-          class="setup-dialog bg-white dark:bg-surface-elevated backdrop-blur-xl max-w-md w-full p-8 rounded-[24px] border border-stroke-subtle dark:border-white/opacity-medium"
+          class="setup-dialog bg-white dark:bg-surface-elevated backdrop-blur-xl max-w-md w-full rounded-[24px] border border-stroke-subtle dark:border-white/opacity-medium ui-dialog ui-dialog-padding ui-dialog-scroll"
           @click.stop
         >
           <div class="flex flex-wrap justify-center mb-6">
@@ -1215,7 +1215,7 @@ const stepTitles = computed(() => [
             </div>
           </div>
           <h3
-            class="text-2xl font-bold text-content-primary text-center mb-4"
+            class="text-content-primary text-center mb-4 ui-dialog-title"
           >
             {{ dialogTitle }}
           </h3>
@@ -1241,7 +1241,7 @@ const stepTitles = computed(() => [
 
 <style scoped>
 .screen-mobile-page { min-width: 0; max-width: 100%; }
-.screen-mobile-dialog { max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+.screen-mobile-dialog { overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 639px) {
   .screen-mobile-page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea),
   .screen-mobile-dialog :is(button, select, input:not([type='checkbox']):not([type='radio'])) { min-height: 44px; }

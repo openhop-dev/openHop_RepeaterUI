@@ -318,7 +318,7 @@ const sortedAdverts = computed(() => {
         class="hidden lg:flex bg-background-mute backdrop-blur rounded-lg border border-stroke-subtle p-1"
       >
         <!-- Comfortable View Button -->
-        <button
+        <button class="ui-icon-button"
           @click="handleToggleView"
           :class="[
             'p-2 rounded-md transition-colors',
@@ -349,7 +349,7 @@ const sortedAdverts = computed(() => {
         </button>
 
         <!-- Compact View Button -->
-        <button
+        <button class="ui-icon-button"
           @click="handleToggleView"
           :class="[
             'p-2 rounded-md transition-colors',
@@ -652,7 +652,7 @@ const sortedAdverts = computed(() => {
                 </button>
                 <button
                   @click.stop="handleMenuShowQr(advert)"
-                  class="inline-flex items-center gap-1 rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium px-2 py-1 text-[11px] text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  class="inline-flex items-center gap-1 rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium px-2 py-1 text-[11px] text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50 ui-action-compact"
                   :disabled="!canShowQrForAdvert(advert)"
                   :title="t('neighbors.showQr')"
                 >
@@ -674,7 +674,7 @@ const sortedAdverts = computed(() => {
                 <div class="flex gap-1">
                   <button
                     @click.stop="copyCoordinates(advert.latitude!, advert.longitude!)"
-                    class="text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors cursor-pointer"
+                    class="text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors cursor-pointer ui-icon-button"
                     :title="t('neighbors.copyCoordinates')"
                   >
                     <!-- Copy icon -->
@@ -704,7 +704,7 @@ const sortedAdverts = computed(() => {
                   </button>
                   <button
                     @click.stop="openInMaps(advert.latitude!, advert.longitude!)"
-                    class="text-content-muted hover:text-primary transition-colors cursor-pointer"
+                    class="text-content-muted hover:text-primary transition-colors cursor-pointer ui-icon-button"
                     :title="t('neighbors.openGoogleMaps')"
                   >
                     <!-- Map icon -->
@@ -913,7 +913,7 @@ const sortedAdverts = computed(() => {
                 </button>
                 <button
                   @click.stop="handleMenuShowQr(advert)"
-                  class="min-h-11 min-w-11 inline-flex items-center gap-1 rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium px-2 py-1 text-[11px] text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  class="min-h-11 min-w-11 inline-flex items-center gap-1 rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium px-2 py-1 text-[11px] text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50 ui-action-compact"
                   :disabled="!canShowQrForAdvert(advert)"
                   :title="t('neighbors.showQr')"
                 >
@@ -989,7 +989,7 @@ const sortedAdverts = computed(() => {
               <div class="flex gap-2">
                 <button
                   @click="copyCoordinates(advert.latitude!, advert.longitude!)"
-                  class="text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg"
+                  class="text-content-muted hover:text-content-primary dark:hover:text-content-primary transition-colors p-2 hover:bg-stroke-subtle dark:hover:bg-white/opacity-light rounded-lg ui-icon-button"
                   :title="t('neighbors.copyCoords')"
                 >
                   <svg
@@ -1018,7 +1018,7 @@ const sortedAdverts = computed(() => {
                 </button>
                 <button
                   @click="openInMaps(advert.latitude!, advert.longitude!)"
-                  class="text-content-muted hover:text-primary transition-colors p-2 hover:bg-stroke/opacity-light rounded-lg"
+                  class="text-content-muted hover:text-primary transition-colors p-2 hover:bg-stroke/opacity-light rounded-lg ui-icon-button"
                   :title="t('neighbors.openMaps')"
                 >
                   <svg

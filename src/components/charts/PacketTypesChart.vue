@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { ApiNetworkError } from '@/utils/api';
 import { streamingGet } from '@/utils/streamingFetch';
 import { usePacketStore } from '@/stores/packets';
@@ -9,11 +9,15 @@ import { useManagedPolling } from '@/composables/useManagedPolling';
 import ChartCard from '@/components/ui/ChartCard.vue';
 
 defineOptions({ name: 'PacketTypesChart' });
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const props = withDefaults(defineProps<{ hours?: number }>(), { hours: 24 });
+let requestId = 0;
 
 const cssVar = (name: string, fallback: string): string => {
   if (typeof window === 'undefined') return fallback;
-  return window.getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+  return (
+    window.getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+  );
 };
 
 interface PacketTypeData {
@@ -55,9 +59,7 @@ const errorMessage = ref<string | null>(null);
 const chartStatusKey = ref('charts.connecting');
 const chartStatus = computed(() => t(chartStatusKey.value));
 const errorKey = ref<string | null>(null);
-const visibleError = computed(() =>
-  errorKey.value ? t(errorKey.value) : errorMessage.value,
-);
+const visibleError = computed(() => (errorKey.value ? t(errorKey.value) : errorMessage.value));
 const hoveredBucket = ref<BucketData | null>(null);
 
 // Semantic bucket definitions with distinct sub-colors
@@ -108,10 +110,12 @@ const bucketConfig = [
 
 // Compute buckets from raw data
 const buckets = computed<BucketData[]>(() => {
-  return bucketConfig
+  const grouped = bucketConfig
     .map((config) => {
       const items = rawPacketData.value
-        .filter((p) => config.types.some((t) => p.name.includes(t) || p.name === t))
+        .filter(
+          (p) => bucketConfig.find((c) => c.types.some((name) => p.name.includes(name))) === config,
+        )
         .sort((a, b) => b.count - a.count)
         .map((item, idx) => ({
           ...item,
@@ -125,6 +129,16 @@ const buckets = computed<BucketData[]>(() => {
       };
     })
     .filter((b) => b.total > 0);
+  const matched = new Set(grouped.flatMap((bucket) => bucket.items.map((item) => item.type)));
+  const other = rawPacketData.value.filter((item) => !matched.has(item.type));
+  if (other.length)
+    grouped.push({
+      name: 'Other',
+      color: cssVar('--color-text-muted', 'gray'),
+      items: other.map((item) => ({ ...item, color: cssVar('--color-text-muted', 'gray') })),
+      total: other.reduce((sum, item) => sum + item.count, 0),
+    });
+  return grouped;
 });
 
 const maxBucketTotal = computed(() => {
@@ -135,18 +149,31 @@ const totalPackets = computed(() => {
   return buckets.value.reduce((sum, b) => sum + b.total, 0);
 });
 
+const mobileTypes = computed(() =>
+  buckets.value.flatMap((bucket) => bucket.items).sort((a, b) => b.count - a.count),
+);
+const maxTypeCount = computed(() => Math.max(1, ...mobileTypes.value.map((item) => item.count)));
+const formatCount = (count: number) => count.toLocaleString(locale.value);
+
 const fetchChartData = async () => {
+  const id = ++requestId;
   chartStatusKey.value = 'charts.connecting';
   errorMessage.value = null;
   errorKey.value = null;
   if (!isLoading.value) isRefreshing.value = true;
   try {
-    const response = await streamingGet('/packet_type_graph_data', undefined, {
-      onPhaseChange: (phase) => {
-        chartStatusKey.value = phase === 'receiving' ? 'charts.receiving' : 'charts.connecting';
+    const response = await streamingGet(
+      '/packet_type_graph_data',
+      { hours: props.hours },
+      {
+        onPhaseChange: (phase) => {
+          if (id !== requestId) return;
+          chartStatusKey.value = phase === 'receiving' ? 'charts.receiving' : 'charts.connecting';
+        },
       },
-    });
+    );
 
+    if (id !== requestId) return;
     if (response?.success && response?.data) {
       const chartDataResponse = response.data as ChartData;
 
@@ -187,10 +214,14 @@ const fetchChartData = async () => {
       isRefreshing.value = false;
     }
   } catch (error) {
+    if (id !== requestId) return;
     errorMessage.value = error instanceof Error ? error.message : null;
-    errorKey.value = error instanceof ApiNetworkError
-      ? 'common.networkError'
-      : error instanceof Error ? null : 'packetTypes.loadFailed';
+    errorKey.value =
+      error instanceof ApiNetworkError
+        ? 'common.networkError'
+        : error instanceof Error
+          ? null
+          : 'packetTypes.loadFailed';
     isLoading.value = false;
     isRefreshing.value = false;
   }
@@ -209,10 +240,15 @@ const packetTypeNames: Record<number, string> = {
   8: 'Returned Path',
   9: 'Trace',
   10: 'Multi-part Packet',
+  11: 'Reserved Type 11',
+  12: 'Reserved Type 12',
+  13: 'Reserved Type 13',
   15: 'Custom Packet',
 };
 
 const updateFromRealtimeBreakdown = () => {
+  // The websocket breakdown is always 24h, regardless of the selected range.
+  if (props.hours !== 24) return;
   const breakdown = packetStore.packetTypeBreakdown;
   if (!breakdown || breakdown.length === 0) return;
 
@@ -240,6 +276,19 @@ const getSegmentHeight = (count: number, bucketTotal: number) => {
   return (count / bucketTotal) * 100;
 };
 
+watch(
+  () => props.hours,
+  () => {
+    rawPacketData.value = [];
+    isLoading.value = true;
+    hoveredBucket.value = null;
+    void fetchChartData();
+  },
+);
+onBeforeUnmount(() => {
+  requestId++;
+});
+
 onMounted(() => {
   fetchChartData();
 });
@@ -253,24 +302,25 @@ watch(
 
 useManagedPolling(fetchChartData, {
   intervalMs: 30000,
-  enabled: () => !wsStore.isConnected,
-  immediate: true,
+  enabled: () => props.hours !== 24 || !wsStore.isConnected,
+  immediate: false,
 });
 </script>
 
 <template>
-  <div class="glass-card rounded-[10px] p-4 lg:p-6">
-    <div class="flex items-baseline justify-between mb-3 lg:mb-4">
+  <div class="glass-card rounded-[10px] ui-card-padding">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-3 lg:mb-4">
       <h3 class="text-content-primary text-lg lg:text-xl font-semibold">
         {{ t('packetTypes.title') }}
       </h3>
       <p class="text-content-secondary dark:text-content-muted text-xs lg:text-sm uppercase">
-        {{ t('packetTypes.distribution') }}
+        {{ t('charts.lastHours', { hours }, hours) }}
       </p>
     </div>
 
+    <p class="mb-3 text-xs text-content-muted">{{ t('packetTypes.allRadios') }}</p>
     <ChartCard
-      class="h-48 lg:h-56"
+      class="min-h-48 lg:h-56"
       :is-loading="isLoading"
       :is-updating="isRefreshing"
       :error="visibleError"
@@ -287,15 +337,38 @@ useManagedPolling(fetchChartData, {
         </div>
       </div>
 
+      <ul
+        v-if="mobileTypes.length && !isLoading && !visibleError"
+        data-testid="mobile-packet-types"
+        class="flex flex-col gap-4 lg:hidden"
+      >
+        <li v-for="item in mobileTypes" :key="item.type">
+          <div class="mb-1.5 flex items-start justify-between gap-3 text-sm">
+            <span class="min-w-0 text-content-primary">{{ item.name }}</span>
+            <span class="shrink-0 font-semibold tabular-nums text-content-primary">{{
+              formatCount(item.count)
+            }}</span>
+          </div>
+          <div class="h-2 overflow-hidden rounded-full bg-surface-elevated" aria-hidden="true">
+            <div
+              class="h-full rounded-full"
+              :style="{
+                width: (item.count / maxTypeCount) * 100 + '%',
+                backgroundColor: item.color,
+              }"
+            ></div>
+          </div>
+        </li>
+      </ul>
       <!-- Stacked Bar Chart -->
-      <div v-if="buckets.length > 0" class="h-full flex flex-col">
+      <div v-if="buckets.length > 0" class="hidden h-full lg:flex flex-col">
         <!-- Tooltip -->
         <div
           v-if="hoveredBucket"
           class="absolute top-2 left-1/2 -translate-x-1/2 bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke rounded-lg px-3 py-2 z-10 pointer-events-none min-w-48"
         >
           <div class="text-content-primary text-sm font-medium mb-1">
-            {{ t('packetGroups.' + hoveredBucket.name) }} · {{ hoveredBucket.total.toLocaleString() }}
+            {{ t('packetGroups.' + hoveredBucket.name) }} · {{ formatCount(hoveredBucket.total) }}
           </div>
           <div
             v-for="item in hoveredBucket.items"
@@ -303,9 +376,7 @@ useManagedPolling(fetchChartData, {
             class="flex justify-between gap-4 text-xs text-content-secondary dark:text-content-muted"
           >
             <span>{{ item.name }}</span>
-            <span class="text-content-primary">{{
-              item.count.toLocaleString()
-            }}</span>
+            <span class="text-content-primary">{{ formatCount(item.count) }}</span>
           </div>
         </div>
 
@@ -321,7 +392,7 @@ useManagedPolling(fetchChartData, {
             <!-- Count label above bar -->
             <span
               class="text-content-primary text-xs sm:text-sm font-semibold text-center w-full pb-1"
-              >{{ bucket.total.toLocaleString() }}</span
+              >{{ formatCount(bucket.total) }}</span
             >
 
             <!-- Stacked bar -->
@@ -355,7 +426,7 @@ useManagedPolling(fetchChartData, {
     <!-- Grid Legend - buckets as columns, items top to bottom -->
     <div
       v-if="buckets.length > 0"
-      class="mt-4 flex flex-wrap justify-center gap-3 sm:gap-4 px-2 sm:px-4 text-[10px] sm:text-xs text-content-secondary dark:text-content-muted"
+      class="mt-4 hidden lg:flex flex-wrap justify-center gap-3 sm:gap-4 px-2 sm:px-4 text-[10px] sm:text-xs text-content-secondary dark:text-content-muted"
     >
       <div
         v-for="bucket in buckets"
@@ -373,7 +444,7 @@ useManagedPolling(fetchChartData, {
       v-if="buckets.length > 0"
       class="mt-3 text-xs text-content-secondary dark:text-content-muted text-center"
     >
-      {{ t('packetTypes.total', { count: totalPackets.toLocaleString() }, totalPackets) }}
+      {{ t('packetTypes.total', { count: formatCount(totalPackets) }, totalPackets) }}
     </div>
   </div>
 </template>
