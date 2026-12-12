@@ -100,14 +100,18 @@ interface SignalMetrics {
 const packetStore = usePacketStore();
 const { profiles: radioProfiles, isMultiRadio, scope: radioScope } = useRadioScope();
 
-// Returns Chart.js time-axis unit and display format appropriate for the selected range.
-// ≤ 24 h → hour ticks with HH:mm; 24–48 h → include day name; > 48 h → day ticks with date.
-const getChartTimeConfig = (hours: number) =>
-  hours > 48
-    ? ({ unit: 'day' as const, displayFormats: { day: 'EEE MMM d' } })
-    : hours > 24
-    ? ({ unit: 'hour' as const, displayFormats: { hour: 'EEE HH:mm' } })
-    : ({ unit: 'hour' as const, displayFormats: { hour: 'HH:mm' } });
+// Keep tick density tied to the window, but use browser regional formatting.
+const getChartTimeConfig = (hours: number) => ({
+  unit: hours > 48 ? 'day' as const : 'hour' as const,
+});
+const formatChartTick = (value: string | number) =>
+  new Date(Number(value)).toLocaleString(undefined, selectedHours.value > 48
+    ? { month: 'short', day: 'numeric' }
+    : {
+        ...(selectedHours.value > 24 ? { weekday: 'short' as const } : {}),
+        hour: '2-digit',
+        minute: '2-digit',
+      });
 
 // Per-chart loading status text driven by streamingGet phase callbacks
 const chartStatus = reactive<Record<string, ScreenMessage>>({
@@ -844,7 +848,7 @@ const createOrUpdatePacketRateChart = () => {
                 const x = context[0]?.parsed?.x;
                 if (x == null) return '';
                 const date = new Date(x);
-                return date.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' });
+                return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
               },
               label: function (context) {
                 const label = context.dataset?.label || '';
@@ -869,6 +873,7 @@ const createOrUpdatePacketRateChart = () => {
             ticks: {
               color: getThemeColors().tickColor,
               maxTicksLimit: 8,
+              callback: formatChartTick,
             },
           },
           y: {
@@ -1054,7 +1059,7 @@ const createOrUpdateSignalMetricsChart = () => {
               const x = context[0]?.parsed?.x;
               if (x == null) return '';
               const date = new Date(x);
-              return date.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' });
+              return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
             },
             label: function (context) {
               const label = context.dataset?.label || '';
@@ -1079,6 +1084,7 @@ const createOrUpdateSignalMetricsChart = () => {
           ticks: {
             color: getThemeColors().tickColor,
             maxTicksLimit: 8,
+            callback: formatChartTick,
           },
         },
         y: {

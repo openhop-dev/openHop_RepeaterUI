@@ -9,7 +9,7 @@ import BrokerEditModal from '@/components/modals/BrokerEditModal.vue';
 import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 
 const systemStore = useSystemStore();
 const mqttConfig = computed(() => systemStore.stats?.config?.mqtt_brokers || {});
@@ -199,7 +199,7 @@ const neighborsLastPublish = computed(() => {
   const at = status.value?.neighbors?.last_publish_at;
   if (!at) return '';
   // Backend sends epoch seconds (time.time()); JS wants milliseconds.
-  return new Date(at * 1000).toLocaleString(locale.value);
+  return new Date(at * 1000).toLocaleString();
 });
 
 // ── Manual cycle trigger ──────────────────────────────────────────────────

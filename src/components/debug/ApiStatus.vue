@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-const { t, locale } = useI18n();
+const { t } = useI18n();
 import { ref, onMounted } from 'vue';
 import { usePacketStore } from '@/stores/packets';
 import { useDataService } from '@/stores/dataService';
@@ -170,7 +170,7 @@ onMounted(async () => {
           {{ t('interface.recentPackets') }} {{ packetStore.recentPackets.length }}
         </div>
         <div v-if="packetStore.lastUpdated" class="text-content-muted text-xs">
-          {{ t('interface.updated') }} {{ packetStore.lastUpdated.toLocaleTimeString(locale) }}
+          {{ t('interface.updated') }} {{ packetStore.lastUpdated.toLocaleTimeString() }}
         </div>
         <div v-if="packetStore.isLoading" class="text-primary text-xs">{{ t('interface.loading') }}</div>
       </div>

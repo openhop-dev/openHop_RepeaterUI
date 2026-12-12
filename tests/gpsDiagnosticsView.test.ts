@@ -89,6 +89,17 @@ afterEach(() => {
 });
 
 describe('GPS diagnostics page', () => {
+  it.each(['en', 'de'] as const)('uses the browser clock format while retaining UTC with %s interface labels', async (language) => {
+    setLocale(language);
+    vi.spyOn(ApiService, 'getGpsDiagnostics').mockResolvedValue({ success: true, data: fix() });
+    const view = show();
+    await flushPromises();
+    const expected = new Date('2026-12-10T15:45:12Z').toLocaleTimeString(undefined, {
+      hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC',
+    });
+    expect(view.get('.hud-detail').text()).toContain(`${expected} UTC`);
+  });
+
   it('loads a snapshot, then follows the documented stream', async () => {
     vi.spyOn(ApiService, 'getGpsDiagnostics').mockResolvedValue({ success: true, data: fix() });
     const view = show();

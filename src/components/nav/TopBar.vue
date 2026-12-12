@@ -33,7 +33,7 @@ interface Emits {
 const emit = defineEmits<Emits>();
 
 const router = useRouter();
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const { theme, isCustomTheme, toggleTheme } = useTheme();
 const systemStore = useSystemStore();
 const neighborStore = useNeighborStore();
@@ -416,7 +416,7 @@ const toggleMobileSidebar = () => {
               </span>
             </div>
             <!-- <div v-if="lastUpdateTime" class="text-xs text-content-muted/opacity-heavy hidden sm:block" style="min-height: 16px;">
-              Updated {{ lastUpdateTime.toLocaleTimeString(locale) }}
+              Updated {{ lastUpdateTime.toLocaleTimeString() }}
             </div> -->
           </div>
           <div v-else>
@@ -427,7 +427,7 @@ const toggleMobileSidebar = () => {
               v-if="lastUpdateTime"
               class="text-ui-caption text-content-muted/opacity-heavy hidden sm:block min-h-4"
             >
-              {{ t('topbar.lastChecked', { time: lastUpdateTime.toLocaleTimeString(locale) }) }}
+              {{ t('topbar.lastChecked', { time: lastUpdateTime.toLocaleTimeString() }) }}
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-const { t, locale } = useI18n();
+const { t } = useI18n();
 import { computed, ref } from 'vue';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
 import CopyLabel from '@/components/ui/CopyLabel.vue';
@@ -285,7 +285,7 @@ function copyToClipboard(event: Event) {
           <div
             v-if="node.last_used"
             class="text-content-muted text-[10px] sm:text-xs truncate"
-            :title="node.last_used.toLocaleString(locale)"
+            :title="node.last_used.toLocaleString()"
           >
             {{ t('interface.lastHeard') }} {{ formatTimeAgo(node.last_used) }}
           </div>

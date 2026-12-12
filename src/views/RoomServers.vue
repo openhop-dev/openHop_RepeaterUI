@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { uiMessage, useUiMessageRef, UiMessageError, resolveUiMessage, type ScreenMessage } from '@/composables/useScreenMessages';
 import { useI18n } from 'vue-i18n';
-const { t, locale } = useI18n();
+const { t } = useI18n();
 import { ref, onMounted, watch, computed } from 'vue';
 import ApiService from '@/utils/api';
 import { getPreference, setPreference } from '@/utils/preferences';
@@ -437,7 +437,7 @@ function closeMessagesDialog() {
 function formatMessageTime(timestamp: number): string {
   if (!timestamp) return t('screens.RoomServers.unknown');
   const date = new Date(timestamp * 1000);
-  return date.toLocaleString(locale.value);
+  return date.toLocaleString();
 }
 
 function getClientSession(authorPubkey: string) {
@@ -1766,7 +1766,7 @@ async function removeClient(publicKey: string, identityHash?: string) {
               <div class="flex flex-wrap items-center gap-4">
                 <span v-if="client.address">📍 {{ client.address }}</span>
                 <span v-if="client.last_login_success"
-                  >{{ t('screens.RoomServers.last_login_value1', { value1: new Date(client.last_login_success * 1000).toLocaleString(locale) }) }}</span
+                  >{{ t('screens.RoomServers.last_login_value1', { value1: new Date(client.last_login_success * 1000).toLocaleString() }) }}</span
                 >
               </div>
               <span v-if="client.last_activity"
