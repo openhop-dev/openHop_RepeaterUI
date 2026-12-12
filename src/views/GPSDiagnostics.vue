@@ -317,7 +317,7 @@ const formatTimestamp = (value: unknown): string => {
   if (typeof value !== 'string' || value === '') return notAvailable.value;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(locale.value, {
+  return new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
     timeStyle: 'medium',
     timeZone: 'UTC',
@@ -352,11 +352,10 @@ const altitude = computed(() => toFiniteNumber(position.value.altitude_m));
 const receiverDate = computed(() => receiverUtc(gpsTime.value));
 const utcClock = computed(() => {
   if (!receiverDate.value) return null;
-  return new Intl.DateTimeFormat(locale.value, {
+  return new Intl.DateTimeFormat(undefined, {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-    hourCycle: 'h23',
     timeZone: 'UTC',
   }).format(receiverDate.value);
 });
@@ -680,11 +679,10 @@ const sentenceClock = (value: unknown) => {
   if (typeof value !== 'string') return '';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(locale.value, {
+  return new Intl.DateTimeFormat(undefined, {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-    hourCycle: 'h23',
     timeZone: 'UTC',
   }).format(date);
 };

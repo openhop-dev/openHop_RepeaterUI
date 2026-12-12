@@ -385,7 +385,7 @@ useDialogFocus(
                     {{
                       t('dialogs.key.lastUsedAt', {
                         date: node.last_used.toLocaleDateString(locale),
-                        time: node.last_used.toLocaleTimeString(locale),
+                        time: node.last_used.toLocaleTimeString(),
                       })
                     }}
                   </div>

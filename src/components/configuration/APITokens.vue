@@ -8,7 +8,7 @@ import Spinner from '@/components/ui/Spinner.vue';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
 import CopyLabel from '@/components/ui/CopyLabel.vue';
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 
 defineOptions({ name: 'APITokens' });
 
@@ -126,7 +126,7 @@ const handleCopyToken = () => {
 
 const formatTimestamp = (timestamp: number | null) => {
   if (!timestamp) return t('settings.APITokens.never');
-  return new Date(timestamp * 1000).toLocaleString(locale.value);
+  return new Date(timestamp * 1000).toLocaleString();
 };
 
 // Compute the actual server URL for the example

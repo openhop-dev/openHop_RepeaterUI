@@ -5,7 +5,7 @@ import { useSignalQuality } from '@/composables/useSignalQuality';
 import SignalBars from '@/components/ui/SignalBars.vue';
 import ApiService from '@/utils/api';
 defineOptions({ name: 'PacketDetailsModal' });
-const { t, locale } = useI18n();
+const { t } = useI18n();
 
 const { getSignalQuality } = useSignalQuality();
 
@@ -237,7 +237,7 @@ const lookupNameByHashStart = (hashStart: string): NameLookupMatch | null => {
 
 // Format timestamp
 const formatFullTime = (timestamp: number) => {
-  return new Date(timestamp * 1000).toLocaleString(locale.value);
+  return new Date(timestamp * 1000).toLocaleString();
 };
 
 // Get status styling
@@ -538,7 +538,7 @@ const parseAdvertPayload = (
             {
               bits: '0-31',
               name: t('packets.unixTimestamp'),
-              value: `${timestamp} (${date.toLocaleString(locale.value)})`,
+              value: `${timestamp} (${date.toLocaleString()})`,
               binary: timestamp.toString(2).padStart(32, '0'),
             },
           ],

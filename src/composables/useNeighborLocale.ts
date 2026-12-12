@@ -3,7 +3,7 @@ import { describeScopes as rawDescribeScopes } from '@/utils/neighborScopes';
 import type { NeighborScopeRecord } from '@/generated/openapi';
 
 export function useNeighborLocale() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const contactKeys: Record<string, string> = {
     Unknown: 'typeUnknown',
     'Chat Node': 'typeChat',
@@ -15,7 +15,7 @@ export function useNeighborLocale() {
     Object.prototype.hasOwnProperty.call(contactKeys, value)
       ? t('neighbors.' + contactKeys[value])
       : value;
-  const formatTimestamp = (at: number) => new Date(at * 1000).toLocaleString(locale.value);
+  const formatTimestamp = (at: number) => new Date(at * 1000).toLocaleString();
   const relativeTime = (at: number, showSeconds = true) => {
     const seconds = Math.floor((Date.now() - at * 1000) / 1000);
     const minutes = Math.floor(seconds / 60);

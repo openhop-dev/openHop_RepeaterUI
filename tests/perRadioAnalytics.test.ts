@@ -56,6 +56,7 @@ import ApiService from '@/utils/api';
 import { streamingGet } from '@/utils/streamingFetch';
 import { useSystemStore } from '@/stores/system';
 import { useAppRuntimeStore } from '@/stores/appRuntime';
+import { setLocale } from '@/i18n';
 import RadioScopeSelector from '@/components/ui/RadioScopeSelector.vue';
 import { ALL_RADIOS, useRadioScope } from '@/composables/useRadioProfiles';
 import NeighbourLinks from '@/views/NeighbourLinks.vue';
@@ -387,6 +388,25 @@ describe('Statistics per radio', () => {
     mockedGet.mockReset();
     respondByEndpoint();
     HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
+  });
+
+  it.each(['en', 'de'] as const)('uses browser clock labels on both time axes with %s interface labels', async (language) => {
+    setLocale(language);
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({})) as never;
+    const charts = (Chart as unknown as {
+      instances: Array<{ options: { scales?: { x?: { type?: string; ticks: { callback: (value: number) => string } } } } }>;
+    }).instances;
+    charts.length = 0;
+    const wrapper = await mountStatistics(BRIDGE_STATS);
+    try {
+      const timeCharts = charts.filter(chart => chart.options.scales?.x?.type === 'time');
+      expect(timeCharts).toHaveLength(2);
+      const timestamp = Date.UTC(2026, 11, 12, 13, 5);
+      const expected = new Date(timestamp).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      for (const chart of timeCharts) {
+        expect(chart.options.scales!.x!.ticks.callback(timestamp)).toBe(expected);
+      }
+    } finally { wrapper.unmount(); }
   });
 
   it('labels the per-packet and per-radio TX counts and switches to a radio', async () => {

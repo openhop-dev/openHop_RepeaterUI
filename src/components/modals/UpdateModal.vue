@@ -628,7 +628,7 @@ useDialogFocus(
               <p>
                 {{ t('dialogs.update.versionChecksArePausedUntil') }}
                 <span class="font-mono font-semibold">{{
-                  new Date(props.rateLimitUntil).toLocaleTimeString(locale, {
+                  new Date(props.rateLimitUntil).toLocaleTimeString(undefined, {
                     hour: '2-digit',
                     minute: '2-digit',
                   })

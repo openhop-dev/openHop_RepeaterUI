@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { uiMessage, useUiMessageRef, UiMessageError, resolveUiMessage, type ScreenMessage } from '@/composables/useScreenMessages';
 import { useI18n } from 'vue-i18n';
-const { t, locale } = useI18n();
+const { t } = useI18n();
 import { ref, onMounted, onBeforeUnmount, computed, nextTick } from 'vue';
 import ApiService from '@/utils/api';
 import type { ACLClient } from '@/generated/openapi';
@@ -304,7 +304,7 @@ async function applyRole(
 
 function formatTimestamp(timestamp: number | undefined): string {
   if (!timestamp) return t('screens.Sessions.never');
-  return new Date(timestamp * 1000).toLocaleString(locale.value);
+  return new Date(timestamp * 1000).toLocaleString();
 }
 
 function formatActivity(timestamp: number | undefined): string {

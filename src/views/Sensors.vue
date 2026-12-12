@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-const { t, locale } = useI18n();
+const { t } = useI18n();
 import { computed, watch } from 'vue';
 import { useManagedPolling } from '@/composables/useManagedPolling';
 import { useSystemStore } from '@/stores/system';
@@ -171,7 +171,7 @@ const formatMetric = (key: string, value: unknown): string => {
   if (key.match(/time|date/) && typeof value === 'string') {
     try {
       const d = new Date(value);
-      if (!Number.isNaN(d.getTime())) return d.toLocaleTimeString(locale.value);
+      if (!Number.isNaN(d.getTime())) return d.toLocaleTimeString();
     } catch {
       /* ignore */
     }
@@ -193,7 +193,7 @@ const formatTime = (iso: string | null | undefined): string => {
   if (!iso) return 'n/a';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(locale.value);
+  return date.toLocaleString();
 };
 
 const refreshNow = async () => {

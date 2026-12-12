@@ -342,10 +342,10 @@ const formatArchiveRange = computed(() => {
   if (archiveEnd.value <= archiveStart.value) return t('packets.customRange');
   const start = new Date(archiveStart.value * 1000);
   const end = new Date(archiveEnd.value * 1000);
-  return `${start.toLocaleDateString(locale.value, { month: 'short', day: 'numeric' })} ${start.toLocaleTimeString(locale.value, {
+  return `${start.toLocaleDateString(locale.value, { month: 'short', day: 'numeric' })} ${start.toLocaleTimeString(undefined, {
     hour: 'numeric',
     minute: '2-digit',
-  })} → ${end.toLocaleDateString(locale.value, { month: 'short', day: 'numeric' })} ${end.toLocaleTimeString(locale.value, {
+  })} → ${end.toLocaleDateString(locale.value, { month: 'short', day: 'numeric' })} ${end.toLocaleTimeString(undefined, {
     hour: 'numeric',
     minute: '2-digit',
   })}`;
@@ -624,7 +624,7 @@ const toggleDuplicateGroup = (packet: RecentPacket): void => {
 };
 
 const formatTime = (timestamp: number) => {
-  return new Date(timestamp * 1000).toLocaleTimeString(locale.value, { hour12: locale.value !== 'de' });
+  return new Date(timestamp * 1000).toLocaleTimeString();
 };
 
 const getPacketTypeName = (type: number) => {
@@ -965,7 +965,7 @@ const toggleNewPacketsFilter = () => {
 const formatFilterTime = computed(() => {
   if (!newPacketsTimestamp.value) return '';
   const date = new Date(newPacketsTimestamp.value * 1000);
-  return date.toLocaleTimeString(locale.value, { hour12: locale.value !== 'de' });
+  return date.toLocaleTimeString();
 });
 
 const fetchData = async (limit?: number) => {
