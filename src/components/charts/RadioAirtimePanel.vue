@@ -85,10 +85,9 @@ const inspectedSample = computed(() =>
   inspectionIndex.value === null ? null : props.samples[inspectionIndex.value],
 );
 const formatTime = (timestamp: number) =>
-  new Date(timestamp * 1000).toLocaleTimeString(locale.value, {
+  new Date(timestamp * 1000).toLocaleTimeString(undefined, {
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
   });
 const formatUtil = (value: number) =>
   value.toLocaleString(locale.value, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
@@ -107,10 +106,9 @@ const hoveredSample = computed(() =>
 
 const hoveredTime = computed(() => {
   if (!hoveredSample.value) return '';
-  return new Date(hoveredSample.value.timestamp * 1000).toLocaleTimeString(locale.value, {
+  return new Date(hoveredSample.value.timestamp * 1000).toLocaleTimeString(undefined, {
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
   });
 });
 

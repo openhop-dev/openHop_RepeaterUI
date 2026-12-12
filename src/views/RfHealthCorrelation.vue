@@ -947,7 +947,7 @@ const lbtHasData = computed(() => {
 const lbtWorstBucketLabel = computed(() => {
   const worst = lbtSummary.value?.worst_bucket;
   if (!worst) return t('rf.noBuckets');
-  const tsLabel = new Date(worst.timestamp * 1000).toLocaleString(locale.value, {
+  const tsLabel = new Date(worst.timestamp * 1000).toLocaleString(undefined, {
     hour: '2-digit',
     minute: '2-digit',
     month: 'short',
@@ -973,7 +973,7 @@ const formatCorrelationMetric = (value: number | null | undefined): string => {
 
 const formatTime = (ms: number): string => {
   const date = new Date(ms);
-  return date.toLocaleString(locale.value, {
+  return date.toLocaleString(undefined, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -1058,7 +1058,7 @@ const formatCorrelation = (value: number | null): string => {
 };
 
 const formatDateTime = (timestampMs: number): string => {
-  return new Date(timestampMs).toLocaleString(locale.value, {
+  return new Date(timestampMs).toLocaleString(undefined, {
     hour: '2-digit',
     minute: '2-digit',
     month: 'short',
@@ -1074,7 +1074,7 @@ const formatFreshness = (seconds: number | null): string => {
 };
 
 const formatHeatmapTime = (timestampMs: number): string => {
-  return new Date(timestampMs).toLocaleString(locale.value, {
+  return new Date(timestampMs).toLocaleString(undefined, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -1085,8 +1085,8 @@ const formatHeatmapTime = (timestampMs: number): string => {
 const formatHeatmapBucketLabel = (group: HeatmapBucketGroup): string => {
   const start = new Date(group.startMs);
   const end = new Date(group.endMs);
-  const startLabel = start.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' });
-  const endLabel = end.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' });
+  const startLabel = start.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const endLabel = end.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   return group.startMs === group.endMs ? startLabel : `${startLabel}-${endLabel}`;
 };
 

@@ -58,12 +58,11 @@ export class NeighborsCommand extends BaseCommand {
             term.writeln(`  \x1b[90mPubKey:\x1b[0m ${adv.pubkey?.substring(0, 8) || '----'}`);
             term.writeln(`  \x1b[90mType:\x1b[0m ${adv.contact_type || '-'}`);
             if (adv.last_seen) {
-              const lastSeen = new Date(adv.last_seen * 1000).toLocaleString('en-US', {
+              const lastSeen = new Date(adv.last_seen * 1000).toLocaleString(undefined, {
                 month: '2-digit',
                 day: '2-digit',
                 hour: '2-digit',
                 minute: '2-digit',
-                hour12: false,
               });
               term.writeln(`  \x1b[90mLast Seen:\x1b[0m ${lastSeen}`);
             }
@@ -94,12 +93,11 @@ export class NeighborsCommand extends BaseCommand {
             const type = (adv.contact_type || '-').padEnd(12);
             const lastSeen = adv.last_seen
               ? new Date(adv.last_seen * 1000)
-                  .toLocaleString('en-US', {
+                  .toLocaleString(undefined, {
                     month: '2-digit',
                     day: '2-digit',
                     hour: '2-digit',
                     minute: '2-digit',
-                    hour12: false,
                   })
                   .padEnd(20)
               : '-'.padEnd(20);

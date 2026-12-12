@@ -102,7 +102,7 @@ const cssVar = (name: string, fallback: string): string => {
 
 const formatTime = (value: number): string => {
   if (!Number.isFinite(value) || value <= 0) return '--';
-  return new Date(value * 1000).toLocaleString(locale.value);
+  return new Date(value * 1000).toLocaleString();
 };
 
 const formatMetric = (value: number | null | undefined, digits = 2): string => {
@@ -623,7 +623,7 @@ function createOrUpdateHistoryChart(
 
               return [
                 ...(raw.rx_radio_id ? [t('screens.NeighbourLinks.radio_value1', { value1: raw.rx_radio_id })] : []),
-                t('screens.NeighbourLinks.timestamp_value1', { value1: new Date(raw.x).toLocaleString(locale.value) }),
+                t('screens.NeighbourLinks.timestamp_value1', { value1: new Date(raw.x).toLocaleString() }),
                 t('screens.NeighbourLinks.rx_score_value1', { value1: formatMetric(raw.y, 3) }),
                 t('screens.NeighbourLinks.rssi_value1', { value1: formatMetric(raw.rssi, 1) }),
                 t('screens.NeighbourLinks.snr_value1', { value1: formatMetric(raw.snr, 1) }),

@@ -7,7 +7,7 @@ import { useAppRuntimeStore } from '@/stores/appRuntime';
 import Spinner from '@/components/ui/Spinner.vue';
 
 defineOptions({ name: 'LogsView' });
-const { t, locale } = useI18n();
+const { t } = useI18n();
 
 type StreamState = 'connecting' | 'live' | 'paused' | 'reconnecting' | 'offline';
 
@@ -77,8 +77,7 @@ const cleanLogMessage = (entry: LogEntry): string => {
 
 const formatTime = (timestamp: string): string => {
   const date = new Date(timestamp);
-  return date.toLocaleTimeString(locale.value === 'de' ? 'de-DE' : 'en-US', {
-    hour12: false,
+  return date.toLocaleTimeString(undefined, {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -87,8 +86,7 @@ const formatTime = (timestamp: string): string => {
 
 const formatDateTime = (timestamp: string): string => {
   const date = new Date(timestamp);
-  return date.toLocaleString(locale.value === 'de' ? 'de-DE' : 'en-US', {
-    hour12: false,
+  return date.toLocaleString(undefined, {
     year: 'numeric',
     month: 'short',
     day: '2-digit',

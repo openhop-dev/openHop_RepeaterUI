@@ -69,6 +69,16 @@ afterEach(() => {
 });
 
 describe('packet view localization', () => {
+  it.each(['en', 'de'] as const)('keeps browser timestamp formatting with %s interface labels', (language) => {
+    setLocale(language);
+    const date = new Date(sample.timestamp * 1000);
+    const view = keep(mount(PacketTable));
+    expect(view.get('.dashboard-packet-time').text()).toBe(date.toLocaleTimeString());
+    expect(view.get('.packet-row').text()).toContain(date.toLocaleTimeString());
+    expect(view.get('h3').text()).toBe(language === 'de' ? 'Letzte Pakete' : 'Recent Packets');
+    expect(modal().text()).toContain(date.toLocaleString());
+  });
+
   it('changes table labels while preserving a selected protocol filter and packet bytes', async () => {
     const view = keep(mount(PacketTable));
     await view.findAll('select')[0].setValue('2');

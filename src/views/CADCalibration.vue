@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { uiMessage, useUiMessageRef, UiMessageError, resolveUiMessage, type ScreenMessage } from '@/composables/useScreenMessages';
 import { useI18n } from 'vue-i18n';
-const { t, locale } = useI18n();
+const { t } = useI18n();
 import { ref, onUnmounted, onMounted, computed } from 'vue';
 import { ApiService, API_SERVER_URL } from '@/utils/api';
 import { useSystemStore } from '@/stores/system';
@@ -1112,7 +1112,7 @@ onMounted(() => {
               'border-stroke-subtle/30 text-content-secondary bg-background-mute/opacity-light': entry.level === 'info'
             }"
           >
-            {{ new Date(entry.ts).toLocaleTimeString(locale) }} — {{ resolveUiMessage(t, entry.text) }}
+            {{ new Date(entry.ts).toLocaleTimeString() }} — {{ resolveUiMessage(t, entry.text) }}
           </div>
         </div>
       </div>

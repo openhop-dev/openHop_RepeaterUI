@@ -42,7 +42,7 @@ const isPacketDetailsOpen = ref(false);
 
 const formatTime = (ms: number): string => {
   const date = new Date(ms);
-  return date.toLocaleString(locale.value, {
+  return date.toLocaleString(undefined, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -99,7 +99,7 @@ const toPacketMillis = (timestamp: number): number => {
 };
 
 const formatPacketTime = (timestamp: number): string => {
-  return new Date(toPacketMillis(timestamp)).toLocaleTimeString(locale.value, {
+  return new Date(toPacketMillis(timestamp)).toLocaleTimeString(undefined, {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
