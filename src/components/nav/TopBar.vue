@@ -938,7 +938,7 @@ const toggleMobileSidebar = () => {
       </div>
     </div>
 
-    <PasswordStorageAlert :status="systemStore.stats?.password_storage" />
+    <PasswordStorageAlert :status="systemStore.stats?.password_storage" @enabled="handleLogout" />
     <div
       v-if="radioWarning"
       class="mt-4 rounded-xl border border-accent-amber/opacity-heavy bg-accent-amber/opacity-light px-4 py-3 text-accent-amber"

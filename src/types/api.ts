@@ -227,6 +227,22 @@ export interface PasswordStorageStatus {
   error: { code: string; path: string; limit: number } | null;
 }
 
+export interface PasswordStoragePreflight {
+  enabled: boolean;
+  can_enable: boolean;
+  credentials: {
+    path: string;
+    kind: 'plaintext' | 'empty' | 'hashed' | 'invalid';
+    utf8_bytes: number | null;
+    limit: number;
+  }[];
+  checks: { code: string; passed: boolean | null }[];
+  errors: { code: string; path: string; limit: number }[];
+  warnings: string[];
+  sign_in_required?: boolean;
+  restart_required?: boolean;
+}
+
 export interface SystemStats {
   password_storage?: PasswordStorageStatus;
   version: string;
