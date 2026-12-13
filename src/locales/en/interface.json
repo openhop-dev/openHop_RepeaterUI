@@ -94,5 +94,15 @@
   "radioInitFailed": "Radio initialization failed",
   "chatNodes": "Chat Node | Chat Nodes",
   "repeaters": "Repeater | Repeaters",
-  "roomServers": "Room Server | Room Servers"
+  "roomServers": "Room Server | Room Servers",
+  "passwordStorage": {
+    "disabledTitle": "Password hashing is disabled",
+    "disabledDetails": "Login passwords may be stored in plaintext. Enable repeater.security.hash_passwords in the host configuration to protect them.",
+    "errorTitle": "Password storage needs attention",
+    "invalidPassword": "Passwords must fit within 15 UTF-8 bytes and contain no NUL. Correct the indicated field.",
+    "coreUpgrade": "Upgrade OpenHop Core before enabling hashed radio passwords.",
+    "storageError": "The password update could not be committed securely. Check the host configuration, credential source and file permissions.",
+    "previousSettings": "The previous settings and credentials remain active. Password hashing has not been disabled automatically.",
+    "passwordConflict": "Use different passwords for administrator, guest and read-only roles."
+  }
 }

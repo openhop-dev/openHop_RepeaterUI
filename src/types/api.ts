@@ -221,7 +221,14 @@ export interface SensorSummary {
   readings?: SensorReading[];
 }
 
+export interface PasswordStorageStatus {
+  enabled: boolean;
+  active: boolean;
+  error: { code: string; path: string; limit: number } | null;
+}
+
 export interface SystemStats {
+  password_storage?: PasswordStorageStatus;
   version: string;
   core_version: string;
   site_name?: string;

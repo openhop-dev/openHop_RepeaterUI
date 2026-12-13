@@ -94,5 +94,15 @@
   "radioInitFailed": "Initialisierung des Funkgeräts fehlgeschlagen",
   "chatNodes": "Chat-Knoten | Chat-Knoten",
   "repeaters": "Repeater | Repeater",
-  "roomServers": "Raumserver | Raumserver"
+  "roomServers": "Raumserver | Raumserver",
+  "passwordStorage": {
+    "disabledTitle": "Passwort-Hashing ist deaktiviert",
+    "disabledDetails": "Anmeldepasswörter können im Klartext gespeichert sein. Aktivieren Sie repeater.security.hash_passwords in der Host-Konfiguration, um sie zu schützen.",
+    "errorTitle": "Passwortspeicherung erfordert Aufmerksamkeit",
+    "invalidPassword": "Passwörter dürfen höchstens 15 UTF-8-Bytes lang sein und kein NUL enthalten. Korrigieren Sie das angegebene Feld.",
+    "coreUpgrade": "Aktualisieren Sie OpenHop Core, bevor Sie gehashte Funkpasswörter aktivieren.",
+    "storageError": "Die Passwortänderung konnte nicht sicher gespeichert werden. Prüfen Sie die Host-Konfiguration, die Zugangsdatenquelle und die Dateiberechtigungen.",
+    "previousSettings": "Die bisherigen Einstellungen und Zugangsdaten bleiben aktiv. Das Passwort-Hashing wurde nicht automatisch deaktiviert.",
+    "passwordConflict": "Verwenden Sie unterschiedliche Passwörter für Administratoren, Gäste und den schreibgeschützten Zugriff."
+  }
 }
