@@ -103,6 +103,7 @@
     "coreUpgrade": "Upgrade OpenHop Core before enabling hashed radio passwords.",
     "storageError": "The password update could not be committed securely. Check the host configuration, credential source and file permissions.",
     "previousSettings": "The previous settings and credentials remain active. Password hashing has not been disabled automatically.",
-    "passwordConflict": "Use different passwords for administrator, guest and read-only roles."
+    "passwordConflict": "Use different passwords for administrator, guest and read-only roles.",
+    "blankAdminPassword": "The administrator password cannot contain only whitespace. Set a valid password or clear it locally for first-run setup before enabling hashing."
   }
 }

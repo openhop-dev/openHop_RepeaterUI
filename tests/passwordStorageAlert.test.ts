@@ -4,6 +4,12 @@ import PasswordStorageAlert from '@/components/ui/PasswordStorageAlert.vue';
 import { setLocale } from '@/i18n';
 
 describe('persistent password storage diagnostics', () => {
+  it('explains a blocked whitespace-only admin password without suggesting permissions changes', () => {
+    const wrapper = mount(PasswordStorageAlert, { props: { status: { enabled: false, active: false,
+      error: { code: 'blank_admin_password', path: 'repeater.security.admin_password', limit: 15 } } } });
+    expect(wrapper.text()).toContain('only whitespace');
+    wrapper.unmount();
+  });
   it('shows one warning until hashing is active, then clears it', async () => {
     const wrapper = mount(PasswordStorageAlert, { props: { status: { enabled: false, active: false, error: null } } });
     expect(wrapper.get('[role="alert"]').text()).toContain('Password hashing is disabled');

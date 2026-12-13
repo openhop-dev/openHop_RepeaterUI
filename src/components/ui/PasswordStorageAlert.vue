@@ -10,6 +10,7 @@ const visible = computed(() => props.status && (error.value || !props.status.act
 const details = computed(() => {
   if (!error.value) return t('interface.passwordStorage.disabledDetails');
   if (error.value.code === 'invalid_password') return t('interface.passwordStorage.invalidPassword');
+  if (error.value.code === 'blank_admin_password') return t('interface.passwordStorage.blankAdminPassword');
   if (error.value.code === 'password_conflict') return t('interface.passwordStorage.passwordConflict');
   if (error.value.code === 'core_upgrade_required') return t('interface.passwordStorage.coreUpgrade');
   return t('interface.passwordStorage.storageError');

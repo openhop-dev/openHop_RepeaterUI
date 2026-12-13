@@ -103,6 +103,7 @@
     "coreUpgrade": "Aktualisieren Sie OpenHop Core, bevor Sie gehashte Funkpasswörter aktivieren.",
     "storageError": "Die Passwortänderung konnte nicht sicher gespeichert werden. Prüfen Sie die Host-Konfiguration, die Zugangsdatenquelle und die Dateiberechtigungen.",
     "previousSettings": "Die bisherigen Einstellungen und Zugangsdaten bleiben aktiv. Das Passwort-Hashing wurde nicht automatisch deaktiviert.",
-    "passwordConflict": "Verwenden Sie unterschiedliche Passwörter für Administratoren, Gäste und den schreibgeschützten Zugriff."
+    "passwordConflict": "Verwenden Sie unterschiedliche Passwörter für Administratoren, Gäste und den schreibgeschützten Zugriff.",
+    "blankAdminPassword": "Das Administratorpasswort darf nicht nur aus Leerraum bestehen. Legen Sie ein gültiges Passwort fest oder löschen Sie es lokal für die Ersteinrichtung, bevor Sie Hashing aktivieren."
   }
 }
