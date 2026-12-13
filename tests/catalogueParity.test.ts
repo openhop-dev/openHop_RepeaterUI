@@ -20,19 +20,22 @@ const read = (language: string, domain: string) => {
 };
 const parameters = (text: string) => [...new Set([...text.matchAll(/\{([A-Za-z_0-9]+)\}/g)].map(match => match[1]))].sort();
 
-it.each(domains)('keeps English/German catalogue keys, values and named parameters aligned for %s', (domain) => {
+const translations = ['de', 'hu'];
+const cases = translations.flatMap(language => domains.map(domain => [language, domain] as const));
+
+it.each(cases)('keeps English/%s catalogue keys, values and named parameters aligned for %s', (language, domain) => {
   const en = read('en', domain);
-  const de = read('de', domain);
-  expect(Object.keys(de).sort()).toEqual(Object.keys(en).sort());
+  const other = read(language, domain);
+  expect(Object.keys(other).sort()).toEqual(Object.keys(en).sort());
   for (const [name, message] of Object.entries(en)) {
-    expect(de[name]?.trim(), `Empty German message: ${domain}.${name}`).toBeTruthy();
-    expect(parameters(de[name]), `Parameters differ: ${domain}.${name}`).toEqual(parameters(message));
+    expect(other[name]?.trim(), `Empty ${language} message: ${domain}.${name}`).toBeTruthy();
+    expect(parameters(other[name]), `Parameters differ: ${language}${domain}.${name}`).toEqual(parameters(message));
   }
 });
 
-it('compiles every English and German message with the runtime compiler rules', () => {
+it('compiles every English, German and Hungarian message with the runtime compiler rules', () => {
   const failures: string[] = [];
-  for (const language of ['en', 'de']) for (const domain of domains) {
+  for (const language of ['en', 'de', 'hu']) for (const domain of domains) {
     for (const [name, message] of Object.entries(read(language, domain))) {
       baseCompile(message, { onError: error => failures.push(`${language}${domain}.${name}: ${error.message}`) });
     }
