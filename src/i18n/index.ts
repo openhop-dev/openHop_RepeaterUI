@@ -10,10 +10,16 @@ import dialogsEn from '@/locales/en/dialogs.json';
 import dialogsDe from '@/locales/de/dialogs.json';
 import interfaceEn from '@/locales/en/interface.json';
 import interfaceDe from '@/locales/de/interface.json';
+import hu from '@/locales/hu.json';
+import settingsHu from '@/locales/hu/settings.json';
+import screensHu from '@/locales/hu/screens.json';
+import dialogsHu from '@/locales/hu/dialogs.json';
+import interfaceHu from '@/locales/hu/interface.json';
 
 export const supportedLocales = [
   { code: 'en', name: 'English' },
   { code: 'de', name: 'Deutsch' },
+  { code: 'hu', name: 'Magyar' },
 ] as const;
 
 export type SupportedLocale = (typeof supportedLocales)[number]['code'];
@@ -51,6 +57,7 @@ export const i18n = createI18n({
   messages: {
     en: { ...en, settings: settingsEn, screens: screensEn, dialogs: dialogsEn, interface: interfaceEn },
     de: { ...de, settings: settingsDe, screens: screensDe, dialogs: dialogsDe, interface: interfaceDe },
+    hu: { ...hu, settings: settingsHu, screens: screensHu, dialogs: dialogsHu, interface: interfaceHu },
   },
   missingWarn: import.meta.env.DEV,
   fallbackWarn: import.meta.env.DEV,
