@@ -166,7 +166,12 @@ onMounted(preflight);
             <p class="mt-2">{{ t(prefix + 'backupResponsibility') }}</p>
           </div>
           <p class="text-content-secondary">{{ t(prefix + 'compatibility') }}</p>
-          <label v-if="!committed" class="flex min-h-11 cursor-pointer items-start gap-3 py-2">
+        </div>
+        <div class="mt-4 space-y-3 border-t border-surface-border pt-3">
+          <label
+            v-if="!committed"
+            class="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm"
+          >
             <input
               v-model="acknowledged"
               type="checkbox"
@@ -175,32 +180,37 @@ onMounted(preflight);
             />
             <span>{{ t(prefix + 'acknowledge') }}</span>
           </label>
-        </div>
-        <div class="ui-dialog-actions mt-4 flex flex-wrap gap-2">
-          <template v-if="!committed">
-            <button class="btn-secondary min-h-11" :disabled="busy" @click="close">
-              {{ t(prefix + 'cancel') }}
-            </button>
+          <div class="ui-dialog-actions flex flex-wrap gap-2">
+            <template v-if="!committed">
+              <button class="btn-secondary min-h-11" :disabled="busy" @click="close">
+                {{ t(prefix + 'cancel') }}
+              </button>
+              <button
+                data-test="recheck"
+                class="btn-secondary min-h-11"
+                :disabled="busy"
+                @click="preflight"
+              >
+                {{ t(prefix + 'recheck') }}
+              </button>
+              <button
+                data-test="enable"
+                class="btn-primary min-h-11"
+                :disabled="!canEnable"
+                @click="enable"
+              >
+                {{ t(prefix + (busy ? 'working' : 'enable')) }}
+              </button>
+            </template>
             <button
-              data-test="recheck"
-              class="btn-secondary min-h-11"
-              :disabled="busy"
-              @click="preflight"
-            >
-              {{ t(prefix + 'recheck') }}
-            </button>
-            <button
-              data-test="enable"
+              v-else
+              data-test="sign-in"
               class="btn-primary min-h-11"
-              :disabled="!canEnable"
-              @click="enable"
+              @click="emit('enabled')"
             >
-              {{ t(prefix + (busy ? 'working' : 'enable')) }}
+              {{ t(prefix + 'signIn') }}
             </button>
-          </template>
-          <button v-else data-test="sign-in" class="btn-primary min-h-11" @click="emit('enabled')">
-            {{ t(prefix + 'signIn') }}
-          </button>
+          </div>
         </div>
       </div>
     </div>
