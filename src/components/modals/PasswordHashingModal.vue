@@ -56,7 +56,7 @@ async function preflight() {
   acknowledged.value = false;
   result.value = null;
   try {
-    const response = await ApiService.get<PasswordStoragePreflight>('/api/password_storage');
+    const response = await ApiService.get<PasswordStoragePreflight>('/password_storage');
     if (response.success && response.data) result.value = response.data;
     else failed.value = true;
   } catch {
@@ -71,7 +71,7 @@ async function enable() {
   failed.value = false;
   try {
     const response = await ApiService.post<PasswordStoragePreflight>(
-      '/api/password_storage',
+      '/password_storage',
       { acknowledge_backups: true },
       { validateStatus: (status) => [200, 400, 409].includes(status) },
     );

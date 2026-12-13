@@ -34,7 +34,7 @@ describe('password hashing activation dialog', () => {
     const wrapper = mount(PasswordHashingModal);
     expect(wrapper.get('[data-test="enable"]').attributes('disabled')).toBeDefined();
     await flushPromises();
-    expect(ApiService.get).toHaveBeenCalledWith('/api/password_storage');
+    expect(ApiService.get).toHaveBeenCalledWith('/password_storage');
     expect(wrapper.text()).toContain('10 / 15');
     expect(wrapper.text()).toContain('offline');
     expect(wrapper.get('[data-test="enable"]').attributes('disabled')).toBeDefined();
@@ -46,7 +46,7 @@ describe('password hashing activation dialog', () => {
     await wrapper.get('[data-test="enable"]').trigger('click');
     await flushPromises();
     expect(ApiService.post).toHaveBeenCalledWith(
-      '/api/password_storage',
+      '/password_storage',
       { acknowledge_backups: true },
       expect.any(Object),
     );
