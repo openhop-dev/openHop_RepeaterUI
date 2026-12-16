@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RefreshCw } from '@lucide/vue';
 import ApiService, { type ApiResponse } from '@/utils/api';
@@ -7,7 +7,7 @@ import type {
   ObserverPollingResponse,
   ObserverPollingSettings as Settings,
 } from '@/generated/openapi';
-import { hasPollingSnapshot } from '@/utils/observerPolling';
+import { hasPollingSnapshot, validCoordinatorUrl } from '@/utils/observerPolling';
 import { formatTimestamp } from '@/utils/formatters';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
 import CopyLabel from '@/components/ui/CopyLabel.vue';
@@ -47,17 +47,7 @@ function lastTime(timestamp: number | null) {
   return timestamp === null ? t('common.never') : formatTimestamp(timestamp);
 }
 
-const validCoordinator = computed(() => {
-  const value = draft.value?.url;
-  if (!value || value.length > 95 || !/^https:\/\/[^/\\\s]/.test(value) || /[?#\s]/.test(value))
-    return false;
-  try {
-    const url = new URL(value);
-    return !!url.hostname && !url.username && !url.password && url.port !== '0';
-  } catch {
-    return false;
-  }
-});
+const validCoordinator = computed(() => validCoordinatorUrl(draft.value?.url));
 
 const missingRadio = computed(() => {
   const saved = snapshot.value?.settings.radio;
@@ -163,10 +153,46 @@ const pollingBroker = computed(() => {
   return draft.value.enabled ? draft.value.broker : '';
 });
 
-function updateBroker(previous: string | undefined, next?: string, selected = false) {
+const coordinatorInput = ref<HTMLInputElement>();
+
+async function usePreset(broker: string, url: string, replace = false) {
+  const s = draft.value;
+  if (
+    !s ||
+    !props.editing ||
+    props.saving ||
+    busy.value ||
+    (!replace && (s.url || s.requests || s.gps || (s.broker && s.broker !== broker))) ||
+    !validCoordinatorUrl(url) ||
+    !props.brokers.includes(broker)
+  )
+    return;
+  // Choosing a coordinator does not grant it GPS or community request access.
+  s.broker = broker;
+  s.url = url;
+  s.gps = false;
+  s.requests = false;
+  s.enabled = true;
+  await nextTick();
+  coordinatorInput.value?.focus();
+}
+
+function updateBroker(
+  previous: string | undefined,
+  next?: string,
+  selected = false,
+  replacedUrl?: string,
+) {
   const s = draft.value;
   if (!s) return;
-  if (selected && next) {
+  // A broker rename can keep its coordinator. Replacing the endpoint
+  // must not transfer a preset opt-in to the new host.
+  if (replacedUrl && s.url === replacedUrl && s.broker === previous) {
+    s.broker = '';
+    s.url = '';
+    s.enabled = false;
+    s.requests = false;
+  } else if (selected && next) {
     s.broker = next;
     s.enabled = true;
   } else if (previous && s.broker === previous) {
@@ -185,6 +211,7 @@ defineExpose({
   applySnapshot,
   serverBrokers,
   pollingBroker,
+  usePreset,
   updateBroker,
 });
 onMounted(refresh);
@@ -234,6 +261,7 @@ onMounted(refresh);
           <label class="min-w-0">
             {{ t('settings.ObserverPolling.url') }}
             <input
+              ref="coordinatorInput"
               v-model.trim="draft.url"
               name="url"
               type="url"

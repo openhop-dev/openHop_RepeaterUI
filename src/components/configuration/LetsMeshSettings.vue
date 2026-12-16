@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+import { Activity } from '@lucide/vue';
 import { useUiMessageRef, uiMessage, type ScreenMessage } from '@/composables/useScreenMessages';
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { onBeforeRouteLeave } from 'vue-router';
@@ -9,7 +10,7 @@ import RestartModal from '@/components/modals/RestartModal.vue';
 import BrokerEditModal from '@/components/modals/BrokerEditModal.vue';
 import ObserverPollingSettings from './ObserverPollingSettings.vue';
 import type { Api } from '@/generated/openapi';
-import { canPollThrough, hasPollingSnapshot } from '@/utils/observerPolling';
+import { canPollThrough, hasPollingSnapshot, validCoordinatorUrl } from '@/utils/observerPolling';
 import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 
@@ -23,12 +24,12 @@ const mqttConfig = computed(() => systemStore.stats?.config?.mqtt_brokers || {})
 // keeps the network catalogue versioned with the repeater itself — adding a
 // new network is a one-file PR on the repeater side and every fresh UI fetch
 // picks it up without a frontend rebuild.
-interface BrokerTemplate {
-  id: string;          // preset filename stem, stable identifier
-  name: string;        // YAML `display_name`, or titlecased id fallback
-  website?: string;    // optional, omitted when absent from the YAML
+type BrokerPreset = Awaited<
+  ReturnType<Api<unknown>['brokerPresets']['brokerPresetsList']>
+>['data']['data'][number];
+type BrokerTemplate = Omit<BrokerPreset, 'brokers'> & {
   brokers: Omit<CustomBroker, '_id'>[];
-}
+};
 const BROKER_TEMPLATES = ref<BrokerTemplate[]>([]);
 // Tri-state UI signal for the dropdown header so operators can tell the
 // difference between "still loading", "no presets available", and "the
@@ -101,6 +102,7 @@ interface MqttStatus {
     status: { connected: boolean; reconnecting: boolean };
     format: string;
     neighbors?: boolean;
+    polling?: boolean;
   }[];
   neighbors?: NeighborsStatus | null;
 }
@@ -143,6 +145,13 @@ const brokerDraft = ref<CustomBroker>({
   retain_status: false, neighbors: false, tls: { enabled: true, insecure: false },
 });
 const showTemplateMenu = ref(false);
+const templateMenu = ref<HTMLElement>();
+
+async function toggleTemplateMenu() {
+  showTemplateMenu.value = !showTemplateMenu.value;
+  await nextTick();
+  if (showTemplateMenu.value) templateMenu.value?.scrollIntoView?.({ block: 'nearest' });
+}
 
 // Server-side preset expansion may supply extra names. Never reintroduce a
 // broker the user has removed, renamed or disabled in the open MQTT draft.
@@ -164,6 +173,90 @@ const pollingBrokers = computed(() => {
 
 // ── Live status ───────────────────────────────────────────────────────────
 const status = ref<MqttStatus | null>(null);
+
+// Broker Settings follows the saved selection or the current edit. Observer
+// Status above stays tied to the running connection until changes apply.
+const selectedPollingBroker = computed(() => {
+  const settings = polling.value?.payload?.settings;
+  if (!settings?.enabled) return;
+  const name = settings.broker || status.value?.brokers?.find((row) => row.polling)?.name;
+  return name && pollingBrokers.value.includes(name) ? name : undefined;
+});
+
+// Match the broker endpoint, not a display name or an inferred website URL.
+function pollingPresetFor(host: string) {
+  if (!host) return;
+  const matches = BROKER_TEMPLATES.value.filter((tpl) =>
+    validCoordinatorUrl(tpl.polling_url) &&
+    tpl.brokers.some((entry) => entry.host?.toLowerCase() === host.toLowerCase()),
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+const pollingPresets = computed(() => {
+  const draft = polling.value?.payload?.settings;
+  if (!draft) return [];
+  return pollingBrokers.value.flatMap((name) => {
+    // A YAML preset can be expanded only on the server. Its host comes
+    // from the running connection, never from the broker's display name.
+    const configured = customBrokers.value.find((item) => item.name === name);
+    const live = status.value?.brokers?.filter((item) => item.name === name) ?? [];
+    if (live.length > 1) return [];
+    const broker = configured ?? live[0];
+    if (!broker?.host || !canPollThrough(broker)) return [];
+    const host = broker.host.toLowerCase();
+    if (live.length && live[0].host?.toLowerCase() !== host) return [];
+    const preset = pollingPresetFor(host);
+    return preset?.polling_url
+      ? [{ broker: name, network: preset.name, url: preset.polling_url }]
+      : [];
+  });
+});
+
+// Previewing a suggestion is not consent. Only the button changes the draft.
+const presetBroker = ref('');
+const presetPanel = ref<HTMLElement>();
+const currentRoute = computed(() => {
+  const draft = polling.value?.payload?.settings;
+  if (!draft?.enabled) return '';
+  return draft.broker || selectedPollingBroker.value || (draft.url ? t('settings.ObserverPolling.auto') : '');
+});
+const suggestedPreset = computed(() => {
+  const choice = pollingPresets.value.find((item) => item.broker === presetBroker.value);
+  if (choice && currentRoute.value === choice.broker && polling.value?.payload?.settings.url === choice.url) {
+    return undefined;
+  }
+  return choice;
+});
+const switchFrom = computed(() => {
+  const draft = polling.value?.payload?.settings;
+  const choice = suggestedPreset.value;
+  if (!choice || !draft) return '';
+  if (draft.url || draft.requests || draft.gps || (draft.broker && draft.broker !== choice.broker)) {
+    return [draft.broker, draft.url].filter(Boolean).join(' · ') || t('settings.ObserverPolling.local');
+  }
+  return '';
+});
+
+function applySuggestedPreset() {
+  const choice = suggestedPreset.value;
+  if (!polling.value || !choice || isSaving.value || polling.value.busy) return;
+  polling.value.usePreset(choice.broker, choice.url, !!switchFrom.value);
+  presetBroker.value = '';
+}
+
+function previewAddedPreset(names: string[]) {
+  const choices = pollingPresets.value.filter((item) => names.includes(item.broker));
+  if (!choices.length) return;
+  // One newly added match gets a preview, never an automatic switch.
+  presetBroker.value = choices.length === 1 ? choices[0].broker : '';
+  nextTick(() => presetPanel.value?.scrollIntoView?.({ block: 'nearest' }));
+}
+
+watch(pollingPresets, (choices) => {
+  if (!choices.some((item) => item.broker === presetBroker.value)) presetBroker.value = '';
+});
+
 const loadingStatus = ref(false);
 
 async function fetchStatus() {
@@ -410,9 +503,11 @@ async function callSaveApi(): Promise<{ success: boolean; error?: ScreenMessage;
 
 // ── Global edit/save/cancel ───────────────────────────────────────────────
 function startGlobalEditing() {
+  presetBroker.value = '';
   syncForm();
   globalSnapshot.value = captureSnapshot();
   isGlobalEditing.value = true;
+  showTemplateMenu.value = false;
   errorMsg.value = '';
 }
 
@@ -499,10 +594,13 @@ function commitBrokerDraft() {
 }
 
 function handleModalDone(data: CustomBroker, selected?: boolean) {
+  const original = originalBrokerDraft.value;
+  const replaced = original && original.host.toLowerCase() !== data.host.toLowerCase();
   polling.value?.updateBroker(
-    originalBrokerDraft.value?.name,
+    original?.name,
     canPollThrough(data) ? data.name : undefined,
     selected,
+    replaced ? pollingPresetFor(original.host)?.polling_url : undefined,
   );
   brokerDraft.value = data;
   commitBrokerDraft();
@@ -523,6 +621,7 @@ function addFromTemplate(tpl: BrokerTemplate) {
   expandedTemplateId.value = null;
   if (editingBrokerId.value !== null) cancelBrokerEdit();
   tpl.brokers.forEach(b => customBrokers.value.push(mkBroker(b)));
+  previewAddedPreset(tpl.brokers.map((b) => b.name));
 }
 
 // Add just one broker from a template - used by the per-broker chooser when
@@ -532,6 +631,7 @@ function addOneFromTemplate(broker: Omit<CustomBroker, '_id'>) {
   expandedTemplateId.value = null;
   if (editingBrokerId.value !== null) cancelBrokerEdit();
   customBrokers.value.push(mkBroker(broker));
+  previewAddedPreset([broker.name]);
 }
 
 function toggleTemplateExpansion(id: string) {
@@ -545,9 +645,9 @@ async function fetchBrokerPresets() {
   templatesLoading.value = true;
   templatesError.value = '';
   try {
-    const res = await ApiService.get('/broker_presets');
+    const res = await ApiService.get<BrokerTemplate[]>('/broker_presets');
     if (res.success && Array.isArray(res.data)) {
-      BROKER_TEMPLATES.value = res.data as BrokerTemplate[];
+      BROKER_TEMPLATES.value = res.data;
     } else {
       BROKER_TEMPLATES.value = [];
       templatesError.value = res.error || uiMessage('settings.LetsMeshSettings.failedToLoadBrokerPresets');
@@ -694,21 +794,38 @@ onUnmounted(() => {
           </span>
         </div>
         <div v-if="status.brokers.length" class="space-y-2">
-          <div v-for="broker in status.brokers" :key="broker.host" class="flex flex-wrap items-center gap-2">
+          <div
+            v-for="broker in status.brokers"
+            :key="`${broker.name}:${broker.host}`"
+            :data-broker="broker.name"
+            class="flex flex-wrap items-center gap-2"
+          >
             <span class="text-sm text-content-secondary dark:text-content-muted w-36 truncate" :title="broker.name">{{ broker.name }}</span>
-            <span :class="['inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium', broker.status.connected ? 'bg-accent-green/opacity-light dark:bg-accent-green/opacity-medium text-accent-green' : broker.status.reconnecting ? 'bg-accent-amber/opacity-light dark:bg-accent-amber/opacity-medium text-accent-amber' : 'bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium text-accent-red']">
-              <span class="w-1.5 h-1.5 rounded-full" :class="broker.status.connected ? 'bg-accent-green/opacity-light' : broker.status.reconnecting ? 'bg-accent-amber/opacity-light' : 'bg-accent-red/opacity-light'"></span>
-              {{ broker.status.connected ? t('settings.LetsMeshSettings.connected') : broker.status.reconnecting ? t('settings.LetsMeshSettings.reconnecting') : t('settings.LetsMeshSettings.disconnected') }}
-            </span>
-            <!-- Live opt-in, i.e. what the running service loaded. Differs from
-                 the broker list below until the service restarts. -->
-            <span
-              v-if="broker.neighbors"
-              :title="t('settings.LetsMeshSettings.thisConnectionIsPublishingTheNeighboursTable')"
-              class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-primary/opacity-light text-primary"
-            >
-              {{ t('settings.LetsMeshSettings.nbrs') }}
-            </span>
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <span :class="['inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium', broker.status.connected ? 'bg-accent-green/opacity-light dark:bg-accent-green/opacity-medium text-accent-green' : broker.status.reconnecting ? 'bg-accent-amber/opacity-light dark:bg-accent-amber/opacity-medium text-accent-amber' : 'bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium text-accent-red']">
+                <span class="w-1.5 h-1.5 rounded-full" :class="broker.status.connected ? 'bg-accent-green/opacity-light' : broker.status.reconnecting ? 'bg-accent-amber/opacity-light' : 'bg-accent-red/opacity-light'"></span>
+                {{ broker.status.connected ? t('settings.LetsMeshSettings.connected') : broker.status.reconnecting ? t('settings.LetsMeshSettings.reconnecting') : t('settings.LetsMeshSettings.disconnected') }}
+              </span>
+              <!-- Live opt-in, i.e. what the running service loaded. Differs from
+                   the broker list below until the service restarts. -->
+              <span
+                v-if="broker.neighbors"
+                :title="t('settings.LetsMeshSettings.thisConnectionIsPublishingTheNeighboursTable')"
+                class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-primary/opacity-light text-primary"
+              >
+                {{ t('settings.LetsMeshSettings.nbrs') }}
+              </span>
+              <span
+                v-if="broker.polling === true && broker.status.connected"
+                data-testid="broker-polling-badge"
+                class="pill-cyan gap-1 rounded-full text-xs"
+                :title="t('settings.LetsMeshSettings.pollingConnection')"
+              >
+                <Activity class="size-3" aria-hidden="true" />
+                <span aria-hidden="true">{{ t('settings.LetsMeshSettings.poll') }}</span>
+                <span class="sr-only">{{ t('settings.LetsMeshSettings.pollingConnection') }}</span>
+              </span>
+            </div>
           </div>
         </div>
         <div v-else class="text-sm text-content-muted/opacity-heavy italic">{{ t('settings.LetsMeshSettings.noBrokerConnectionsConfigured') }}</div>
@@ -801,7 +918,7 @@ onUnmounted(() => {
           <!-- From Template dropdown -->
           <div class="relative">
             <button
-              @click="showTemplateMenu = !showTemplateMenu"
+              @click="toggleTemplateMenu"
               class="min-h-11 min-w-11 max-w-full inline-flex items-center gap-1.5 px-3 sm:cfg-btn-secondary"
             >
               {{ t('settings.LetsMeshSettings.fromTemplate') }}
@@ -812,7 +929,8 @@ onUnmounted(() => {
             <Transition name="dropdown">
               <div
                 v-if="showTemplateMenu"
-                class="absolute right-0 top-full mt-1 z-20 w-72 max-w-[calc(100vw-3rem)] max-h-[60dvh] overflow-y-auto rounded-lg shadow-lg border border-stroke-subtle dark:border-stroke/opacity-medium bg-white dark:bg-[var(--color-surface)] overflow-hidden"
+                ref="templateMenu"
+                class="absolute left-0 sm:left-auto sm:right-0 top-full mt-1 z-20 w-72 max-w-[calc(100vw-5rem)] max-h-[60dvh] overflow-y-auto rounded-lg shadow-lg border border-stroke-subtle dark:border-stroke/opacity-medium bg-white dark:bg-[var(--color-surface)] overflow-hidden"
               >
                 <div class="px-3 py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light">
                   <p class="text-xs font-medium text-content-secondary dark:text-content-muted uppercase tracking-wide">{{ t('settings.LetsMeshSettings.knownNetworks') }}</p>
@@ -840,7 +958,10 @@ onUnmounted(() => {
                     >
                       <div class="min-w-0 flex-1">
                         <p class="text-sm font-medium text-content-primary group-hover:text-primary transition-colors">{{ tpl.name }}</p>
-                        <p class="text-xs text-content-secondary dark:text-content-muted">{{ tpl.brokers.length }} {{ t('settings.LetsMeshSettings.broker') }}{{ tpl.brokers.length !== 1 ? 's' : '' }}</p>
+                        <p class="text-xs text-content-secondary dark:text-content-muted">
+                          {{ tpl.brokers.length }} {{ t('settings.LetsMeshSettings.broker') }}{{ tpl.brokers.length !== 1 ? 's' : '' }}
+                          <span v-if="polling?.payload && validCoordinatorUrl(tpl.polling_url)">· {{ t('settings.ObserverPolling.available') }}</span>
+                        </p>
                       </div>
                       <!-- Chevron expands the per-broker chooser. Only
                            rendered for multi-broker templates because the
@@ -919,10 +1040,11 @@ onUnmounted(() => {
         <div
           v-for="broker in customBrokers"
           :key="broker._id"
+          :data-settings-broker="broker.name"
           class="cfg-card overflow-hidden"
         >
           <!-- Summary row — always visible, Edit button changes to Done when expanded -->
-          <div class="flex items-center gap-3 px-4 py-2.5">
+          <div class="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-3">
             <div class="min-w-0 flex-1 flex items-center gap-2 flex-wrap">
               <span :class="['inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium', broker.enabled ? 'bg-accent-green/opacity-light dark:bg-accent-green/opacity-medium text-accent-green' : 'bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium text-accent-red']">
                 <span class="w-1.5 h-1.5 rounded-full" :class="broker.enabled ? 'bg-accent-green/opacity-light' : 'bg-accent-red/opacity-light'"></span>
@@ -937,6 +1059,31 @@ onUnmounted(() => {
               >
                 {{ t('settings.LetsMeshSettings.neighbours') }}
               </span>
+              <span
+                v-if="selectedPollingBroker === broker.name"
+                data-testid="broker-settings-polling"
+                class="pill-cyan gap-1 rounded-full text-xs"
+                :title="t('settings.ObserverPolling.selectionHelp')"
+              >
+                <Activity class="size-3" aria-hidden="true" />
+                {{ t('settings.ObserverPolling.selected') }}
+              </span>
+              <template v-else-if="pollingPresets.some((item) => item.broker === broker.name)">
+                <button
+                  v-if="isGlobalEditing"
+                  type="button"
+                  class="pill-neutral gap-1 rounded-full text-xs underline"
+                  :disabled="isSaving || !!polling?.busy"
+                  @click="previewAddedPreset([broker.name])"
+                >
+                  <Activity class="size-3" aria-hidden="true" />
+                  {{ t('settings.ObserverPolling.available') }}
+                </button>
+                <span v-else class="pill-neutral gap-1 rounded-full text-xs">
+                  <Activity class="size-3" aria-hidden="true" />
+                  {{ t('settings.ObserverPolling.available') }}
+                </span>
+              </template>
             </div>
             <div v-if="isGlobalEditing" class="flex items-center gap-1.5 flex-shrink-0">
               <button
@@ -958,6 +1105,51 @@ onUnmounted(() => {
           </div>
 
         </div>
+      </div>
+      <div
+        v-if="isGlobalEditing && pollingPresets.length"
+        ref="presetPanel"
+        class="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-stroke-subtle pt-4"
+      >
+        <div class="min-w-0 flex-1 basis-60">
+          <p v-if="currentRoute" class="mb-2 text-sm break-words" data-testid="polling-current-route">
+            {{ t('settings.ObserverPolling.currentRoute', { broker: currentRoute }) }}
+          </p>
+          <label class="block max-w-md text-sm font-medium">
+            {{ t('settings.ObserverPolling.presetChoice') }}
+            <select
+              v-model="presetBroker"
+              name="polling-preset"
+              class="cfg-select mt-1 min-h-11"
+              :disabled="isSaving || !!polling?.busy"
+            >
+              <option value="">{{ t('settings.ObserverPolling.chooseBroker') }}</option>
+              <option v-for="item in pollingPresets" :key="item.broker" :value="item.broker">
+                {{ item.broker }}
+              </option>
+            </select>
+          </label>
+          <p v-if="suggestedPreset" class="mt-2 text-sm font-medium break-words" aria-live="polite">
+            {{ t('settings.ObserverPolling.preset', suggestedPreset) }}
+          </p>
+          <p v-if="switchFrom" class="cfg-section-description" data-testid="polling-switch-warning">
+            {{ t('settings.ObserverPolling.switchHelp', { current: switchFrom }) }}
+          </p>
+          <p v-else-if="suggestedPreset" class="cfg-section-description">{{ t('settings.ObserverPolling.presetHelp') }}</p>
+          <p v-else class="cfg-section-description">{{ t('settings.ObserverPolling.previewHelp') }}</p>
+        </div>
+        <button
+          v-if="suggestedPreset"
+          type="button"
+          class="cfg-btn-secondary min-h-11 max-w-full whitespace-normal"
+          :data-testid="switchFrom ? 'switch-polling-preset' : 'polling-preset'"
+          :disabled="isSaving || !!polling?.busy"
+          @click="applySuggestedPreset"
+        >
+          {{ switchFrom
+            ? t('settings.ObserverPolling.switchPreset', { network: suggestedPreset.network })
+            : t('settings.ObserverPolling.usePreset', { network: suggestedPreset.network }) }}
+        </button>
       </div>
     </div>
 

@@ -5545,6 +5545,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
               host?: string;
               format?: string;
               neighbors?: boolean;
+              /** Owner sessions only. This connected broker is selected by the running observer poller, including between exchanges. */
+              polling?: boolean;
               status?: {
                 connected?: boolean;
                 reconnecting?: boolean;
@@ -5573,7 +5575,26 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @request GET:/broker_presets
      */
     brokerPresetsList: (params: RequestParams = {}) =>
-      this.request<object, any>({
+      this.request<
+        {
+          success: boolean;
+          data: {
+            id: string;
+            name: string;
+            /** @format uri */
+            website?: string;
+            /**
+             * Optional HTTPS coordinator suggestion only. Never enables polling or changes a broker.
+             * @format uri
+             * @maxLength 95
+             * @pattern ^https://
+             */
+            polling_url?: string;
+            brokers: Record<string, any>[];
+          }[];
+        },
+        any
+      >({
         path: `/broker_presets`,
         method: 'GET',
         format: 'json',

@@ -53,16 +53,111 @@ const east = { name: 'east', enabled: true, format: 'letsmesh', host: 'east.exam
 const west = { ...east, name: 'west', host: 'west.example', format: 'waev' };
 const master = '[data-testid="poll-enabled"]';
 const brokerSwitch = '[data-testid="broker-polling"]';
+// Mirrors the bundled meshat-se entry returned by /broker_presets.
+const meshat = {
+  id: 'meshat-se',
+  name: 'Meshat.se',
+  brokers: [
+    {
+      name: 'Meshat.se',
+      enabled: true,
+      host: 'meshcore-mqtt.meshat.se',
+      port: 443,
+      transport: 'websockets',
+      audience: 'meshcore-mqtt.meshat.se',
+      use_jwt_auth: true,
+      format: 'letsmesh',
+      retain_status: false,
+      neighbors: true,
+      tls: {
+        enabled: true,
+        insecure: false,
+      },
+    },
+  ],
+  website: 'https://meshat.se',
+  polling_url: 'https://beacon.meshat.se',
+};
+const meshmapper = {
+  id: 'meshmapper',
+  name: 'MeshMapper',
+  brokers: [
+    {
+      name: 'MeshMapper',
+      enabled: true,
+      host: 'mqtt.meshmapper.net',
+      port: 443,
+      transport: 'websockets',
+      audience: 'mqtt.meshmapper.net',
+      use_jwt_auth: true,
+      format: 'letsmesh',
+      retain_status: false,
+      tls: {
+        enabled: true,
+        insecure: false,
+      },
+    },
+  ],
+  website: 'https://meshmapper.net',
+  polling_url: 'https://analyzer.meshmapper.net',
+};
+const canada = {
+  id: 'meshcore-ca',
+  name: 'MeshCore.CA',
+  brokers: [
+    {
+      name: 'MeshCore.CA Primary',
+      enabled: true,
+      host: 'mqtt1.meshcore.ca',
+      port: 443,
+      transport: 'websockets',
+      audience: 'mqtt1.meshcore.ca',
+      use_jwt_auth: true,
+      format: 'letsmesh',
+      retain_status: false,
+      tls: {
+        enabled: true,
+        insecure: false,
+      },
+    },
+    {
+      name: 'MeshCore.CA Backup',
+      enabled: true,
+      host: 'mqtt2.meshcore.ca',
+      port: 443,
+      transport: 'websockets',
+      audience: 'mqtt2.meshcore.ca',
+      use_jwt_auth: true,
+      format: 'letsmesh',
+      retain_status: false,
+      tls: {
+        enabled: true,
+        insecure: false,
+      },
+    },
+  ],
+  website: 'https://meshcore.ca',
+  polling_url: 'https://live.meshcore.ca',
+};
+const choosePreset = 'select[name="polling-preset"]';
+
+const presets = vi.fn();
+const mqttStatus = vi.fn();
+const usePreset = '[data-testid="polling-preset"]';
+
 const readPolling = vi.fn();
 
 beforeEach(() => {
   system.stats.config.mqtt_brokers = { brokers: [east, west] };
   readPolling.mockReset().mockResolvedValue({ success: true, data: snapshot });
+  presets.mockReset().mockResolvedValue({ success: true, data: [] });
+  mqttStatus
+    .mockReset()
+    .mockResolvedValue({ success: true, data: { handler_active: true, brokers: [] } });
   vi.spyOn(ApiService, 'get').mockImplementation(async (url) => {
     if (url === '/observer_polling') return readPolling();
-    if (url === '/mqtt_status')
-      return { success: true, data: { handler_active: true, brokers: [] } };
-    if (url === '/broker_presets') return { success: true, data: [] };
+    if (url === '/mqtt_status') return mqttStatus();
+    if (url === '/broker_presets') return presets();
     throw new Error(`Unexpected GET: ${url}`);
   });
   vi.spyOn(ApiService, 'post').mockRejectedValue(new Error('Unexpected write'));
@@ -228,6 +323,491 @@ describe('Observer polling in MQTT settings', () => {
       },
     });
   });
+  it.each([false, true])(
+    'keeps the Meshat polling preset opt-in when adding a template (use: %s)',
+    async (use) => {
+      presets.mockResolvedValue({ success: true, data: [meshat] });
+      const { wrapper, edit, button, save } = await openPanel();
+      await edit();
+      expect(wrapper.find(usePreset).exists()).toBe(false);
+      await button('From Template').trigger('click');
+      const label = wrapper.findAll('p').find((p) => p.text() === meshat.name)!;
+      await label.trigger('click');
+      expect(wrapper.get(master).attributes('aria-checked')).toBe('false');
+      expect(wrapper.find('[name="url"]').exists()).toBe(false);
+      expect(wrapper.find(usePreset).exists()).toBe(true);
+      expect(wrapper.get(usePreset).text()).toContain('Use Meshat.se for polling');
+      expect(wrapper.text()).toContain(meshat.polling_url);
+      const settings = { ...defaults, enabled: true, broker: meshat.name, url: meshat.polling_url };
+      if (use) {
+        await wrapper.get(usePreset).trigger('click');
+        expect(wrapper.get(master).attributes('aria-checked')).toBe('true');
+        expect(wrapper.get<HTMLInputElement>('[name="url"]').element.value).toBe(
+          meshat.polling_url,
+        );
+        expect(wrapper.get<HTMLSelectElement>('[name="broker"]').element.value).toBe(meshat.name);
+        for (const name of ['requests', 'gps']) {
+          expect(wrapper.get<HTMLInputElement>(`[name="${name}"]`).element.checked).toBe(false);
+        }
+      }
+      expect(ApiService.post).not.toHaveBeenCalled();
+      vi.mocked(ApiService.post).mockResolvedValueOnce(
+        saved({ ...snapshot, settings: use ? settings : defaults }, true),
+      );
+      await save();
+      await flushPromises();
+      expect(ApiService.post).toHaveBeenCalledTimes(1);
+      const body = vi.mocked(ApiService.post).mock.calls[0][1] as {
+        brokers: unknown[];
+        polling?: unknown;
+      };
+      expect(body.brokers).toContainEqual(expect.objectContaining(meshat.brokers[0]));
+      expect(JSON.stringify(body.brokers)).not.toMatch(/beacon\.meshat|polling/);
+      if (use) expect(body.polling).toEqual({ revision: snapshot.revision, settings });
+      else expect(body).not.toHaveProperty('polling');
+    },
+  );
+
+  it.each(['configured', 'expanded'])(
+    'offers a polling preset to an existing %s broker without changing MQTT',
+    async (kind) => {
+      const broker = {
+        ...meshat.brokers[0],
+        name: 'My Swedish link',
+        host: 'MESHCORE-MQTT.MESHAT.SE',
+      };
+      const settings = {
+        ...defaults,
+        targets: [firstKey],
+        radio: 'yard',
+        limit: 1,
+        interval_minutes: 120,
+      };
+      const current = { ...snapshot, brokers: [broker.name], settings };
+      system.stats.config.mqtt_brokers = {
+        brokers: kind === 'expanded' ? [{ preset: meshat.id }] : [broker],
+      };
+      readPolling.mockResolvedValue({ success: true, data: current });
+      mqttStatus.mockResolvedValue({
+        success: true,
+        data: {
+          handler_active: true,
+          brokers: [{ ...broker, status: { connected: true, reconnecting: false } }],
+        },
+      });
+      presets.mockResolvedValue({ success: true, data: [meshat] });
+      const { wrapper, edit, button, save } = await openPanel();
+      expect(wrapper.find(usePreset).exists()).toBe(false);
+      await edit();
+      expect(wrapper.find(usePreset).exists()).toBe(false);
+      await wrapper.get(choosePreset).setValue(broker.name);
+      expect(wrapper.find(usePreset).exists()).toBe(true);
+      expect(wrapper.get(master).attributes('aria-checked')).toBe('false');
+      await wrapper.get(usePreset).trigger('click');
+      await button('Cancel').trigger('click');
+      expect(ApiService.post).not.toHaveBeenCalled();
+      await edit();
+      expect(wrapper.get(master).attributes('aria-checked')).toBe('false');
+      setLocale('de');
+      await flushPromises();
+      await wrapper.get(choosePreset).setValue(broker.name);
+      expect(wrapper.get(usePreset).text()).toContain('Meshat.se für Abfragen verwenden');
+      await wrapper.get(usePreset).trigger('click');
+      setLocale('en');
+      await flushPromises();
+      const expected = { ...settings, url: meshat.polling_url, enabled: true, broker: broker.name };
+      vi.mocked(ApiService.post).mockResolvedValueOnce(saved({ ...current, settings: expected }));
+      await save();
+      await flushPromises();
+      expect(ApiService.post).toHaveBeenCalledExactlyOnceWith('/update_mqtt_config', {
+        polling: { revision: snapshot.revision, settings: expected },
+      });
+      expect(wrapper.getComponent({ name: 'RestartModal' }).props('modelValue')).toBe(false);
+    },
+  );
+
+  it.each([
+    'lookalike',
+    'duplicate',
+    'disabled',
+    'other topic',
+    'other coordinator',
+    'no URL',
+    'invalid URL',
+    'stale host',
+    'unavailable',
+  ])('does not preselect a polling preset for %s', async (kind) => {
+    const broker = {
+      ...meshat.brokers[0],
+      enabled: kind !== 'disabled',
+      host: kind === 'lookalike' ? 'meshcore-mqtt.meshat.se.example' : meshat.brokers[0].host,
+      base_topic: kind === 'other topic' ? 'other' : '',
+    };
+    system.stats.config.mqtt_brokers = {
+      brokers: kind === 'duplicate' ? [broker, { ...east, name: broker.name }] : [broker],
+    };
+    if (kind === 'stale host')
+      mqttStatus.mockResolvedValue({
+        success: true,
+        data: {
+          handler_active: true,
+          brokers: [{ ...broker, host: 'other.example', status: { connected: true } }],
+        },
+      });
+    if (kind === 'unavailable') readPolling.mockRejectedValueOnce(new Error('HTTP 404'));
+    if (kind === 'other coordinator')
+      readPolling.mockResolvedValueOnce({
+        success: true,
+        data: {
+          ...snapshot,
+          settings: {
+            ...defaults,
+            url: 'https://keep.example',
+            broker: broker.name,
+            enabled: true,
+          },
+        },
+      });
+    presets.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          ...meshat,
+          polling_url:
+            kind === 'no URL'
+              ? undefined
+              : kind === 'invalid URL'
+                ? 'http://insecure.example'
+                : meshat.polling_url,
+        },
+      ],
+    });
+    const { wrapper, edit } = await openPanel();
+    await edit();
+    expect(wrapper.find(usePreset).exists()).toBe(false);
+    expect(wrapper.find(choosePreset).exists()).toBe(kind === 'other coordinator');
+    if (kind === 'other coordinator')
+      expect(wrapper.get<HTMLInputElement>('[name="url"]').element.value).toBe(
+        'https://keep.example',
+      );
+    expect(ApiService.post).not.toHaveBeenCalled();
+  });
+
+  it('does not carry polling preset consent to a replacement broker host', async () => {
+    system.stats.config.mqtt_brokers = { brokers: meshat.brokers };
+    presets.mockResolvedValue({ success: true, data: [meshat] });
+    const { wrapper, edit, button, toggle } = await openPanel();
+    await edit();
+    await wrapper.get(choosePreset).setValue(meshat.name);
+    await wrapper.get(usePreset).trigger('click');
+    await button('Edit').trigger('click');
+    await wrapper.get('input[placeholder="mqtt.myserver.com"]').setValue('other.example');
+    await wrapper.get('[data-dialog-form]').trigger('submit');
+    expect(wrapper.get(master).attributes('aria-checked')).toBe('false');
+    await toggle();
+    expect(wrapper.get<HTMLInputElement>('[name="url"]').element.value).toBe('');
+    expect(wrapper.find(usePreset).exists()).toBe(false);
+    expect(ApiService.post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [meshmapper.name, meshmapper.polling_url],
+    [meshat.name, meshat.polling_url],
+    [canada.brokers[0].name, canada.polling_url],
+    [canada.brokers[1].name, canada.polling_url],
+  ])(
+    'requires an explicit polling preset choice for %s when several brokers match',
+    async (name, url) => {
+      const brokers = [...meshat.brokers, ...meshmapper.brokers, ...canada.brokers];
+      system.stats.config.mqtt_brokers = { brokers: [...brokers, west] };
+      presets.mockResolvedValue({ success: true, data: [canada, meshmapper, meshat] });
+      readPolling.mockResolvedValue({
+        success: true,
+        data: { ...snapshot, brokers: brokers.map((b) => b.name) },
+      });
+      const { wrapper, edit, save, button } = await openPanel();
+      await edit();
+      const selector = wrapper.find<HTMLSelectElement>(choosePreset);
+      expect(selector.exists()).toBe(true);
+      expect(selector.element.value).toBe('');
+      expect([...selector.element.options].map((option) => option.value)).toEqual([
+        '',
+        ...brokers.map((b) => b.name),
+      ]);
+      expect(wrapper.find(usePreset).exists()).toBe(false);
+      await selector.setValue(name);
+      expect(wrapper.text()).toContain(url);
+      expect(wrapper.get(master).attributes('aria-checked')).toBe('false');
+      await button('Cancel').trigger('click');
+      await edit();
+      expect(wrapper.get<HTMLSelectElement>(choosePreset).element.value).toBe('');
+      await wrapper.get(choosePreset).setValue(name);
+      await wrapper.get(usePreset).trigger('click');
+      expect(wrapper.get<HTMLInputElement>('[name="url"]').element.value).toBe(url);
+      expect(wrapper.get<HTMLSelectElement>('[name="broker"]').element.value).toBe(name);
+      expect(wrapper.get<HTMLSelectElement>(choosePreset).element.value).toBe('');
+      expect(wrapper.get('[data-testid="polling-current-route"]').text()).toContain(name);
+      expect(wrapper.find(usePreset).exists()).toBe(false);
+      const alternative = name === meshat.name ? meshmapper : meshat;
+      await wrapper.get(`[data-settings-broker="${alternative.name}"] button`).trigger('click');
+      expect(wrapper.get<HTMLSelectElement>(choosePreset).element.value).toBe(alternative.name);
+      expect(wrapper.get<HTMLInputElement>('[name="url"]').element.value).toBe(url);
+      expect(ApiService.post).not.toHaveBeenCalled();
+      const settings = { ...defaults, enabled: true, broker: name, url };
+      vi.mocked(ApiService.post).mockResolvedValueOnce(saved({ ...snapshot, settings }));
+      await save();
+      await flushPromises();
+      expect(ApiService.post).toHaveBeenCalledExactlyOnceWith('/update_mqtt_config', {
+        polling: { revision: snapshot.revision, settings },
+      });
+    },
+  );
+
+  it('shows a live polling badge beside nbrs, independent of drafts and scheduled RF activity', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const response = (route?: string, connected = true) => ({
+        success: true,
+        data: {
+          handler_active: true,
+          brokers: [east, west].map((b) => ({
+            ...b,
+            host: 'shared.example',
+            status: { connected, reconnecting: !connected },
+            neighbors: b === east,
+            ...(route !== undefined && { polling: b.name === route }),
+          })),
+        },
+      });
+      mqttStatus.mockResolvedValue(response('east'));
+      const { wrapper, edit, toggle } = await openPanel();
+      const badge = '[data-testid="broker-polling-badge"]';
+      const marked = () =>
+        wrapper
+          .findAll(badge)
+          .map((b) => b.element.closest('[data-broker]')?.getAttribute('data-broker'));
+      expect(marked()).toEqual(['east']);
+      expect(wrapper.get(badge).get('svg').attributes('aria-hidden')).toBe('true');
+      expect(wrapper.get(badge).attributes('title')).toContain('observer polling');
+      expect(wrapper.get('[data-broker="east"]').text()).toMatch(/nbrs.*poll/);
+      await edit();
+      await toggle();
+      await wrapper.get('[name="broker"]').setValue('west');
+      expect(marked()).toEqual(['east']);
+      const refresh = async (name?: string, connected = true) => {
+        mqttStatus.mockResolvedValue(response(name, connected));
+        await vi.advanceTimersByTimeAsync(5000);
+        await flushPromises();
+      };
+      await refresh('west');
+      expect(marked()).toEqual(['west']);
+      expect(wrapper.get('[data-broker="west"]').text()).not.toContain('nbrs');
+      await refresh('west', false);
+      expect(marked()).toEqual([]);
+      await refresh('');
+      expect(marked()).toEqual([]);
+      await refresh(); // Older daemon or non-owner response.
+      expect(marked()).toEqual([]);
+      expect(readPolling).toHaveBeenCalledTimes(1);
+      expect(ApiService.post).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('marks the selected polling broker in Broker Settings independently of the live status', async () => {
+    const brokers = [{ ...east, neighbors: true }, west];
+    system.stats.config.mqtt_brokers = { brokers };
+    readPolling.mockResolvedValue({
+      success: true,
+      data: { ...enabledSnapshot, active_broker: east.name },
+    });
+    mqttStatus.mockResolvedValue({
+      success: true,
+      data: {
+        handler_active: true,
+        brokers: brokers.map((b) => ({
+          ...b,
+          polling: b.name === east.name,
+          status: { connected: true, reconnecting: false },
+        })),
+      },
+    });
+    const { wrapper, edit, button, toggle } = await openPanel();
+    const selected = () =>
+      wrapper
+        .findAll('[data-testid="broker-settings-polling"]')
+        .map((b) =>
+          b.element.closest('[data-settings-broker]')?.getAttribute('data-settings-broker'),
+        );
+    expect(selected()).toEqual(['east']);
+    expect(wrapper.get('[data-settings-broker="east"]').text()).toMatch(/Neighbours.*Polling/);
+    await edit();
+    await wrapper.get('[name="broker"]').setValue('west');
+    expect(selected()).toEqual(['west']);
+    expect(wrapper.find('[data-broker="east"] [data-testid="broker-polling-badge"]').exists()).toBe(
+      true,
+    );
+    await toggle();
+    expect(selected()).toEqual([]);
+    await button('Cancel').trigger('click');
+    expect(selected()).toEqual(['east']);
+    expect(ApiService.post).not.toHaveBeenCalled();
+  });
+
+  it.each(['keep', 'switch', 'cancel'])(
+    'previews a newly added polling preset with a different broker and coordinator already selected: %s',
+    async (choice) => {
+      const initial = {
+        ...enabledSettings,
+        url: 'https://keep.example',
+        targets: [firstKey],
+        requests: true,
+        gps: true,
+      };
+      system.stats.config.mqtt_brokers = { brokers: [east, ...meshmapper.brokers] };
+      readPolling.mockResolvedValue({
+        success: true,
+        data: { ...enabledSnapshot, settings: initial, active_broker: 'east' },
+      });
+      presets.mockResolvedValue({ success: true, data: [meshmapper, meshat] });
+      const { wrapper, edit, button, save } = await openPanel();
+      const selected = () => wrapper.get<HTMLSelectElement>('[name="broker"]').element.value;
+      const coordinator = () => wrapper.get<HTMLInputElement>('[name="url"]').element.value;
+      await edit();
+      await button('From Template').trigger('click');
+      const label = wrapper.findAll('p').find((p) => p.text() === meshat.name)!;
+      expect(label.element.parentElement?.textContent).toContain('Polling available');
+      await label.trigger('click');
+      await flushPromises();
+      expect(wrapper.get('[data-settings-broker="Meshat.se"]').text()).toContain(
+        'Polling available',
+      );
+      expect(wrapper.get<HTMLSelectElement>(choosePreset).element.value).toBe(meshat.name);
+      expect(wrapper.text()).toContain(meshat.polling_url);
+      const notice = wrapper.get('[data-testid="polling-switch-warning"]');
+      expect(notice.text()).toContain('east');
+      expect(notice.text()).toContain(initial.url);
+      expect(notice.text()).toContain('targets');
+      expect(coordinator()).toBe(initial.url);
+      expect(selected()).toBe('east');
+      expect(ApiService.post).not.toHaveBeenCalled();
+      if (choice !== 'keep') {
+        await button('Switch polling to Meshat.se').trigger('click');
+        expect(selected()).toBe(meshat.name);
+        expect(coordinator()).toBe(meshat.polling_url);
+        expect(wrapper.get<HTMLSelectElement>('[name="radio"]').element.value).toBe('roof');
+        expect(
+          wrapper
+            .find('[data-settings-broker="Meshat.se"] [data-testid="broker-settings-polling"]')
+            .exists(),
+        ).toBe(true);
+        expect(ApiService.post).not.toHaveBeenCalled();
+      }
+      if (choice === 'cancel') {
+        await button('Cancel').trigger('click');
+        expect(wrapper.find('[data-settings-broker="Meshat.se"]').exists()).toBe(false);
+        await edit();
+        expect(selected()).toBe('east');
+        expect(coordinator()).toBe(initial.url);
+        expect(ApiService.post).not.toHaveBeenCalled();
+        return;
+      }
+      const expected =
+        choice === 'keep'
+          ? initial
+          : {
+              ...initial,
+              broker: meshat.name,
+              url: meshat.polling_url,
+              requests: false,
+              gps: false,
+            };
+      vi.mocked(ApiService.post).mockResolvedValueOnce(
+        saved({ ...snapshot, settings: expected }, true),
+      );
+      await save();
+      await flushPromises();
+      expect(ApiService.post).toHaveBeenCalledExactlyOnceWith(
+        '/update_mqtt_config',
+        expect.objectContaining({
+          polling: { revision: snapshot.revision, settings: expected },
+          brokers: expect.arrayContaining([expect.objectContaining({ name: meshat.name })]),
+        }),
+      );
+    },
+  );
+
+  it('keeps the current custom polling route outside the preset list without promoting another network', async () => {
+    const current = { ...enabledSettings, url: 'https://keep.example', targets: [firstKey] };
+    system.stats.config.mqtt_brokers = { brokers: [east, ...meshmapper.brokers] };
+    readPolling.mockResolvedValue({
+      success: true,
+      data: { ...enabledSnapshot, settings: current },
+    });
+    presets.mockResolvedValue({ success: true, data: [meshmapper, meshat] });
+    const { wrapper, button, edit } = await openPanel();
+    await edit();
+    const menu = () => wrapper.find<HTMLSelectElement>(choosePreset);
+    expect(menu().exists()).toBe(true);
+    expect(menu().element.value).toBe('');
+    expect([...menu().element.options].map((o) => o.text)).toEqual([
+      'Select a broker',
+      meshmapper.name,
+    ]);
+    expect(wrapper.get('[data-testid="polling-current-route"]').text()).toContain('east');
+    expect(wrapper.text()).not.toContain('Switch polling to MeshMapper');
+    expect(wrapper.text()).not.toContain(meshmapper.polling_url);
+    await menu().setValue(meshmapper.name);
+    expect(wrapper.text()).toContain('Switch polling to MeshMapper');
+    await button('From Template').trigger('click');
+    await wrapper
+      .findAll('p')
+      .find((p) => p.text() === meshat.name)!
+      .trigger('click');
+    expect(menu().element.value).toBe(meshat.name);
+    expect(wrapper.text()).toContain('Switch polling to Meshat.se');
+    expect(wrapper.text()).not.toContain(meshmapper.polling_url);
+    expect(wrapper.get<HTMLSelectElement>('[name="broker"]').element.value).toBe('east');
+    await menu().setValue('');
+    expect([...menu().element.options].map((o) => o.value)).toEqual([
+      '',
+      meshmapper.name,
+      meshat.name,
+    ]);
+    expect(wrapper.get('[data-testid="polling-current-route"]').text()).toContain('east');
+    expect(wrapper.text()).not.toContain('Switch polling to');
+    expect(wrapper.get<HTMLInputElement>('[name="url"]').element.value).toBe(current.url);
+    expect(ApiService.post).not.toHaveBeenCalled();
+  });
+
+  it('starts without observers and keeps both newly added networks selectable in either order', async () => {
+    system.stats.config.mqtt_brokers = { brokers: [] };
+    readPolling.mockResolvedValue({ success: true, data: { ...snapshot, brokers: [] } });
+    presets.mockResolvedValue({ success: true, data: [meshmapper, meshat] });
+    const { wrapper, button, edit } = await openPanel();
+    await edit();
+    expect(wrapper.find(choosePreset).exists()).toBe(false);
+    for (const network of [meshmapper, meshat]) {
+      await button('From Template').trigger('click');
+      await wrapper
+        .findAll('p')
+        .find((p) => p.text() === network.name)!
+        .trigger('click');
+      expect(wrapper.get<HTMLSelectElement>(choosePreset).element.value).toBe(network.name);
+      expect(wrapper.text()).toContain(network.polling_url);
+      expect(wrapper.get(master).attributes('aria-checked')).toBe('false');
+    }
+    for (const network of [meshmapper, meshat]) {
+      await wrapper.get(choosePreset).setValue(network.name);
+      expect(wrapper.get(usePreset).text()).toContain(network.name);
+      expect(wrapper.text()).toContain(network.polling_url);
+    }
+    await wrapper.get(choosePreset).setValue('');
+    expect(wrapper.find(usePreset).exists()).toBe(false);
+    expect(ApiService.post).not.toHaveBeenCalled();
+  });
+
   it('designates one broker from its modal without modifying broker payloads or saving early', async () => {
     const { wrapper, edit, button, save } = await openPanel();
     await edit();

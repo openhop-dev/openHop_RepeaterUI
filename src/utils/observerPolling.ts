@@ -26,6 +26,23 @@ export function hasPollingSnapshot(data?: Snapshot): data is Snapshot {
   );
 }
 
+export function validCoordinatorUrl(value?: string): value is string {
+  if (
+    typeof value !== 'string' ||
+    !value ||
+    value.length > 95 ||
+    !/^https:\/\/[^/\\\s]/.test(value) ||
+    /[?#\s]/.test(value)
+  )
+    return false;
+  try {
+    const url = new URL(value);
+    return !!url.hostname && !url.username && !url.password && url.port !== '0';
+  } catch {
+    return false;
+  }
+}
+
 // Polling publishes only to the standard MeshCoreToMQTT topic.
 export function canPollThrough(broker: {
   name: string;
