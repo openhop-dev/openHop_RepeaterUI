@@ -327,6 +327,7 @@ export const useSystemStore = defineStore('system', () => {
       if (data.modem_disconnected !== undefined) {
         stats.value.modem_disconnected = data.modem_disconnected;
       }
+      if (data.password_storage !== undefined) stats.value.password_storage = data.password_storage;
 
       // Preserve existing config, node info, and other stable fields
       // Only update them if they're explicitly provided and different

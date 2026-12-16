@@ -3,6 +3,7 @@ import { ref, onMounted, onBeforeUnmount, computed, defineAsyncComponent } from 
 import { useI18n } from 'vue-i18n';
 import { Bell } from '@lucide/vue';
 import LanguageSelector from '@/components/ui/LanguageSelector.vue';
+import PasswordStorageAlert from '@/components/ui/PasswordStorageAlert.vue';
 import { useAnchoredDropdown } from '@/composables/useAnchoredDropdown';
 import ApiService from '@/utils/api';
 import type { CataloguePlugin } from '@/utils/api';
@@ -937,6 +938,7 @@ const toggleMobileSidebar = () => {
       </div>
     </div>
 
+    <PasswordStorageAlert :status="systemStore.stats?.password_storage" @enabled="handleLogout" />
     <div
       v-if="radioWarning"
       class="mt-4 rounded-xl border border-accent-amber/opacity-heavy bg-accent-amber/opacity-light px-4 py-3 text-accent-amber"
