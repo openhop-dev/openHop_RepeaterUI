@@ -59,6 +59,11 @@ const validCoordinator = computed(() => {
   }
 });
 
+const missingRadio = computed(() => {
+  const saved = snapshot.value?.settings.radio;
+  return saved && !snapshot.value?.radios.includes(saved) ? saved : '';
+});
+
 const validation = computed(() => {
   const s = settings.value;
   if (!s || !snapshot.value) return '';
@@ -74,7 +79,12 @@ const validation = computed(() => {
       ? t('settings.ObserverPolling.unavailableBroker')
       : t('settings.ObserverPolling.needBroker');
   }
-  if (s.enabled && (s.radio || radios.length > 1) && !radios.includes(s.radio)) {
+  if (
+    s.enabled &&
+    s.radio &&
+    s.radio !== snapshot.value.settings.radio &&
+    !radios.includes(s.radio)
+  ) {
     return t('settings.ObserverPolling.needRadio');
   }
   if (
@@ -248,13 +258,15 @@ onMounted(refresh);
           </label>
           <label class="min-w-0">
             {{ t('settings.ObserverPolling.radio') }}
-            <select v-model="draft.radio" name="radio" class="cfg-select mt-1 min-h-11">
-              <option value="">
-                {{
-                  snapshot.radios.length > 1
-                    ? t('settings.ObserverPolling.chooseRadio')
-                    : t('settings.ObserverPolling.defaultRadio')
-                }}
+            <select
+              v-model="draft.radio"
+              name="radio"
+              class="cfg-select mt-1 min-h-11"
+              aria-describedby="poll-radio-help"
+            >
+              <option value="">{{ t('settings.ObserverPolling.allRadios') }}</option>
+              <option v-if="missingRadio" :value="missingRadio" disabled>
+                {{ t('settings.ObserverPolling.removedRadio', { radio: missingRadio }) }}
               </option>
               <option v-for="radio in snapshot.radios" :key="radio" :value="radio">
                 {{ radio }}
@@ -262,6 +274,9 @@ onMounted(refresh);
             </select>
           </label>
         </div>
+        <p id="poll-radio-help" class="cfg-section-description">
+          {{ t('settings.ObserverPolling.radioHelp') }}
+        </p>
         <div class="grid grid-cols-1 items-end gap-4 sm:grid-cols-3">
           <label class="min-w-0">
             {{ t('settings.ObserverPolling.interval') }}
@@ -327,6 +342,13 @@ onMounted(refresh);
         </p>
       </fieldset>
       <p v-if="editing && validation" class="notice-warning" role="alert">{{ validation }}</p>
+      <p
+        v-if="missingRadio && draft.radio === missingRadio && draft.enabled"
+        class="notice-warning break-words"
+        role="status"
+      >
+        {{ t('settings.ObserverPolling.radioFallback', { radio: missingRadio }) }}
+      </p>
       <div class="flex flex-wrap items-center gap-2" role="status">
         <span class="pill-neutral max-w-full whitespace-normal">{{ snapshot.state }}</span>
         {{ snapshot.detail }}
@@ -419,6 +441,9 @@ onMounted(refresh);
               <span>{{ formatTimestamp(event.at) }}</span>
               <span class="pill-neutral">{{ event.state }}</span>
               <span>{{ event.method }}</span>
+              <span v-if="event.radio" class="min-w-0 break-all">{{
+                t('settings.ObserverPolling.pollRadio', { radio: event.radio })
+              }}</span>
               <span v-if="event.battery_mv != null">{{ event.battery_mv / 1000 }} V</span>
               <span v-if="event.temperature_c != null">{{ event.temperature_c }} °C</span>
               <span v-if="event.rssi != null">{{

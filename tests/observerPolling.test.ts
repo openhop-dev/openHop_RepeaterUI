@@ -435,7 +435,7 @@ describe('Observer polling in MQTT settings', () => {
     expect(ApiService.post).not.toHaveBeenCalled();
     expect(wrapper.getComponent({ name: 'RestartModal' }).props('modelValue')).toBe(false);
   });
-  it('requires an explicit local broker and multi-radio choice without auto-selecting either', async () => {
+  it('defaults to all radios without automatically selecting a local broker', async () => {
     const { wrapper, button, edit, toggle } = await openPanel();
     await edit();
     await toggle();
@@ -444,9 +444,10 @@ describe('Observer polling in MQTT settings', () => {
     expect(wrapper.text()).toContain('Select an MQTT broker');
     expect(wrapper.get<HTMLInputElement>('[name="requests"]').element.disabled).toBe(true);
     await wrapper.get('[name="broker"]').setValue('east');
-    expect(save.element.disabled).toBe(true);
-    expect(wrapper.text()).toContain('Choose a radio');
-    await wrapper.get('[name="radio"]').setValue('yard');
+    const radio = wrapper.get<HTMLSelectElement>('[name="radio"]');
+    expect(radio.element.selectedOptions[0].textContent).toBe('All Radios (Auto)');
+    expect(radio.element.value).toBe('');
+    expect(Array.from(radio.element.options, (o) => o.value)).toEqual(['', 'roof', 'yard']);
     await wrapper.get('textarea').setValue(firstKey);
     expect(save.element.disabled).toBe(false);
     await button('Save Settings').trigger('click');
@@ -457,12 +458,34 @@ describe('Observer polling in MQTT settings', () => {
           ...defaults,
           enabled: true,
           broker: 'east',
-          radio: 'yard',
+          radio: '',
           targets: [firstKey],
         },
       },
     });
   });
+  it('shows automatic fallback for a removed radio and lets the owner clear the preference', async () => {
+    readPolling.mockResolvedValue({
+      success: true,
+      data: { ...enabledSnapshot, radios: ['yard'] },
+    });
+    const { wrapper, edit, save, button } = await openPanel();
+    expect(wrapper.text()).toContain('roof was removed');
+    await edit();
+    const radio = wrapper.get<HTMLSelectElement>('[name="radio"]');
+    expect(radio.element.value).toBe('roof');
+    expect(radio.element.selectedOptions[0].textContent).toContain('roof');
+    expect(radio.element.selectedOptions[0].disabled).toBe(true);
+    expect(wrapper.text()).not.toContain('Choose a radio');
+    expect(ApiService.post).not.toHaveBeenCalled();
+    await radio.setValue('');
+    expect(button('Save Settings').element.disabled).toBe(false);
+    await save();
+    expect(ApiService.post).toHaveBeenCalledExactlyOnceWith('/update_mqtt_config', {
+      polling: { revision: snapshot.revision, settings: { ...enabledSettings, radio: '' } },
+    });
+  });
+
   it('blocks invalid coordinator, schedule and key drafts in the parent editor', async () => {
     readPolling.mockResolvedValueOnce({
       success: true,
@@ -633,6 +656,7 @@ describe('Observer polling in MQTT settings', () => {
     const history = [
       {
         ...event,
+        radio: 'yard',
         battery_mv: 3750,
         temperature_c: 0,
         rssi: -101,
@@ -655,6 +679,8 @@ describe('Observer polling in MQTT settings', () => {
     const rows = wrapper.findAll('[data-testid="poll-history"] li');
     expect(rows).toHaveLength(3);
     expect(rows[0].text()).toContain('3.75 V');
+    expect(rows[0].text()).toContain('Radio: yard');
+    expect(rows[2].text()).not.toContain('Radio:');
     expect(rows[0].text()).toContain('0 °C');
     expect(rows[0].text()).toContain('RSSI -101 dBm');
     expect(rows[0].text()).toContain('SNR -4.25 dB');

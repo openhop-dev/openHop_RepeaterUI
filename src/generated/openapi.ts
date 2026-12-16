@@ -20,7 +20,10 @@ export interface ObserverPollingSettings {
   url: string;
   /** Enabled MC2MQTT broker name or empty for policy selection */
   broker: string;
-  /** Active radio ID. Required for multiple radios. */
+  /**
+   * Empty selects one eligible radio per target. A named radio is used exclusively while registered; removing it restores automatic selection.
+   * @default ""
+   */
   radio: string;
   /** @default false */
   requests: boolean;
@@ -80,6 +83,8 @@ export interface ObserverPollingSnapshot {
     at: number;
     state: string;
     method: string;
+    /** Local radio selected for this attempt */
+    radio?: string;
     battery_mv?: number;
     temperature_c?: number;
     /** Local RSSI of the received reply in dBm */
