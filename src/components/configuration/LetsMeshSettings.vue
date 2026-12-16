@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import { useUiMessageRef, uiMessage, type ScreenMessage } from '@/composables/useScreenMessages';
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
+import { onBeforeRouteLeave } from 'vue-router';
 import { useSystemStore } from '@/stores/system';
 import ApiService from '@/utils/api';
 import RestartModal from '@/components/modals/RestartModal.vue';
 import BrokerEditModal from '@/components/modals/BrokerEditModal.vue';
+import ObserverPollingSettings from './ObserverPollingSettings.vue';
+import type { Api } from '@/generated/openapi';
+import { canPollThrough, hasPollingSnapshot } from '@/utils/observerPolling';
 import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 
@@ -102,7 +106,7 @@ interface MqttStatus {
 }
 
 // ── Observer settings ─────────────────────────────────────────────────────
-const isEditingObserver = ref(false);
+const polling = ref<InstanceType<typeof ObserverPollingSettings> | null>(null);
 const iataCodeInput = ref('');
 const statusIntervalInput = ref(300);
 const ownerInput = ref('');
@@ -130,6 +134,7 @@ const neighborsIntervalError = computed(() => {
 // ── Broker state ──────────────────────────────────────────────────────────
 const customBrokers = ref<CustomBroker[]>([]);
 const editingBrokerId = ref<number | null>(null);
+const brokerModal = ref<InstanceType<typeof BrokerEditModal> | null>(null);
 const isNewBroker = ref(false);
 const originalBrokerDraft = ref<CustomBroker | null>(null);
 const brokerDraft = ref<CustomBroker>({
@@ -138,6 +143,24 @@ const brokerDraft = ref<CustomBroker>({
   retain_status: false, neighbors: false, tls: { enabled: true, insecure: false },
 });
 const showTemplateMenu = ref(false);
+
+// Server-side preset expansion may supply extra names. Never reintroduce a
+// broker the user has removed, renamed or disabled in the open MQTT draft.
+const pollingBrokers = computed(() => {
+  const known = new Set<string>();
+  const eligible = new Set<string>();
+  for (const broker of customBrokers.value) {
+    // Routing uses the name alone, so even two eligible matches are ambiguous.
+    if (known.has(broker.name)) eligible.delete(broker.name);
+    else if (canPollThrough(broker)) eligible.add(broker.name);
+    known.add(broker.name);
+  }
+  for (const broker of globalSnapshot.value?.brokers ?? []) known.add(broker.name);
+  for (const name of polling.value?.serverBrokers ?? []) {
+    if (!known.has(name)) eligible.add(name);
+  }
+  return [...eligible];
+});
 
 // ── Live status ───────────────────────────────────────────────────────────
 const status = ref<MqttStatus | null>(null);
@@ -318,20 +341,67 @@ function buildPayload() {
   };
 }
 
-async function callSaveApi(): Promise<{ success: boolean; error?: ScreenMessage }> {
-  // The repeater rejects an out-of-range interval rather than clamping it, and a
-  // rejected POST drops the whole MQTT save — so catch it before the round trip.
-  if (neighborsIntervalError.value) return { success: false, error: !Number.isFinite(neighborsIntervalInput.value) || !Number.isInteger(neighborsIntervalInput.value)
-    ? uiMessage('settings.LetsMeshSettings.intervalMustBeAWholeNumberOfHours')
-    : uiMessage('settings.LetsMeshSettings.intervalMustBeBetweenValueAndValueHours', { p0: NEIGHBORS_MIN_INTERVAL_HOURS, p1: NEIGHBORS_MAX_INTERVAL_HOURS }) };
+type MqttSaveData = Awaited<
+  ReturnType<Api<unknown>['updateMqttConfig']['updateMqttConfigCreate']>
+>['data']['data'];
+
+function captureSnapshot(): Snapshot {
+  return {
+    iata: iataCodeInput.value,
+    interval: statusIntervalInput.value,
+    owner: ownerInput.value,
+    email: emailInput.value,
+    neighborsEnabled: neighborsEnabledInput.value,
+    neighborsInterval: neighborsIntervalInput.value,
+    brokers: customBrokers.value.map(cloneBroker),
+  };
+}
+
+const mqttChanged = computed(() =>
+  JSON.stringify(captureSnapshot()) !== JSON.stringify(globalSnapshot.value),
+);
+const pollingUpdate = computed(() => {
+  const panel = polling.value;
+  if (panel?.changed || (mqttChanged.value && panel?.payload?.settings.enabled)) {
+    return panel.payload;
+  }
+  return undefined;
+});
+const pollingInvalid = computed(() => !!pollingUpdate.value && !!polling.value?.validation);
+
+async function callSaveApi(): Promise<{ success: boolean; error?: ScreenMessage; restart?: boolean }> {
+  const update = pollingUpdate.value;
+  const pollingOnly = !mqttChanged.value;
+  if (pollingOnly && !update) return { success: true, restart: false };
+  if (pollingInvalid.value) return { success: false, error: polling.value?.validation };
+  if (!pollingOnly && neighborsIntervalError.value) {
+    return { success: false, error: neighborsIntervalError.value };
+  }
   try {
-    const res = await ApiService.post('/update_mqtt_config', buildPayload());
-    if (res.success) {
+    const payload = {
+      ...(!pollingOnly && buildPayload()),
+      ...(update && { polling: update }),
+    };
+    const res = await ApiService.post<MqttSaveData>('/update_mqtt_config', payload);
+    if (!res.success) {
+      return { success: false, error: res.error || uiMessage('settings.LetsMeshSettings.saveFailed') };
+    }
+    if (update) {
+      const data = res.data;
+      if (
+        data?.persisted !== true ||
+        typeof data.restart_required !== 'boolean' ||
+        !hasPollingSnapshot(data.polling)
+      ) {
+        return { success: false, error: uiMessage('settings.ObserverPolling.unconfirmed') };
+      }
+      polling.value?.applySnapshot(data.polling, true);
+    }
+    if (!pollingOnly) {
       await systemStore.fetchStats();
       await fetchStatus();
-      return { success: true };
     }
-    return { success: false, error: res.error || uiMessage('settings.LetsMeshSettings.saveFailed') };
+    return { success: true, restart: res.data?.restart_required ?? true };
   } catch (err: unknown) {
     const e = err as { response?: { data?: { error?: string } }; message?: string };
     return { success: false, error: e?.response?.data?.error || e?.message || uiMessage('settings.LetsMeshSettings.requestFailed') };
@@ -341,15 +411,7 @@ async function callSaveApi(): Promise<{ success: boolean; error?: ScreenMessage 
 // ── Global edit/save/cancel ───────────────────────────────────────────────
 function startGlobalEditing() {
   syncForm();
-  globalSnapshot.value = {
-    iata: iataCodeInput.value,
-    interval: statusIntervalInput.value,
-    owner: ownerInput.value,
-    email: emailInput.value,
-    neighborsEnabled: neighborsEnabledInput.value,
-    neighborsInterval: neighborsIntervalInput.value,
-    brokers: customBrokers.value.map(cloneBroker),
-  };
+  globalSnapshot.value = captureSnapshot();
   isGlobalEditing.value = true;
   errorMsg.value = '';
 }
@@ -367,39 +429,33 @@ function cancelGlobalEditing() {
   editingBrokerId.value = null;
   isNewBroker.value = false;
   originalBrokerDraft.value = null;
-  isEditingObserver.value = false;
+  polling.value?.discard();
   isGlobalEditing.value = false;
   globalSnapshot.value = null;
   errorMsg.value = '';
 }
 
-async function saveGlobalSettings() {
-  // Commit any open broker edit before saving
-  if (editingBrokerId.value !== null) {
-    const d = brokerDraft.value;
-    if (!d.name.trim() || !d.host.trim()) {
-      errorMsg.value = uiMessage('settings.LetsMeshSettings.pleaseCompleteOrCancelTheOpenBrokerEdit');
-      return;
-    }
-    commitBrokerDraft();
+async function saveGlobalSettings(): Promise<boolean> {
+  if (isSaving.value || !isGlobalEditing.value || polling.value?.busy) return false;
+  const brokerOpen = editingBrokerId.value !== null;
+  if (brokerOpen && !brokerModal.value?.handleDone()) {
+    errorMsg.value = uiMessage('settings.LetsMeshSettings.pleaseCompleteOrCancelTheOpenBrokerEdit');
+    return false;
   }
   isSaving.value = true;
+  // The modal can rename a broker. Let the selector take the new choices before validation.
+  if (brokerOpen) await nextTick();
   errorMsg.value = '';
   const result = await callSaveApi();
   isSaving.value = false;
-  if (result.success) {
-    isGlobalEditing.value = false;
-    isEditingObserver.value = false;
-    globalSnapshot.value = null;
-    showRestartModal.value = true;
-  } else {
-    errorMsg.value = result.error!;
+  if (!result.success) {
+    errorMsg.value = result.error ?? uiMessage('settings.LetsMeshSettings.saveFailed');
+    return false;
   }
-}
-
-// ── Observer (local only, no API) ─────────────────────────────────────────
-function doneEditingObserver() {
-  isEditingObserver.value = false;
+  isGlobalEditing.value = false;
+  globalSnapshot.value = null;
+  showRestartModal.value = !!result.restart;
+  return true;
 }
 
 // ── Broker management (local only, no API) ────────────────────────────────
@@ -442,12 +498,18 @@ function commitBrokerDraft() {
   originalBrokerDraft.value = null;
 }
 
-function handleModalDone(data: CustomBroker) {
+function handleModalDone(data: CustomBroker, selected?: boolean) {
+  polling.value?.updateBroker(
+    originalBrokerDraft.value?.name,
+    canPollThrough(data) ? data.name : undefined,
+    selected,
+  );
   brokerDraft.value = data;
   commitBrokerDraft();
 }
 
 function removeBrokerLocal(id: number) {
+  polling.value?.updateBroker(customBrokers.value.find((broker) => broker._id === id)?.name);
   customBrokers.value = customBrokers.value.filter(b => b._id !== id);
   if (editingBrokerId.value === id) {
     editingBrokerId.value = null;
@@ -505,38 +567,28 @@ async function fetchBrokerPresets() {
   }
 }
 
-const draftIsValid = computed(() => {
-  const d = brokerDraft.value;
-  return d.name.trim() !== '' && d.host.trim() !== '' &&
-    d.port >= 1 && d.port <= 65535 &&
-    (!d.use_jwt_auth || (d.audience?.trim() ?? '') !== '');
-});
-
-
 // ── Navigation guard ──────────────────────────────────────────────────────
-async function saveForNavigation(): Promise<boolean> {
-  if (editingBrokerId.value !== null && draftIsValid.value) commitBrokerDraft();
-  isSaving.value = true;
-  errorMsg.value = '';
-  const result = await callSaveApi();
-  isSaving.value = false;
-  if (result.success) {
-    isGlobalEditing.value = false;
-    isEditingObserver.value = false;
-    globalSnapshot.value = null;
-    showRestartModal.value = true;
-    return true;
-  }
-  errorMsg.value = result.error ?? uiMessage('settings.LetsMeshSettings.saveFailed');
-  return false;
+// A second route request must not replace a pending save's continuation.
+onBeforeRouteLeave(() => (isSaving.value ? false : undefined));
+const {
+  showUnsavedModal,
+  requestLeave: requestDraftLeave,
+  handleDiscard,
+  handleSave,
+  handleCancel,
+} = useUnsavedChanges(isGlobalEditing, isSaving, cancelGlobalEditing, saveGlobalSettings);
+
+function requestLeave(proceed: () => void, cancel?: () => void) {
+  if (isSaving.value) cancel?.();
+  else requestDraftLeave(proceed, cancel);
 }
 
-const { showUnsavedModal, requestLeave, handleDiscard, handleSave, handleCancel } = useUnsavedChanges(
-  isGlobalEditing,
-  isSaving,
-  cancelGlobalEditing,
-  saveForNavigation,
-);
+async function saveBeforeLeaving() {
+  if (isSaving.value) return;
+  await handleSave();
+  // A rejected save needs attention in the editor, not behind the modal.
+  if (showUnsavedModal.value) handleCancel();
+}
 
 defineExpose({ requestLeave, isEditing: isGlobalEditing });
 
@@ -562,15 +614,17 @@ onUnmounted(() => {
 
   <!-- ── Broker Edit Modal ──────────────────────────────────────────────── -->
   <BrokerEditModal
+    ref="brokerModal"
     :show="editingBrokerId !== null"
     :broker="editingBrokerId !== null ? brokerDraft : null"
     :is-new="isNewBroker"
+    :polling-broker="polling?.pollingBroker"
     @done="handleModalDone"
     @cancel="cancelBrokerEdit"
   />
 
   <!-- ── Unsaved Changes Modal ──────────────────────────────────────────── -->
-  <UnsavedChangesModal :show="showUnsavedModal" :is-saving="isSaving" :label="t('settings.LetsMeshSettings.brokerSettings')" @discard="handleDiscard" @save="handleSave" @cancel="handleCancel" />
+  <UnsavedChangesModal :show="showUnsavedModal" :is-saving="isSaving" :label="t('settings.LetsMeshSettings.brokerSettings')" @discard="handleDiscard" @save="saveBeforeLeaving" @cancel="handleCancel" />
 
   <!-- ── Main Content ───────────────────────────────────────────────────── -->
   <div class="min-w-0 max-w-full cfg-panel">
@@ -603,7 +657,7 @@ onUnmounted(() => {
           </button>
           <button
             @click="saveGlobalSettings"
-            :disabled="isSaving"
+            :disabled="isSaving || !!polling?.busy || pollingInvalid"
             class="min-h-11 min-w-11 max-w-full btn-primary"
           >
             {{ isSaving ? t('settings.LetsMeshSettings.saving') : t('settings.LetsMeshSettings.saveSettings') }}
@@ -615,7 +669,8 @@ onUnmounted(() => {
     <!-- Global error message -->
     <div
       v-if="errorMsg"
-      class="bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium border border-accent-red dark:border-accent-red/opacity-heavy rounded-lg p-3 text-accent-red text-sm"
+      class="notice-error"
+      role="alert"
     >
       {{ errorMsg }}
     </div>
@@ -1018,6 +1073,12 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <ObserverPollingSettings
+      ref="polling"
+      :editing="isGlobalEditing"
+      :saving="isSaving"
+      :brokers="pollingBrokers"
+    />
   </div>
 </template>
 

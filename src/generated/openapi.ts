@@ -10,6 +10,86 @@
  * ---------------------------------------------------------------
  */
 
+export interface ObserverPollingSettings {
+  /** @default false */
+  enabled: boolean;
+  /**
+   * HTTPS analyzer base URL or empty for local mode
+   * @maxLength 95
+   */
+  url: string;
+  /** Enabled MC2MQTT broker name or empty for policy selection */
+  broker: string;
+  /** Active radio ID. Required for multiple radios. */
+  radio: string;
+  /** @default false */
+  requests: boolean;
+  /**
+   * @min 30
+   * @max 1440
+   * @default 60
+   */
+  interval_minutes: number;
+  /** @default 6 */
+  status_hours: 1 | 3 | 6 | 12 | 24;
+  /**
+   * @min 1
+   * @max 8
+   * @default 8
+   */
+  limit: number;
+  /** @default false */
+  gps: boolean;
+  /**
+   * @maxItems 8
+   * @uniqueItems true
+   */
+  targets: string[];
+}
+
+export interface ObserverPollingResponse {
+  success: boolean;
+  data: ObserverPollingSnapshot;
+}
+
+export interface ObserverPollingSnapshot {
+  revision: string;
+  settings: ObserverPollingSettings;
+  brokers: string[];
+  radios: string[];
+  state: string;
+  detail: string;
+  /** Public device polling key */
+  poll_key: string | null;
+  active_broker: string | null;
+  targets: {
+    key: string;
+    requested: boolean;
+    state: string;
+    /** Unix seconds */
+    last_attempt: number | null;
+    /** Unix seconds */
+    last_ok: number | null;
+    misses: number;
+    role: string;
+  }[];
+  /** @maxItems 32 */
+  history: {
+    key: string;
+    /** Unix seconds */
+    at: number;
+    state: string;
+    method: string;
+    battery_mv?: number;
+    temperature_c?: number;
+    /** Local RSSI of the received reply in dBm */
+    rssi?: number;
+    /** Local SNR of the received reply in dB */
+    snr?: number;
+    uptime_secs?: number;
+  }[];
+}
+
 export interface MCPActivityEntry {
   /**
    * @format int64
@@ -4723,6 +4803,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
               has_admin_password?: boolean;
               /** @example true */
               has_guest_password?: boolean;
+              /**
+               * Repeater read-only password set (always false for room servers)
+               * @example false
+               */
+              has_ro_password?: boolean;
               /** @example true */
               allow_read_only?: boolean;
             }[];
@@ -5387,6 +5472,53 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         ...params,
       }),
   };
+  observerPolling = {
+    /**
+     * @description Owner WebUI session only. Never returns passwords or private keys.
+     *
+     * @tags Observer Polling
+     * @name ObserverPollingList
+     * @summary Read polling settings, work state and recent results
+     * @request GET:/observer_polling
+     * @secure
+     */
+    observerPollingList: (params: RequestParams = {}) =>
+      this.request<ObserverPollingResponse, void>({
+        path: `/observer_polling`,
+        method: 'GET',
+        secure: true,
+        format: 'json',
+        ...params,
+      }),
+  };
+  observerPollingReset = {
+    /**
+     * @description Owner WebUI session only. Never returns passwords or private keys.
+     *
+     * @tags Observer Polling
+     * @name ObserverPollingResetCreate
+     * @summary Clear a latched polling stop after reviewing target access
+     * @request POST:/observer_polling_reset
+     * @secure
+     */
+    observerPollingResetCreate: (
+      data: {
+        revision: string;
+        /** @pattern ^[0-9A-Fa-f]{64}$ */
+        key: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<ObserverPollingResponse, void>({
+        path: `/observer_polling_reset`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+  };
   mqttStatus = {
     /**
      * @description Per-broker sent counters are session-only and reset when the broker connection is recreated or the service restarts. They count locally accepted payload bytes, not confirmed delivery or network overhead. For persistent rolling totals, including Glass telemetry, use /network_usage.
@@ -5559,7 +5691,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
   };
   updateMqttConfig = {
     /**
-     * No description
+     * @description Pass polling only with an owner Web session. Settings and revision come from GET /observer_polling. A polling-only update applies immediately; combined broker changes stop polling until restart. Omitting polling preserves it.
      *
      * @tags System
      * @name UpdateMqttConfigCreate
@@ -5567,8 +5699,29 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @request POST:/update_mqtt_config
      * @secure
      */
-    updateMqttConfigCreate: (data: object, params: RequestParams = {}) =>
-      this.request<SuccessResponse, any>({
+    updateMqttConfigCreate: (
+      data: {
+        polling?: {
+          revision: string;
+          settings: ObserverPollingSettings;
+        };
+        [key: string]: any;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          success?: boolean;
+          error?: string;
+          data?: {
+            persisted?: boolean;
+            restart_required?: boolean;
+            message?: string;
+            polling?: ObserverPollingSnapshot;
+          };
+        },
+        void
+      >({
         path: `/update_mqtt_config`,
         method: 'POST',
         body: data,
