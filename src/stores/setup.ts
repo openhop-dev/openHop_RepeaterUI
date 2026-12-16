@@ -67,6 +67,16 @@ export const useSetupStore = defineStore('setup', () => {
   const error = ref<string | null>(null);
 
   // Computed
+  const adminPasswordIssue = computed(() => {
+    // The setup endpoint strips surrounding whitespace before validation.
+    const password = adminPassword.value.trim();
+    if ([...password].length < 8) return 'password_minimum';
+    if (new TextEncoder().encode(password).length > 15 || password.includes('\0')) {
+      return 'password_wire_limit';
+    }
+    return null;
+  });
+
   const canGoNext = computed(() => {
     switch (currentStep.value) {
       case 1:
@@ -91,7 +101,7 @@ export const useSetupStore = defineStore('setup', () => {
               customRadio.value.tx_power
           : selectedRadioPreset.value !== null;
       case 6:
-        return adminPassword.value.length >= 6 && adminPassword.value === confirmPassword.value;
+        return adminPasswordIssue.value === null && adminPassword.value === confirmPassword.value;
       default:
         return false;
     }
@@ -323,6 +333,7 @@ export const useSetupStore = defineStore('setup', () => {
     error,
 
     // Computed
+    adminPasswordIssue,
     canGoNext,
     canGoBack,
     isLastStep,

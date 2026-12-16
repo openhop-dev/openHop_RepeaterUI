@@ -94,5 +94,63 @@
   "radioInitFailed": "Radio initialization failed",
   "chatNodes": "Chat Node | Chat Nodes",
   "repeaters": "Repeater | Repeaters",
-  "roomServers": "Room Server | Room Servers"
+  "roomServers": "Room Server | Room Servers",
+  "passwordStorage": {
+    "disabledTitle": "Password hashing is disabled",
+    "disabledDetails": "Login passwords may be stored in plaintext. Review the checks below to enable secure password storage.",
+    "errorTitle": "Password storage needs attention",
+    "invalidPassword": "Passwords must fit within 15 UTF-8 bytes and contain no NUL. Correct the indicated field.",
+    "coreUpgrade": "Upgrade OpenHop Core before enabling hashed radio passwords.",
+    "storageError": "The password update could not be committed securely. Check the host configuration, credential source and file permissions.",
+    "previousSettings": "The previous settings and credentials remain active. Password hashing has not been disabled automatically.",
+    "passwordConflict": "Use different passwords for administrator, guest and read-only roles.",
+    "blankAdminPassword": "The administrator password cannot contain only whitespace. Set a valid password or clear it locally for first-run setup before enabling hashing.",
+    "activation": {
+      "review": "Review and enable hashing",
+      "title": "Enable password hashing",
+      "intro": "Convert locally verified repeater and room passwords to Argon2id hashes. Passwords and access permissions stay the same.",
+      "wireLimit": "MeshCore radio passwords must fit within 15 UTF-8 bytes, not 15 characters. All credentials are checked before anything is enabled.",
+      "checking": "Checking current passwords, Core support and storage…",
+      "checkFailed": "The checks did not complete successfully. Nothing will be enabled. Correct the problem and run the checks again.",
+      "passed": "Passed",
+      "blocked": "Blocked",
+      "bytes": "{count} / {limit} UTF-8 bytes",
+      "backupsTitle": "Older backups may still contain plaintext passwords",
+      "backups": "Remove or replace old config and password-file backups, including downloaded, shared, offline and cloud copies. Hashing the current files does not protect those copies.",
+      "backupResponsibility": "OpenHop cannot verify or delete your backup copies. You are responsible for removing them securely.",
+      "compatibility": "Older OpenHop versions cannot read these hashes. After conversion, sign in again with your current password. Existing Web and MCP sessions will be invalidated.",
+      "acknowledge": "I understand and take responsibility for removing or replacing older plaintext backups.",
+      "cancel": "Cancel",
+      "recheck": "Check again",
+      "working": "Please wait…",
+      "enable": "Enable hashing",
+      "checks": {
+        "configuration": "Read current credential sources",
+        "current_credentials": "Saved and running credentials match",
+        "passwords_and_core": "Password limits, role separation and Core support",
+        "live_authentication": "Live authentication can be refreshed",
+        "writable_storage": "Credential storage can be replaced securely"
+      },
+      "kinds": {
+        "hashed": "Already hashed",
+        "empty": "Not set",
+        "invalid": "Invalid password value",
+        "plaintext": "Plaintext"
+      },
+      "errors": {
+        "invalid_password": "Passwords must fit within 15 UTF-8 bytes and contain no NUL. Correct the indicated field.",
+        "blank_admin_password": "The administrator password cannot contain only whitespace.",
+        "password_conflict": "Use different passwords for administrator, guest and read-only roles.",
+        "core_upgrade_required": "Upgrade OpenHop Core before enabling hashed radio passwords.",
+        "configuration_changed": "Saved credentials differ from the running service. Reload the service configuration, then check again.",
+        "live_authentication_unavailable": "Live authentication is not ready. Restore normal service operation before enabling hashing.",
+        "credentials_read_failed": "The configured credential source could not be read. Check its path and permissions.",
+        "storage_check_failed": "The service cannot securely replace the credential files. Check storage space and permissions.",
+        "config_write_failed": "The update could not be committed. The previous credentials remain active.",
+        "invalid_hash": "An existing password hash is invalid. Correct the indicated field locally."
+      },
+      "restartRequired": "Hashing is enabled and the credential files were saved, but live authentication could not be refreshed. Restart the repeater service before testing radio logins. Sign in again with the same password.",
+      "signIn": "Sign in again"
+    }
+  }
 }

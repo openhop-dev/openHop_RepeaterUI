@@ -1083,16 +1083,26 @@ const stepTitles = computed(() => [
             <div class="max-w-md mx-auto space-y-4">
               <div>
                 <label
+                  for="setup-admin-password"
                   class="block text-content-primary/opacity-heavy text-sm font-medium mb-2"
                   >{{ t('screens.Setup.admin_password') }}</label
                 >
                 <input
+                  id="setup-admin-password"
                   v-model="setupStore.adminPassword"
                   type="password"
                   class="modal-input px-4 py-3"
-                  :placeholder="t('screens.Setup.enter_password_min_6_characters')"
-                  minlength="6"
+                  :placeholder="t('screens.Setup.enter_password_min_8_characters')"
+                  minlength="8"
+                  aria-describedby="setup-password-guidance"
+                  :aria-invalid="setupStore.adminPassword && setupStore.adminPasswordIssue ? true : undefined"
                 />
+                <p id="setup-password-guidance" class="mt-2 text-xs text-content-secondary">
+                  {{ t('screens.Setup.password_requirements') }}
+                </p>
+                <p v-if="setupStore.adminPassword && setupStore.adminPasswordIssue" role="alert" class="mt-2 text-sm text-accent-red">
+                  {{ t('screens.Setup.' + setupStore.adminPasswordIssue) }}
+                </p>
               </div>
               <div>
                 <label
