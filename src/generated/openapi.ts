@@ -122,6 +122,63 @@ export interface PasswordStorageResponse {
   };
 }
 
+export interface RadioLeaseStatus {
+  protocol_version?: 2;
+  /** Only returned to the authenticated principal that acquired the lease. */
+  lease_id?: string | null;
+  error_code?: string | null;
+  /** Allowlisted native hardware wiring and RF fields only; no credentials. */
+  hardware?: object;
+  /** Whether this repeater's radio can be lent out. */
+  supported?: boolean;
+  /** Why not, when `supported` is false. */
+  reason?: string;
+  state?: 'idle' | 'acquiring' | 'leased' | 'restoring' | 'restore_failed';
+  holder?: string | null;
+  expires_at?: number | null;
+  /** @example "sx1262" */
+  radio_type?: string;
+  /** @example [30,300] */
+  ttl_range_s?: number[];
+}
+
+export interface RadioLease {
+  lease_id?: string;
+  holder?: string;
+  /** Unix time the lease expires unless renewed. */
+  expires_at?: number;
+  ttl_s?: number;
+  radio_type?: 'sx1262' | 'sx1262_ch341';
+  /**
+   * Allowlisted `radio_type`, `sx1262`, `radio` and (for CH341) `ch341`
+   * wiring and RF fields, so the holder can open the chip itself. No credentials.
+   */
+  hardware?: Record<string, any>;
+}
+
+export interface RadioLeaseError {
+  /** @example false */
+  success?: boolean;
+  error?: string;
+  error_code?:
+    | 'confirmation_required'
+    | 'invalid_holder'
+    | 'unsupported_radio'
+    | 'lease_held'
+    | 'lease_busy'
+    | 'radio_busy'
+    | 'suspend_failed'
+    | 'lease_not_found'
+    | 'lease_expired'
+    | 'lease_owner_mismatch'
+    | 'radio_close_required'
+    | 'lease_protocol_required'
+    | 'plugin_manager_unavailable'
+    | 'operation_pending'
+    | 'restore_failed'
+    | 'lease_checkpoint_error';
+}
+
 export interface MCPActivityEntry {
   /**
    * @format int64
@@ -2195,6 +2252,19 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
           core_version?: string;
           /** Configured USB/TCP radio labels whose live modem link is down; empty when connected or not configured. */
           modem_disconnected?: string[];
+          /** State of the radio hardware. `leased` while a plugin holds a radio lease. */
+          radio_status?: 'unknown' | 'ok' | 'degraded' | 'disabled' | 'leased';
+          /** Why the radio is degraded, when it is. */
+          radio_error?: string;
+          /** Present only while the radio is lent out or being given back. */
+          radio_lease?: {
+            state?: 'leased' | 'restoring';
+            /** @example "gdfu.updater" */
+            holder?: string;
+            /** Unix time the lease expires unless renewed. */
+            expires_at?: number;
+            acquired_at?: number;
+          };
           sensors?: SensorSummary;
           /** Safe loaded-YAML opt-in plus optional-listener lifecycle and effective validated endpoint/groups. No credentials or raw exceptions. */
           mcp?: MCPHealth;
@@ -3578,6 +3648,151 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         path: `/cad_calibration_start`,
         method: 'POST',
         body: data,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+  };
+  radioLease = {
+    /**
+     * @description Whether this repeater can lend its radio to a plugin, and who holds it now. A repeater without radio lease support answers 404; plugins fall back to another hand-over method then.
+     *
+     * @tags Radio Lease
+     * @name RadioLeaseList
+     * @summary Radio lease state
+     * @request GET:/radio_lease
+     * @secure
+     */
+    radioLeaseList: (params: RequestParams = {}) =>
+      this.request<
+        {
+          success?: boolean;
+          data?: RadioLeaseStatus;
+        },
+        any
+      >({
+        path: `/radio_lease`,
+        method: 'GET',
+        secure: true,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description Pauses the mesh (RX stops, an in-flight transmission may finish for up to 5 s, later sends fail), sleeps the chip and closes its SPI device, GPIO lines and CH341 handle so the caller can open them. Replies with the hardware block to open the chip with. Only `sx1262` and `sx1262_ch341` single-radio setups can be lent. The lease ends when it is released, when it expires without renewal, or when the holder plugin is stopped through the plugin API. Expiry stops the managed borrower and confirms closure before reopening the chip. A private checkpoint fences any old borrower on restart. The lease is bound to the authenticated caller. Protocol 2 is required. A timed-out operation stays tracked; query status before retrying. Restoration failures retain the lease and retry, rather than reporting success.
+     *
+     * @tags Radio Lease
+     * @name AcquireCreate
+     * @summary Borrow the radio
+     * @request POST:/radio_lease/acquire
+     * @secure
+     */
+    acquireCreate: (
+      data: {
+        protocol_version: 2;
+        /**
+         * Running managed plugin id of the borrower; the lease is released when that plugin is stopped.
+         * @example "gdfu.updater"
+         */
+        holder: string;
+        /**
+         * Lease length in seconds; values outside the range are clamped.
+         * @min 30
+         * @max 300
+         * @default 120
+         */
+        ttl_s?: number;
+        /** Must be true. The repeater does not relay anything while the radio is lent. */
+        confirm_mesh_suspend: boolean;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          success?: boolean;
+          data?: RadioLease;
+        },
+        RadioLeaseError | void
+      >({
+        path: `/radio_lease/acquire`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Radio Lease
+     * @name RenewCreate
+     * @summary Extend a radio lease
+     * @request POST:/radio_lease/renew
+     * @secure
+     */
+    renewCreate: (
+      data: {
+        lease_id: string;
+        /**
+         * @min 30
+         * @max 300
+         * @default 120
+         */
+        ttl_s?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          success?: boolean;
+          data?: RadioLease;
+        },
+        RadioLeaseError
+      >({
+        path: `/radio_lease/renew`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description Requires the acquiring principal and explicit hardware-closed acknowledgement. Rebuilds the radio with the normal set-up and restarts RX. Idempotent: releasing an unknown or expired lease succeeds with `released: false`.
+     *
+     * @tags Radio Lease
+     * @name ReleaseCreate
+     * @summary Give the radio back
+     * @request POST:/radio_lease/release
+     * @secure
+     */
+    releaseCreate: (
+      data: {
+        /** Must be true after all borrower radio handles and workers have closed. */
+        radio_closed: boolean;
+        lease_id: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          success?: boolean;
+          data?: {
+            released?: boolean;
+            state?: 'idle' | 'acquiring' | 'leased' | 'restoring' | 'restore_failed';
+            /** Only `ok` confirms a successful return. Failed restores answer 503 and retain the lease. */
+            radio_status?: string;
+          };
+        },
+        void
+      >({
+        path: `/radio_lease/release`,
+        method: 'POST',
+        body: data,
+        secure: true,
         type: ContentType.Json,
         format: 'json',
         ...params,
