@@ -72,6 +72,75 @@ describe('RadioHardwareSettings modem transport naming', () => {
     expect(wrapper.text()).not.toContain('pymc_tcp firmware modem');
   });
 
+  it('shows the configured token for each radio, independent of the blank editor', async () => {
+    const config = {
+      radio_type: 'modem_tcp',
+      modem_tcp: { host: 'b.local', port: 5055 },
+      radios: ['a', 'b'].map((id) => ({
+        id,
+        radio_type: 'modem_tcp',
+        modem_tcp: { host: `${id}.local`, port: 5055 },
+      })),
+      fabric: { default_radio: 'b', tx_mode: 'bridge' },
+    };
+    const wrapper = mountComponent(config);
+    const store = useSystemStore();
+    store.stats = {
+      config,
+      modem_tcp_token_status: { top_level: true, by_radio: { a: true, b: true } },
+    } as never;
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('b.local');
+    expect(wrapper.text()).toMatch(/TCP Token\s*Configured/);
+    await wrapper.get('select').setValue('a');
+    await flushPromises();
+    expect(wrapper.text()).toContain('a.local');
+    expect(wrapper.text()).toMatch(/TCP Token\s*Configured/);
+    // A refresh with an explicit empty override must not pick up the top-level token.
+    store.stats = {
+      config,
+      modem_tcp_token_status: { top_level: true, by_radio: { a: false, b: true } },
+    } as never;
+    await flushPromises();
+    expect(wrapper.text()).toMatch(/TCP Token\s*Not set/);
+    await wrapper.get('select').setValue('b');
+    await flushPromises();
+    expect(wrapper.text()).toMatch(/TCP Token\s*Configured/);
+    await buttonWithText(wrapper, 'Edit Settings')!.trigger('click');
+    expect(wrapper.get<HTMLInputElement>('input[type="password"]').element.value).toBe('');
+    await buttonWithText(wrapper, 'Save Changes')!.trigger('click');
+    await flushPromises();
+    expect(apiMock.importConfig).toHaveBeenCalledOnce();
+    expect(JSON.stringify(apiMock.importConfig.mock.calls[0])).not.toContain('token');
+    wrapper.unmount();
+  });
+
+  it.each([
+    [true, 'Configured'],
+    [false, 'Not set'],
+    [undefined, 'Unknown'],
+  ] as const)(
+    'uses the single-radio status %s without hydrating secrets',
+    async (present, label) => {
+      const config = { radio_type: 'modem_tcp', modem_tcp: { host: 'single.local', port: 5055 } };
+      const wrapper = mountComponent(config);
+      if (present !== undefined) {
+        useSystemStore().stats = {
+          config,
+          modem_tcp_token_status: { top_level: present, by_radio: {} },
+        } as never;
+      }
+      await flushPromises();
+      expect(wrapper.text()).toContain(`TCP Token${label}`);
+      await buttonWithText(wrapper, 'Edit Settings')!.trigger('click');
+      const input = wrapper.get<HTMLInputElement>('input[type="password"]');
+      expect(input.element.value).toBe('');
+      if (present) expect(input.attributes('placeholder')).toContain('Leave blank');
+      wrapper.unmount();
+    },
+  );
+
   it('saves only canonical names and omits an untouched token', async () => {
     const wrapper = mountComponent({
       radio_type: 'pymc_tcp',

@@ -768,6 +768,8 @@
     "notSet": "Not set",
     "tcpPort": "TCP Port",
     "tcpToken": "TCP Token",
+    "tokenStatusUnknown": "Unknown",
+    "keepToken": "Leave blank to keep current token",
     "configured": "Configured",
     "optional": "Optional",
     "boardPresetQuickApply": "Board Preset (Quick Apply)",
