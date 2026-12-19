@@ -1023,7 +1023,7 @@ function mirrorDefaultRadioToLegacy(
   const defId = String(fabricCfg.default_radio || nextRadios[0]?.id || '');
   const defEntry = nextRadios.find((r) => String(r.id) === defId);
   if (!defEntry) return;
-  importBody.radio_type = defEntry.radio_type ?? null;
+  importBody.radio_type = defEntry.radio_type ?? config.value.radio_type ?? null;
   if (defEntry.sx1262) importBody.sx1262 = defEntry.sx1262;
   if (defEntry.ch341) importBody.ch341 = defEntry.ch341;
   if (defEntry.kiss) importBody.kiss = defEntry.kiss;

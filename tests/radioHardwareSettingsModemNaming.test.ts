@@ -141,6 +141,29 @@ describe('RadioHardwareSettings modem transport naming', () => {
     },
   );
 
+  it('keeps the inherited default type when saving a different radio with a blank token', async () => {
+    const wrapper = mountComponent({
+      radio_type: 'modem_tcp',
+      modem_tcp: { host: 'b.local', port: 5055 },
+      radios: ['a', 'b'].map((id) => ({ id, modem_tcp: { host: `${id}.local`, port: 5055 } })),
+      fabric: { default_radio: 'b', tx_mode: 'bridge' },
+    });
+    await flushPromises();
+    await wrapper.get('select').setValue('a');
+    await flushPromises();
+    expect(wrapper.text()).toContain('a.local');
+    await buttonWithText(wrapper, 'Edit Settings')!.trigger('click');
+    await buttonWithText(wrapper, 'Save Changes')!.trigger('click');
+    await flushPromises();
+
+    expect(apiMock.importConfig).toHaveBeenCalledOnce();
+    const [payload] = apiMock.importConfig.mock.calls[0]!;
+    expect(payload.radio_type).toBe('modem_tcp');
+    expect(payload.modem_tcp).toEqual({ host: 'b.local', port: 5055 });
+    expect(JSON.stringify(payload)).not.toContain('token');
+    wrapper.unmount();
+  });
+
   it('saves only canonical names and omits an untouched token', async () => {
     const wrapper = mountComponent({
       radio_type: 'pymc_tcp',
