@@ -68,6 +68,7 @@ export interface ObserverPollingSnapshot {
   targets: {
     key: string;
     requested: boolean;
+    /** Local target state. login_timeout means no valid login reply; password_paused means two timeouts put the supplied password version on hold. Neither proves rejection. */
     state: string;
     /** Unix seconds */
     last_attempt: number | null;
@@ -81,6 +82,7 @@ export interface ObserverPollingSnapshot {
     key: string;
     /** Unix seconds */
     at: number;
+    /** Local attempt result. login_timeout means no valid login reply, no_reply means no reading, and send_failed means the send was not confirmed. MQTT claims use a separate set of states. */
     state: string;
     method: string;
     /** Local radio selected for this attempt */

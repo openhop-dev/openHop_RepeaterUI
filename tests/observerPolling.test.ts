@@ -1080,6 +1080,8 @@ describe('Observer polling in MQTT settings', () => {
     const save = button('Save Settings');
     const url = wrapper.get('[name="url"]');
     await url.setValue('https://coordinator.example');
+    // With Auto there is no local broker to fall back to if the URL is cleared.
+    await wrapper.get('[name="broker"]').setValue('');
     await wrapper.get('[name="requests"]').setValue(true);
     expect(save.element.disabled).toBe(false);
     for (const [field, invalid, valid] of [
@@ -1177,6 +1179,59 @@ describe('Observer polling in MQTT settings', () => {
       },
     });
   });
+  it.each(['save', 'leave', 'cancel', 'opt in again', 'local'])(
+    'binds GPS and request consent to the manually edited coordinator: %s',
+    async (action) => {
+      const initial = { ...enabledSettings, url: 'https://one.example', requests: true, gps: true };
+      readPolling.mockResolvedValue({
+        success: true,
+        data: { ...enabledSnapshot, settings: initial },
+      });
+      const { wrapper, router, edit, save, button } = await openPanel();
+      const url = () => wrapper.get<HTMLInputElement>('[name="url"]');
+      const option = (name: string) => wrapper.get<HTMLInputElement>(`[name="${name}"]`);
+      await edit();
+      await url().setValue(`${initial.url}/`);
+      expect(option('requests').element.checked).toBe(true);
+      expect(option('gps').element.checked).toBe(true);
+      const settings = {
+        ...initial,
+        url: action === 'local' ? '' : 'https://two.example',
+        gps: false,
+        requests: false,
+      };
+      await url().setValue(settings.url);
+      expect(option('requests').element.checked).toBe(false);
+      expect(option('gps').element.checked).toBe(false);
+      if (action === 'cancel') {
+        await button('Cancel').trigger('click');
+        await edit();
+        expect(url().element.value).toBe(initial.url);
+        expect(option('requests').element.checked).toBe(true);
+        expect(option('gps').element.checked).toBe(true);
+        expect(ApiService.post).not.toHaveBeenCalled();
+        return;
+      }
+      if (action === 'opt in again') {
+        await option('requests').setValue(true);
+        settings.requests = true;
+      }
+      vi.mocked(ApiService.post).mockResolvedValueOnce(saved({ ...enabledSnapshot, settings }));
+      if (action === 'leave') {
+        const leave = router.push('/other');
+        await flushPromises();
+        wrapper.getComponent({ name: 'UnsavedChangesModal' }).vm.$emit('save');
+        await leave;
+      } else {
+        await save();
+      }
+      await flushPromises();
+      expect(ApiService.post).toHaveBeenCalledExactlyOnceWith('/update_mqtt_config', {
+        polling: { revision: snapshot.revision, settings },
+      });
+    },
+  );
+
   it('saves an open broker choice from the single navigation dialog', async () => {
     readPolling.mockResolvedValueOnce({ success: true, data: enabledSnapshot });
     const { wrapper, router, edit, button } = await openPanel();
@@ -1230,6 +1285,85 @@ describe('Observer polling in MQTT settings', () => {
     expect(modal.props('show')).toBe(false);
     await router.push('/other');
     expect(router.currentRoute.value.path).toBe('/other');
+  });
+  it('separates unanswered logins from missing data in target status and recent polls', async () => {
+    const target = {
+      key: firstKey,
+      requested: true,
+      state: 'login_timeout',
+      last_attempt: 1765400000.25,
+      last_ok: null,
+      misses: 1,
+      role: 'polling',
+    };
+    const attempt = { key: firstKey, at: 1765400010.75, method: 'status', radio: 'east' };
+    readPolling.mockResolvedValueOnce({
+      success: true,
+      data: {
+        ...enabledSnapshot,
+        settings: { ...enabledSettings, requests: true, url: 'https://coordinator.example' },
+        targets: [target],
+        history: [
+          { ...attempt, state: 'login_timeout' },
+          { ...attempt, state: 'no_reply', at: 1765396400.5 },
+          { ...attempt, state: 'login_failed', at: 1765392800.25 },
+        ],
+      },
+    });
+    const { wrapper } = await openPanel();
+    const current = wrapper.get('[data-testid="poll-target"]');
+    const rows = wrapper.findAll('[data-testid="poll-history"] li');
+    expect(current.text()).toContain('Login timed out');
+    expect(rows[0].text()).toContain('Login timed out');
+    expect(rows[1].text()).toContain('No data reply');
+    expect(rows[2].text()).toContain('No login reply');
+    expect(wrapper.text()).not.toMatch(/login_failed|login_timeout|no_reply|invalid password/i);
+    expect(current.find('button').exists()).toBe(false);
+    expect(ApiService.post).not.toHaveBeenCalled();
+  });
+  it('explains a paused password separately from the last unanswered login', async () => {
+    readPolling.mockResolvedValueOnce({
+      success: true,
+      data: {
+        ...enabledSnapshot,
+        settings: { ...enabledSettings, requests: true, url: 'https://coordinator.example' },
+        targets: [
+          {
+            key: firstKey,
+            requested: true,
+            state: 'password_paused',
+            last_attempt: 1765400000.25,
+            last_ok: null,
+            misses: 2,
+            role: 'polling',
+          },
+        ],
+        history: ['login_timeout', 'send_failed', 'invalid_envelope', 'future_result'].map(
+          (state, index) => ({
+            key: firstKey,
+            at: 1765400011.5 - 3600 * index,
+            state,
+            method: 'status',
+          }),
+        ),
+      },
+    });
+    const { wrapper } = await openPanel();
+    const current = wrapper.get('[data-testid="poll-target"]');
+    expect(current.text()).toContain('Password on hold');
+    expect(current.text()).toContain('Two login attempts timed out');
+    expect(current.find('button').exists()).toBe(false);
+    const rows = wrapper.findAll('[data-testid="poll-history"] li');
+    expect(rows[0].text()).toContain('Login timed out');
+    expect(rows[1].text()).toContain('Send failed');
+    expect(rows[2].text()).toContain('Invalid access envelope');
+    expect(rows[3].text()).toContain('future_result');
+    setLocale('de');
+    await flushPromises();
+    expect(current.text()).toContain('Passwort pausiert');
+    expect(rows[0].text()).toContain('Zeitüberschreitung bei der Anmeldung');
+    expect(rows[1].text()).toContain('Senden fehlgeschlagen');
+    expect(ApiService.post).not.toHaveBeenCalled();
   });
   it('shows available readings inline, including zeroes, and omits absent values and raw data', async () => {
     const event = { key: firstKey, at: 1765400011.5, state: 'ok', method: 'status' };

@@ -43,6 +43,26 @@ const changed = computed(
   () => JSON.stringify(settings.value) !== JSON.stringify(snapshot.value?.settings),
 );
 
+function pollResult(state: string) {
+  switch (state) {
+    case 'login_timeout':
+      return t('settings.ObserverPolling.loginTimeout');
+    case 'login_failed':
+      // Older repeaters reported login silence as login_failed.
+      return t('settings.ObserverPolling.noLoginReply');
+    case 'no_reply':
+      return t('settings.ObserverPolling.noDataReply');
+    case 'send_failed':
+      return t('settings.ObserverPolling.sendFailed');
+    case 'password_paused':
+      return t('settings.ObserverPolling.passwordPaused');
+    case 'invalid_envelope':
+      return t('settings.ObserverPolling.invalidEnvelope');
+    default:
+      return state;
+  }
+}
+
 function lastTime(timestamp: number | null) {
   return timestamp === null ? t('common.never') : formatTimestamp(timestamp);
 }
@@ -155,6 +175,21 @@ const pollingBroker = computed(() => {
 
 const coordinatorInput = ref<HTMLInputElement>();
 
+// Only edits to the destination reset consent. Restoring a saved snapshot
+// (including Cancel) must restore the operator's original choices as well.
+const coordinatorUrl = computed({
+  get: () => draft.value?.url ?? '',
+  set(url: string) {
+    const s = draft.value;
+    if (!s) return;
+    if (s.url.replace(/\/+$/, '') !== url.replace(/\/+$/, '')) {
+      s.gps = false;
+      s.requests = false;
+    }
+    s.url = url;
+  },
+});
+
 async function usePreset(broker: string, url: string, replace = false) {
   const s = draft.value;
   if (
@@ -189,9 +224,8 @@ function updateBroker(
   // must not transfer a preset opt-in to the new host.
   if (replacedUrl && s.url === replacedUrl && s.broker === previous) {
     s.broker = '';
-    s.url = '';
+    coordinatorUrl.value = '';
     s.enabled = false;
-    s.requests = false;
   } else if (selected && next) {
     s.broker = next;
     s.enabled = true;
@@ -262,7 +296,7 @@ onMounted(refresh);
             {{ t('settings.ObserverPolling.url') }}
             <input
               ref="coordinatorInput"
-              v-model.trim="draft.url"
+              v-model.trim="coordinatorUrl"
               name="url"
               type="url"
               :placeholder="t('settings.ObserverPolling.local')"
@@ -410,9 +444,15 @@ onMounted(refresh);
             class="space-y-2 border-t border-stroke-subtle pt-3"
           >
             <div class="flex flex-wrap items-center gap-2">
-              <span :class="target.state === 'admin_stop' ? 'pill-amber' : 'pill-neutral'">{{
-                target.state
-              }}</span>
+              <span
+                class="max-w-full whitespace-normal break-words"
+                :class="
+                  ['admin_stop', 'password_paused', 'invalid_envelope'].includes(target.state)
+                    ? 'pill-amber'
+                    : 'pill-neutral'
+                "
+                >{{ pollResult(target.state) }}</span
+              >
               <span>{{
                 target.requested
                   ? t('settings.ObserverPolling.requested')
@@ -430,6 +470,9 @@ onMounted(refresh);
               }}</span>
               <span>{{ t('settings.ObserverPolling.misses', { count: target.misses }) }}</span>
             </div>
+            <p v-if="target.state === 'password_paused'" class="cfg-section-description">
+              {{ t('settings.ObserverPolling.passwordPausedHelp') }}
+            </p>
             <div v-if="target.state === 'admin_stop'" class="flex flex-wrap items-center gap-2">
               <p
                 v-if="error?.action === 'reset' && resetKey === target.key"
@@ -467,7 +510,9 @@ onMounted(refresh);
               class="flex flex-wrap items-center gap-x-4 gap-y-1 py-2"
             >
               <span>{{ formatTimestamp(event.at) }}</span>
-              <span class="pill-neutral">{{ event.state }}</span>
+              <span class="pill-neutral max-w-full whitespace-normal break-words">{{
+                pollResult(event.state)
+              }}</span>
               <span>{{ event.method }}</span>
               <span v-if="event.radio" class="min-w-0 break-all">{{
                 t('settings.ObserverPolling.pollRadio', { radio: event.radio })
