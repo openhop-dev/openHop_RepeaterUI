@@ -431,6 +431,14 @@ export interface ConfigImportResult {
   restart_required?: boolean;
 }
 
+/** TCP token presence in the current configuration, not modem connectivity or authentication success. No token values are returned. */
+export interface ModemTcpTokenStatus {
+  /** Token configured in the top-level modem_tcp section, used for single-radio operation. */
+  top_level: boolean;
+  /** Effective token presence by TCP radio ID after applying defaults and explicit overrides. */
+  by_radio: Record<string, boolean>;
+}
+
 /** Safe loaded-YAML opt-in plus optional-listener lifecycle and effective validated endpoint/groups. No credentials or raw exceptions. */
 export interface MCPHealth {
   /**
@@ -2252,6 +2260,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
           version?: string;
           /** @example "0.5.0" */
           core_version?: string;
+          /** TCP token presence in the current configuration, not modem connectivity or authentication success. No token values are returned. */
+          modem_tcp_token_status?: ModemTcpTokenStatus;
           /** Configured USB/TCP radio labels whose live modem link is down; empty when connected or not configured. */
           modem_disconnected?: string[];
           /** State of the radio hardware. `leased` while a plugin holds a radio lease. */
