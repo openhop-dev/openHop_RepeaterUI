@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+import { Activity } from '@lucide/vue';
 import { useUiMessageRef, uiMessage, type ScreenMessage } from '@/composables/useScreenMessages';
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
+import { onBeforeRouteLeave } from 'vue-router';
 import { useSystemStore } from '@/stores/system';
 import ApiService from '@/utils/api';
 import RestartModal from '@/components/modals/RestartModal.vue';
 import BrokerEditModal from '@/components/modals/BrokerEditModal.vue';
+import ObserverPollingSettings from './ObserverPollingSettings.vue';
+import type { Api } from '@/generated/openapi';
+import { canPollThrough, hasPollingSnapshot, validCoordinatorUrl } from '@/utils/observerPolling';
 import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 
@@ -19,12 +24,12 @@ const mqttConfig = computed(() => systemStore.stats?.config?.mqtt_brokers || {})
 // keeps the network catalogue versioned with the repeater itself — adding a
 // new network is a one-file PR on the repeater side and every fresh UI fetch
 // picks it up without a frontend rebuild.
-interface BrokerTemplate {
-  id: string;          // preset filename stem, stable identifier
-  name: string;        // YAML `display_name`, or titlecased id fallback
-  website?: string;    // optional, omitted when absent from the YAML
+type BrokerPreset = Awaited<
+  ReturnType<Api<unknown>['brokerPresets']['brokerPresetsList']>
+>['data']['data'][number];
+type BrokerTemplate = Omit<BrokerPreset, 'brokers'> & {
   brokers: Omit<CustomBroker, '_id'>[];
-}
+};
 const BROKER_TEMPLATES = ref<BrokerTemplate[]>([]);
 // Tri-state UI signal for the dropdown header so operators can tell the
 // difference between "still loading", "no presets available", and "the
@@ -97,12 +102,13 @@ interface MqttStatus {
     status: { connected: boolean; reconnecting: boolean };
     format: string;
     neighbors?: boolean;
+    polling?: boolean;
   }[];
   neighbors?: NeighborsStatus | null;
 }
 
 // ── Observer settings ─────────────────────────────────────────────────────
-const isEditingObserver = ref(false);
+const polling = ref<InstanceType<typeof ObserverPollingSettings> | null>(null);
 const iataCodeInput = ref('');
 const statusIntervalInput = ref(300);
 const ownerInput = ref('');
@@ -130,6 +136,7 @@ const neighborsIntervalError = computed(() => {
 // ── Broker state ──────────────────────────────────────────────────────────
 const customBrokers = ref<CustomBroker[]>([]);
 const editingBrokerId = ref<number | null>(null);
+const brokerModal = ref<InstanceType<typeof BrokerEditModal> | null>(null);
 const isNewBroker = ref(false);
 const originalBrokerDraft = ref<CustomBroker | null>(null);
 const brokerDraft = ref<CustomBroker>({
@@ -138,9 +145,134 @@ const brokerDraft = ref<CustomBroker>({
   retain_status: false, neighbors: false, tls: { enabled: true, insecure: false },
 });
 const showTemplateMenu = ref(false);
+const templateMenu = ref<HTMLElement>();
+
+async function toggleTemplateMenu() {
+  showTemplateMenu.value = !showTemplateMenu.value;
+  await nextTick();
+  if (showTemplateMenu.value) templateMenu.value?.scrollIntoView?.({ block: 'nearest' });
+}
+
+// Server-side preset expansion may supply extra names. Never reintroduce a
+// broker the user has removed, renamed or disabled in the open MQTT draft.
+const pollingBrokers = computed(() => {
+  const known = new Set<string>();
+  const eligible = new Set<string>();
+  for (const broker of customBrokers.value) {
+    // Routing uses the name alone, so even two eligible matches are ambiguous.
+    if (known.has(broker.name)) eligible.delete(broker.name);
+    else if (canPollThrough(broker)) eligible.add(broker.name);
+    known.add(broker.name);
+  }
+  for (const broker of globalSnapshot.value?.brokers ?? []) known.add(broker.name);
+  for (const name of polling.value?.serverBrokers ?? []) {
+    if (!known.has(name)) eligible.add(name);
+  }
+  return [...eligible];
+});
 
 // ── Live status ───────────────────────────────────────────────────────────
 const status = ref<MqttStatus | null>(null);
+
+// Broker Settings follows the saved selection or the current edit. Observer
+// Status above stays tied to the running connection until changes apply.
+const selectedPollingBroker = computed(() => {
+  const settings = polling.value?.payload?.settings;
+  if (!settings?.enabled) return;
+  const name = settings.broker || status.value?.brokers?.find((row) => row.polling)?.name;
+  return name && pollingBrokers.value.includes(name) ? name : undefined;
+});
+
+// Match the broker endpoint, not a display name or an inferred website URL.
+function pollingPresetFor(host: string) {
+  if (!host) return;
+  const matches = BROKER_TEMPLATES.value.filter(
+    (tpl) =>
+      validCoordinatorUrl(tpl.polling_url) &&
+      tpl.brokers.some((entry) => entry.host?.toLowerCase() === host.toLowerCase()),
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+const pollingPresets = computed(() => {
+  const draft = polling.value?.payload?.settings;
+  if (!draft) return [];
+  return pollingBrokers.value.flatMap((name) => {
+    // A YAML preset can be expanded only on the server. Its host comes
+    // from the running connection, never from the broker's display name.
+    const configured = customBrokers.value.find((item) => item.name === name);
+    const live = status.value?.brokers?.filter((item) => item.name === name) ?? [];
+    if (live.length > 1) return [];
+    const broker = configured ?? live[0];
+    if (!broker?.host || !canPollThrough(broker)) return [];
+    const host = broker.host.toLowerCase();
+    if (live.length && live[0].host?.toLowerCase() !== host) return [];
+    const preset = pollingPresetFor(host);
+    return preset?.polling_url
+      ? [{ broker: name, network: preset.name, url: preset.polling_url }]
+      : [];
+  });
+});
+
+// Previewing a suggestion is not consent. Only the button changes the draft.
+const presetBroker = ref('');
+const presetPanel = ref<HTMLElement>();
+const currentRoute = computed(() => {
+  const draft = polling.value?.payload?.settings;
+  if (!draft?.enabled) return '';
+  return (
+    draft.broker ||
+    selectedPollingBroker.value ||
+    (draft.url ? t('settings.ObserverPolling.auto') : '')
+  );
+});
+const suggestedPreset = computed(() => {
+  const choice = pollingPresets.value.find((item) => item.broker === presetBroker.value);
+  if (
+    choice &&
+    currentRoute.value === choice.broker &&
+    polling.value?.payload?.settings.url === choice.url
+  ) {
+    return undefined;
+  }
+  return choice;
+});
+const switchFrom = computed(() => {
+  const draft = polling.value?.payload?.settings;
+  const choice = suggestedPreset.value;
+  if (!choice || !draft) return '';
+  if (
+    draft.url ||
+    draft.requests ||
+    draft.gps ||
+    (draft.broker && draft.broker !== choice.broker)
+  ) {
+    return (
+      [draft.broker, draft.url].filter(Boolean).join(' · ') || t('settings.ObserverPolling.local')
+    );
+  }
+  return '';
+});
+
+function applySuggestedPreset() {
+  const choice = suggestedPreset.value;
+  if (!polling.value || !choice || isSaving.value || polling.value.busy) return;
+  polling.value.usePreset(choice.broker, choice.url, !!switchFrom.value);
+  presetBroker.value = '';
+}
+
+function previewAddedPreset(names: string[]) {
+  const choices = pollingPresets.value.filter((item) => names.includes(item.broker));
+  if (!choices.length) return;
+  // One newly added match gets a preview, never an automatic switch.
+  presetBroker.value = choices.length === 1 ? choices[0].broker : '';
+  nextTick(() => presetPanel.value?.scrollIntoView?.({ block: 'nearest' }));
+}
+
+watch(pollingPresets, (choices) => {
+  if (!choices.some((item) => item.broker === presetBroker.value)) presetBroker.value = '';
+});
+
 const loadingStatus = ref(false);
 
 async function fetchStatus() {
@@ -318,30 +450,12 @@ function buildPayload() {
   };
 }
 
-async function callSaveApi(): Promise<{ success: boolean; error?: ScreenMessage }> {
-  // The repeater rejects an out-of-range interval rather than clamping it, and a
-  // rejected POST drops the whole MQTT save — so catch it before the round trip.
-  if (neighborsIntervalError.value) return { success: false, error: !Number.isFinite(neighborsIntervalInput.value) || !Number.isInteger(neighborsIntervalInput.value)
-    ? uiMessage('settings.LetsMeshSettings.intervalMustBeAWholeNumberOfHours')
-    : uiMessage('settings.LetsMeshSettings.intervalMustBeBetweenValueAndValueHours', { p0: NEIGHBORS_MIN_INTERVAL_HOURS, p1: NEIGHBORS_MAX_INTERVAL_HOURS }) };
-  try {
-    const res = await ApiService.post('/update_mqtt_config', buildPayload());
-    if (res.success) {
-      await systemStore.fetchStats();
-      await fetchStatus();
-      return { success: true };
-    }
-    return { success: false, error: res.error || uiMessage('settings.LetsMeshSettings.saveFailed') };
-  } catch (err: unknown) {
-    const e = err as { response?: { data?: { error?: string } }; message?: string };
-    return { success: false, error: e?.response?.data?.error || e?.message || uiMessage('settings.LetsMeshSettings.requestFailed') };
-  }
-}
+type MqttSaveData = Awaited<
+  ReturnType<Api<unknown>['updateMqttConfig']['updateMqttConfigCreate']>
+>['data']['data'];
 
-// ── Global edit/save/cancel ───────────────────────────────────────────────
-function startGlobalEditing() {
-  syncForm();
-  globalSnapshot.value = {
+function captureSnapshot(): Snapshot {
+  return {
     iata: iataCodeInput.value,
     interval: statusIntervalInput.value,
     owner: ownerInput.value,
@@ -350,7 +464,73 @@ function startGlobalEditing() {
     neighborsInterval: neighborsIntervalInput.value,
     brokers: customBrokers.value.map(cloneBroker),
   };
+}
+
+const mqttChanged = computed(
+  () => JSON.stringify(captureSnapshot()) !== JSON.stringify(globalSnapshot.value),
+);
+const pollingUpdate = computed(() => {
+  const panel = polling.value;
+  if (panel?.changed || (mqttChanged.value && panel?.payload?.settings.enabled)) {
+    return panel.payload;
+  }
+  return undefined;
+});
+const pollingInvalid = computed(() => !!pollingUpdate.value && !!polling.value?.validation);
+
+async function callSaveApi(): Promise<{
+  success: boolean;
+  error?: ScreenMessage;
+  restart?: boolean;
+}> {
+  const update = pollingUpdate.value;
+  const pollingOnly = !mqttChanged.value;
+  if (pollingOnly && !update) return { success: true, restart: false };
+  if (pollingInvalid.value) return { success: false, error: polling.value?.validation };
+  if (!pollingOnly && neighborsIntervalError.value) {
+    return { success: false, error: neighborsIntervalError.value };
+  }
+  try {
+    const payload = {
+      ...(!pollingOnly && buildPayload()),
+      ...(update && { polling: update }),
+    };
+    const res = await ApiService.post<MqttSaveData>('/update_mqtt_config', payload);
+    if (!res.success) {
+      return {
+        success: false,
+        error: res.error || uiMessage('settings.LetsMeshSettings.saveFailed'),
+      };
+    }
+    if (update) {
+      const data = res.data;
+      if (
+        data?.persisted !== true ||
+        typeof data.restart_required !== 'boolean' ||
+        !hasPollingSnapshot(data.polling)
+      ) {
+        return { success: false, error: uiMessage('settings.ObserverPolling.unconfirmed') };
+      }
+      polling.value?.applySnapshot(data.polling, true);
+    }
+    if (!pollingOnly) {
+      await systemStore.fetchStats();
+      await fetchStatus();
+    }
+    return { success: true, restart: res.data?.restart_required ?? true };
+  } catch (err: unknown) {
+    const e = err as { response?: { data?: { error?: string } }; message?: string };
+    return { success: false, error: e?.response?.data?.error || e?.message || uiMessage('settings.LetsMeshSettings.requestFailed') };
+  }
+}
+
+// ── Global edit/save/cancel ───────────────────────────────────────────────
+function startGlobalEditing() {
+  presetBroker.value = '';
+  syncForm();
+  globalSnapshot.value = captureSnapshot();
   isGlobalEditing.value = true;
+  showTemplateMenu.value = false;
   errorMsg.value = '';
 }
 
@@ -367,39 +547,33 @@ function cancelGlobalEditing() {
   editingBrokerId.value = null;
   isNewBroker.value = false;
   originalBrokerDraft.value = null;
-  isEditingObserver.value = false;
+  polling.value?.discard();
   isGlobalEditing.value = false;
   globalSnapshot.value = null;
   errorMsg.value = '';
 }
 
-async function saveGlobalSettings() {
-  // Commit any open broker edit before saving
-  if (editingBrokerId.value !== null) {
-    const d = brokerDraft.value;
-    if (!d.name.trim() || !d.host.trim()) {
-      errorMsg.value = uiMessage('settings.LetsMeshSettings.pleaseCompleteOrCancelTheOpenBrokerEdit');
-      return;
-    }
-    commitBrokerDraft();
+async function saveGlobalSettings(): Promise<boolean> {
+  if (isSaving.value || !isGlobalEditing.value || polling.value?.busy) return false;
+  const brokerOpen = editingBrokerId.value !== null;
+  if (brokerOpen && !brokerModal.value?.handleDone()) {
+    errorMsg.value = uiMessage('settings.LetsMeshSettings.pleaseCompleteOrCancelTheOpenBrokerEdit');
+    return false;
   }
   isSaving.value = true;
+  // The modal can rename a broker. Let the selector take the new choices before validation.
+  if (brokerOpen) await nextTick();
   errorMsg.value = '';
   const result = await callSaveApi();
   isSaving.value = false;
-  if (result.success) {
-    isGlobalEditing.value = false;
-    isEditingObserver.value = false;
-    globalSnapshot.value = null;
-    showRestartModal.value = true;
-  } else {
-    errorMsg.value = result.error!;
+  if (!result.success) {
+    errorMsg.value = result.error ?? uiMessage('settings.LetsMeshSettings.saveFailed');
+    return false;
   }
-}
-
-// ── Observer (local only, no API) ─────────────────────────────────────────
-function doneEditingObserver() {
-  isEditingObserver.value = false;
+  isGlobalEditing.value = false;
+  globalSnapshot.value = null;
+  showRestartModal.value = !!result.restart;
+  return true;
 }
 
 // ── Broker management (local only, no API) ────────────────────────────────
@@ -442,12 +616,21 @@ function commitBrokerDraft() {
   originalBrokerDraft.value = null;
 }
 
-function handleModalDone(data: CustomBroker) {
+function handleModalDone(data: CustomBroker, selected?: boolean) {
+  const original = originalBrokerDraft.value;
+  const replaced = original && original.host.toLowerCase() !== data.host.toLowerCase();
+  polling.value?.updateBroker(
+    original?.name,
+    canPollThrough(data) ? data.name : undefined,
+    selected,
+    replaced ? pollingPresetFor(original.host)?.polling_url : undefined,
+  );
   brokerDraft.value = data;
   commitBrokerDraft();
 }
 
 function removeBrokerLocal(id: number) {
+  polling.value?.updateBroker(customBrokers.value.find((broker) => broker._id === id)?.name);
   customBrokers.value = customBrokers.value.filter(b => b._id !== id);
   if (editingBrokerId.value === id) {
     editingBrokerId.value = null;
@@ -461,6 +644,7 @@ function addFromTemplate(tpl: BrokerTemplate) {
   expandedTemplateId.value = null;
   if (editingBrokerId.value !== null) cancelBrokerEdit();
   tpl.brokers.forEach(b => customBrokers.value.push(mkBroker(b)));
+  previewAddedPreset(tpl.brokers.map((b) => b.name));
 }
 
 // Add just one broker from a template - used by the per-broker chooser when
@@ -470,6 +654,7 @@ function addOneFromTemplate(broker: Omit<CustomBroker, '_id'>) {
   expandedTemplateId.value = null;
   if (editingBrokerId.value !== null) cancelBrokerEdit();
   customBrokers.value.push(mkBroker(broker));
+  previewAddedPreset([broker.name]);
 }
 
 function toggleTemplateExpansion(id: string) {
@@ -483,9 +668,9 @@ async function fetchBrokerPresets() {
   templatesLoading.value = true;
   templatesError.value = '';
   try {
-    const res = await ApiService.get('/broker_presets');
+    const res = await ApiService.get<BrokerTemplate[]>('/broker_presets');
     if (res.success && Array.isArray(res.data)) {
-      BROKER_TEMPLATES.value = res.data as BrokerTemplate[];
+      BROKER_TEMPLATES.value = res.data;
     } else {
       BROKER_TEMPLATES.value = [];
       templatesError.value = res.error || uiMessage('settings.LetsMeshSettings.failedToLoadBrokerPresets');
@@ -505,38 +690,28 @@ async function fetchBrokerPresets() {
   }
 }
 
-const draftIsValid = computed(() => {
-  const d = brokerDraft.value;
-  return d.name.trim() !== '' && d.host.trim() !== '' &&
-    d.port >= 1 && d.port <= 65535 &&
-    (!d.use_jwt_auth || (d.audience?.trim() ?? '') !== '');
-});
-
-
 // ── Navigation guard ──────────────────────────────────────────────────────
-async function saveForNavigation(): Promise<boolean> {
-  if (editingBrokerId.value !== null && draftIsValid.value) commitBrokerDraft();
-  isSaving.value = true;
-  errorMsg.value = '';
-  const result = await callSaveApi();
-  isSaving.value = false;
-  if (result.success) {
-    isGlobalEditing.value = false;
-    isEditingObserver.value = false;
-    globalSnapshot.value = null;
-    showRestartModal.value = true;
-    return true;
-  }
-  errorMsg.value = result.error ?? uiMessage('settings.LetsMeshSettings.saveFailed');
-  return false;
+// A second route request must not replace a pending save's continuation.
+onBeforeRouteLeave(() => (isSaving.value ? false : undefined));
+const {
+  showUnsavedModal,
+  requestLeave: requestDraftLeave,
+  handleDiscard,
+  handleSave,
+  handleCancel,
+} = useUnsavedChanges(isGlobalEditing, isSaving, cancelGlobalEditing, saveGlobalSettings);
+
+function requestLeave(proceed: () => void, cancel?: () => void) {
+  if (isSaving.value) cancel?.();
+  else requestDraftLeave(proceed, cancel);
 }
 
-const { showUnsavedModal, requestLeave, handleDiscard, handleSave, handleCancel } = useUnsavedChanges(
-  isGlobalEditing,
-  isSaving,
-  cancelGlobalEditing,
-  saveForNavigation,
-);
+async function saveBeforeLeaving() {
+  if (isSaving.value) return;
+  await handleSave();
+  // A rejected save needs attention in the editor, not behind the modal.
+  if (showUnsavedModal.value) handleCancel();
+}
 
 defineExpose({ requestLeave, isEditing: isGlobalEditing });
 
@@ -562,15 +737,24 @@ onUnmounted(() => {
 
   <!-- ── Broker Edit Modal ──────────────────────────────────────────────── -->
   <BrokerEditModal
+    ref="brokerModal"
     :show="editingBrokerId !== null"
     :broker="editingBrokerId !== null ? brokerDraft : null"
     :is-new="isNewBroker"
+    :polling-broker="polling?.pollingBroker"
     @done="handleModalDone"
     @cancel="cancelBrokerEdit"
   />
 
   <!-- ── Unsaved Changes Modal ──────────────────────────────────────────── -->
-  <UnsavedChangesModal :show="showUnsavedModal" :is-saving="isSaving" :label="t('settings.LetsMeshSettings.brokerSettings')" @discard="handleDiscard" @save="handleSave" @cancel="handleCancel" />
+  <UnsavedChangesModal
+    :show="showUnsavedModal"
+    :is-saving="isSaving"
+    :label="t('settings.LetsMeshSettings.brokerSettings')"
+    @discard="handleDiscard"
+    @save="saveBeforeLeaving"
+    @cancel="handleCancel"
+  />
 
   <!-- ── Main Content ───────────────────────────────────────────────────── -->
   <div class="min-w-0 max-w-full cfg-panel">
@@ -603,7 +787,7 @@ onUnmounted(() => {
           </button>
           <button
             @click="saveGlobalSettings"
-            :disabled="isSaving"
+            :disabled="isSaving || !!polling?.busy || pollingInvalid"
             class="min-h-11 min-w-11 max-w-full btn-primary"
           >
             {{ isSaving ? t('settings.LetsMeshSettings.saving') : t('settings.LetsMeshSettings.saveSettings') }}
@@ -613,10 +797,7 @@ onUnmounted(() => {
     </div>
 
     <!-- Global error message -->
-    <div
-      v-if="errorMsg"
-      class="bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium border border-accent-red dark:border-accent-red/opacity-heavy rounded-lg p-3 text-accent-red text-sm"
-    >
+    <div v-if="errorMsg" class="notice-error" role="alert">
       {{ errorMsg }}
     </div>
 
@@ -639,21 +820,62 @@ onUnmounted(() => {
           </span>
         </div>
         <div v-if="status.brokers.length" class="space-y-2">
-          <div v-for="broker in status.brokers" :key="broker.host" class="flex flex-wrap items-center gap-2">
+          <div
+            v-for="broker in status.brokers"
+            :key="`${broker.name}:${broker.host}`"
+            :data-broker="broker.name"
+            class="flex flex-wrap items-center gap-2"
+          >
             <span class="text-sm text-content-secondary dark:text-content-muted w-36 truncate" :title="broker.name">{{ broker.name }}</span>
-            <span :class="['inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium', broker.status.connected ? 'bg-accent-green/opacity-light dark:bg-accent-green/opacity-medium text-accent-green' : broker.status.reconnecting ? 'bg-accent-amber/opacity-light dark:bg-accent-amber/opacity-medium text-accent-amber' : 'bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium text-accent-red']">
-              <span class="w-1.5 h-1.5 rounded-full" :class="broker.status.connected ? 'bg-accent-green/opacity-light' : broker.status.reconnecting ? 'bg-accent-amber/opacity-light' : 'bg-accent-red/opacity-light'"></span>
-              {{ broker.status.connected ? t('settings.LetsMeshSettings.connected') : broker.status.reconnecting ? t('settings.LetsMeshSettings.reconnecting') : t('settings.LetsMeshSettings.disconnected') }}
-            </span>
-            <!-- Live opt-in, i.e. what the running service loaded. Differs from
-                 the broker list below until the service restarts. -->
-            <span
-              v-if="broker.neighbors"
-              :title="t('settings.LetsMeshSettings.thisConnectionIsPublishingTheNeighboursTable')"
-              class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-primary/opacity-light text-primary"
-            >
-              {{ t('settings.LetsMeshSettings.nbrs') }}
-            </span>
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <span
+                :class="[
+                  'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium',
+                  broker.status.connected
+                    ? 'bg-accent-green/opacity-light dark:bg-accent-green/opacity-medium text-accent-green'
+                    : broker.status.reconnecting
+                      ? 'bg-accent-amber/opacity-light dark:bg-accent-amber/opacity-medium text-accent-amber'
+                      : 'bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium text-accent-red',
+                ]"
+              >
+                <span
+                  class="w-1.5 h-1.5 rounded-full"
+                  :class="
+                    broker.status.connected
+                      ? 'bg-accent-green/opacity-light'
+                      : broker.status.reconnecting
+                        ? 'bg-accent-amber/opacity-light'
+                        : 'bg-accent-red/opacity-light'
+                  "
+                ></span>
+                {{
+                  broker.status.connected
+                    ? t('settings.LetsMeshSettings.connected')
+                    : broker.status.reconnecting
+                      ? t('settings.LetsMeshSettings.reconnecting')
+                      : t('settings.LetsMeshSettings.disconnected')
+                }}
+              </span>
+              <!-- Live opt-in, i.e. what the running service loaded. Differs from
+                   the broker list below until the service restarts. -->
+              <span
+                v-if="broker.neighbors"
+                :title="t('settings.LetsMeshSettings.thisConnectionIsPublishingTheNeighboursTable')"
+                class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-primary/opacity-light text-primary"
+              >
+                {{ t('settings.LetsMeshSettings.nbrs') }}
+              </span>
+              <span
+                v-if="broker.polling === true && broker.status.connected"
+                data-testid="broker-polling-badge"
+                class="pill-cyan gap-1 rounded-full text-xs"
+                :title="t('settings.LetsMeshSettings.pollingConnection')"
+              >
+                <Activity class="size-3" aria-hidden="true" />
+                <span aria-hidden="true">{{ t('settings.LetsMeshSettings.poll') }}</span>
+                <span class="sr-only">{{ t('settings.LetsMeshSettings.pollingConnection') }}</span>
+              </span>
+            </div>
           </div>
         </div>
         <div v-else class="text-sm text-content-muted/opacity-heavy italic">{{ t('settings.LetsMeshSettings.noBrokerConnectionsConfigured') }}</div>
@@ -746,7 +968,7 @@ onUnmounted(() => {
           <!-- From Template dropdown -->
           <div class="relative">
             <button
-              @click="showTemplateMenu = !showTemplateMenu"
+              @click="toggleTemplateMenu"
               class="min-h-11 min-w-11 max-w-full inline-flex items-center gap-1.5 px-3 sm:cfg-btn-secondary"
             >
               {{ t('settings.LetsMeshSettings.fromTemplate') }}
@@ -757,7 +979,8 @@ onUnmounted(() => {
             <Transition name="dropdown">
               <div
                 v-if="showTemplateMenu"
-                class="absolute right-0 top-full mt-1 z-20 w-72 max-w-[calc(100vw-3rem)] max-h-[60dvh] overflow-y-auto rounded-lg shadow-lg border border-stroke-subtle dark:border-stroke/opacity-medium bg-white dark:bg-[var(--color-surface)] overflow-hidden"
+                ref="templateMenu"
+                class="absolute left-0 sm:left-auto sm:right-0 top-full mt-1 z-20 w-72 max-w-[calc(100vw-5rem)] max-h-[60dvh] overflow-y-auto rounded-lg shadow-lg border border-stroke-subtle dark:border-stroke/opacity-medium bg-white dark:bg-[var(--color-surface)] overflow-hidden"
               >
                 <div class="px-3 py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light">
                   <p class="text-xs font-medium text-content-secondary dark:text-content-muted uppercase tracking-wide">{{ t('settings.LetsMeshSettings.knownNetworks') }}</p>
@@ -785,7 +1008,13 @@ onUnmounted(() => {
                     >
                       <div class="min-w-0 flex-1">
                         <p class="text-sm font-medium text-content-primary group-hover:text-primary transition-colors">{{ tpl.name }}</p>
-                        <p class="text-xs text-content-secondary dark:text-content-muted">{{ tpl.brokers.length }} {{ t('settings.LetsMeshSettings.broker') }}{{ tpl.brokers.length !== 1 ? 's' : '' }}</p>
+                        <p class="text-xs text-content-secondary dark:text-content-muted">
+                          {{ tpl.brokers.length }} {{ t('settings.LetsMeshSettings.broker')
+                          }}{{ tpl.brokers.length !== 1 ? 's' : '' }}
+                          <span v-if="polling?.payload && validCoordinatorUrl(tpl.polling_url)"
+                            >· {{ t('settings.ObserverPolling.available') }}</span
+                          >
+                        </p>
                       </div>
                       <!-- Chevron expands the per-broker chooser. Only
                            rendered for multi-broker templates because the
@@ -864,10 +1093,11 @@ onUnmounted(() => {
         <div
           v-for="broker in customBrokers"
           :key="broker._id"
+          :data-settings-broker="broker.name"
           class="cfg-card overflow-hidden"
         >
           <!-- Summary row — always visible, Edit button changes to Done when expanded -->
-          <div class="flex items-center gap-3 px-4 py-2.5">
+          <div class="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-3">
             <div class="min-w-0 flex-1 flex items-center gap-2 flex-wrap">
               <span :class="['inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium', broker.enabled ? 'bg-accent-green/opacity-light dark:bg-accent-green/opacity-medium text-accent-green' : 'bg-accent-red/opacity-light dark:bg-accent-red/opacity-medium text-accent-red']">
                 <span class="w-1.5 h-1.5 rounded-full" :class="broker.enabled ? 'bg-accent-green/opacity-light' : 'bg-accent-red/opacity-light'"></span>
@@ -882,6 +1112,31 @@ onUnmounted(() => {
               >
                 {{ t('settings.LetsMeshSettings.neighbours') }}
               </span>
+              <span
+                v-if="selectedPollingBroker === broker.name"
+                data-testid="broker-settings-polling"
+                class="pill-cyan gap-1 rounded-full text-xs"
+                :title="t('settings.ObserverPolling.selectionHelp')"
+              >
+                <Activity class="size-3" aria-hidden="true" />
+                {{ t('settings.ObserverPolling.selected') }}
+              </span>
+              <template v-else-if="pollingPresets.some((item) => item.broker === broker.name)">
+                <button
+                  v-if="isGlobalEditing"
+                  type="button"
+                  class="pill-neutral gap-1 rounded-full text-xs underline"
+                  :disabled="isSaving || !!polling?.busy"
+                  @click="previewAddedPreset([broker.name])"
+                >
+                  <Activity class="size-3" aria-hidden="true" />
+                  {{ t('settings.ObserverPolling.available') }}
+                </button>
+                <span v-else class="pill-neutral gap-1 rounded-full text-xs">
+                  <Activity class="size-3" aria-hidden="true" />
+                  {{ t('settings.ObserverPolling.available') }}
+                </span>
+              </template>
             </div>
             <div v-if="isGlobalEditing" class="flex items-center gap-1.5 flex-shrink-0">
               <button
@@ -903,6 +1158,61 @@ onUnmounted(() => {
           </div>
 
         </div>
+      </div>
+      <div
+        v-if="isGlobalEditing && pollingPresets.length"
+        ref="presetPanel"
+        class="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-stroke-subtle pt-4"
+      >
+        <div class="min-w-0 flex-1 basis-60">
+          <p
+            v-if="currentRoute"
+            class="mb-2 text-sm break-words"
+            data-testid="polling-current-route"
+          >
+            {{ t('settings.ObserverPolling.currentRoute', { broker: currentRoute }) }}
+          </p>
+          <label class="block max-w-md text-sm font-medium">
+            {{ t('settings.ObserverPolling.presetChoice') }}
+            <select
+              v-model="presetBroker"
+              name="polling-preset"
+              class="cfg-select mt-1 min-h-11"
+              :disabled="isSaving || !!polling?.busy"
+            >
+              <option value="">{{ t('settings.ObserverPolling.chooseBroker') }}</option>
+              <option v-for="item in pollingPresets" :key="item.broker" :value="item.broker">
+                {{ item.broker }}
+              </option>
+            </select>
+          </label>
+          <p v-if="suggestedPreset" class="mt-2 text-sm font-medium break-words" aria-live="polite">
+            {{ t('settings.ObserverPolling.preset', suggestedPreset) }}
+          </p>
+          <p v-if="switchFrom" class="cfg-section-description" data-testid="polling-switch-warning">
+            {{ t('settings.ObserverPolling.switchHelp', { current: switchFrom }) }}
+          </p>
+          <p v-else-if="suggestedPreset" class="cfg-section-description">
+            {{ t('settings.ObserverPolling.presetHelp') }}
+          </p>
+          <p v-else class="cfg-section-description">
+            {{ t('settings.ObserverPolling.previewHelp') }}
+          </p>
+        </div>
+        <button
+          v-if="suggestedPreset"
+          type="button"
+          class="cfg-btn-secondary min-h-11 max-w-full whitespace-normal"
+          :data-testid="switchFrom ? 'switch-polling-preset' : 'polling-preset'"
+          :disabled="isSaving || !!polling?.busy"
+          @click="applySuggestedPreset"
+        >
+          {{
+            switchFrom
+              ? t('settings.ObserverPolling.switchPreset', { network: suggestedPreset.network })
+              : t('settings.ObserverPolling.usePreset', { network: suggestedPreset.network })
+          }}
+        </button>
       </div>
     </div>
 
@@ -1018,6 +1328,12 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <ObserverPollingSettings
+      ref="polling"
+      :editing="isGlobalEditing"
+      :saving="isSaving"
+      :brokers="pollingBrokers"
+    />
   </div>
 </template>
 
