@@ -1,4 +1,4 @@
-import type { MCPHealth } from '@/generated/openapi';
+import type { MCPHealth, ModemTcpTokenStatus } from '@/generated/openapi';
 
 // Packet related types
 export interface PacketStats {
@@ -260,6 +260,7 @@ export interface SystemStats {
   radio_status?: string;
   radio_error?: string;
   modem_disconnected?: string[];
+  modem_tcp_token_status?: ModemTcpTokenStatus;
   mcp?: MCPHealth;
   last_packet_time?: number;
   noise_floor_dbm?: number;

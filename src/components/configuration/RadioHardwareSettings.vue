@@ -143,6 +143,16 @@ const modemUsbBaudRate = ref(921600);
 const modemTcpHost = ref('');
 const modemTcpPort = ref(5055);
 const modemTcpToken = ref('');
+// Stored tokens are write-only. An older server cannot tell us whether one is set.
+const modemTcpTokenConfigured = computed(() => {
+  const status = systemStore.stats?.modem_tcp_token_status;
+  return isMultiRadio.value ? status?.by_radio?.[effectiveSelectedId.value] : status?.top_level;
+});
+const modemTcpTokenLabel = computed(() => {
+  const present = modemTcpTokenConfigured.value;
+  if (typeof present !== 'boolean') return t('settings.RadioHardwareSettings.tokenStatusUnknown');
+  return present ? t('settings.RadioHardwareSettings.configured') : t('settings.RadioHardwareSettings.notSet');
+});
 
 const sxBusId = ref(0);
 const sxCsId = ref(0);
@@ -1013,7 +1023,7 @@ function mirrorDefaultRadioToLegacy(
   const defId = String(fabricCfg.default_radio || nextRadios[0]?.id || '');
   const defEntry = nextRadios.find((r) => String(r.id) === defId);
   if (!defEntry) return;
-  importBody.radio_type = defEntry.radio_type ?? null;
+  importBody.radio_type = defEntry.radio_type ?? config.value.radio_type ?? null;
   if (defEntry.sx1262) importBody.sx1262 = defEntry.sx1262;
   if (defEntry.ch341) importBody.ch341 = defEntry.ch341;
   if (defEntry.kiss) importBody.kiss = defEntry.kiss;
@@ -2393,14 +2403,17 @@ watch(
         <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 border-b border-stroke-subtle dark:border-stroke/opacity-light gap-2">
           <span class="text-content-secondary dark:text-content-muted text-xs sm:text-sm">{{ t('settings.RadioHardwareSettings.tcpToken') }}</span>
           <div v-if="!isEditing" class="text-content-primary font-mono text-sm">
-            {{ modemTcpToken ? t('settings.RadioHardwareSettings.configured') : t('settings.RadioHardwareSettings.notSet') }}
+            {{ modemTcpTokenLabel }}
           </div>
           <input
             v-else
             v-model="modemTcpToken"
             type="password"
+            autocomplete="new-password"
             class="cfg-input min-h-11 w-full sm:w-72"
-            :placeholder="t('settings.RadioHardwareSettings.optional')"
+            :placeholder="modemTcpTokenConfigured === true && !isDraftingMultiRadio
+              ? t('settings.RadioHardwareSettings.keepToken')
+              : t('settings.RadioHardwareSettings.optional')"
           />
         </div>
       </template>
