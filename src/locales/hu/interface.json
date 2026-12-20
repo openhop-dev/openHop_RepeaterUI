@@ -94,5 +94,63 @@
   "radioInitFailed": "A rádió inicializálása sikertelen",
   "chatNodes": "Chat csomópont | Chat csomópontok",
   "repeaters": "Átjátszó | Átjátszók",
-  "roomServers": "Szobaszerver | Szobaszerverek"
+  "roomServers": "Szobaszerver | Szobaszerverek",
+  "passwordStorage": {
+    "disabledTitle": "A jelszavak hashelése ki van kapcsolva",
+    "disabledDetails": "Előfordulhat, hogy a bejelentkezési jelszavak egyszerű szövegként vannak tárolva. A biztonságos jelszótárolás bekapcsolásához nézd át az alábbi ellenőrzéseket.",
+    "errorTitle": "A jelszótárolás beavatkozást igényel",
+    "invalidPassword": "A jelszavak legfeljebb 15 UTF-8 bájt hosszúak lehetnek, és nem tartalmazhatnak NUL karaktert. Javítsd a megjelölt mezőt.",
+    "coreUpgrade": "A hashelt rádiós jelszavak bekapcsolása előtt frissítsd az OpenHop Core-t.",
+    "storageError": "A jelszómódosítást nem sikerült biztonságosan elmenteni. Ellenőrizd a gép konfigurációját, a hitelesítő adatok forrását és a fájljogosultságokat.",
+    "previousSettings": "A korábbi beállítások és hitelesítő adatok maradnak érvényben. A jelszavak hashelése nem lett automatikusan kikapcsolva.",
+    "passwordConflict": "Használj eltérő jelszót az adminisztrátori, a vendég és a csak olvasási szerepkörhöz.",
+    "blankAdminPassword": "Az admin jelszó nem állhat csak szóközökből vagy más üres karakterekből. A hashelés bekapcsolása előtt állíts be érvényes jelszót, vagy töröld helyben a jelszót az első beállításhoz.",
+    "activation": {
+      "review": "Hashelés áttekintése és bekapcsolása",
+      "title": "Jelszavak hashelésének bekapcsolása",
+      "intro": "A helyben ellenőrzött átjátszó- és szobajelszavak átalakítása Argon2id-hashekké. A jelszavak és a hozzáférési jogosultságok nem változnak.",
+      "wireLimit": "A MeshCore rádiós jelszavai legfeljebb 15 UTF-8 bájt hosszúak lehetnek, ami nem azonos 15 karakterrel. A bekapcsolás előtt minden hitelesítő adat ellenőrzésre kerül.",
+      "checking": "A jelenlegi jelszavak, a Core-támogatás és a tárhely ellenőrzése…",
+      "checkFailed": "Az ellenőrzések nem zárultak sikeresen. Semmi sem lesz bekapcsolva. Hárítsd el a hibát, és futtasd újra az ellenőrzéseket.",
+      "passed": "Megfelelt",
+      "blocked": "Blokkolva",
+      "bytes": "{count} / {limit} UTF-8 bájt",
+      "backupsTitle": "A régebbi biztonsági mentések továbbra is tartalmazhatnak egyszerű szöveges jelszavakat",
+      "backups": "Töröld vagy cseréld le a konfigurációs és jelszófájlok régi biztonsági mentéseit, beleértve a letöltött, megosztott, offline és felhőben tárolt másolatokat is. A jelenlegi fájlok hashelése ezeket a másolatokat nem védi.",
+      "backupResponsibility": "Az OpenHop nem tudja ellenőrizni vagy törölni a biztonsági másolataidat. A biztonságos eltávolításukért te felelsz.",
+      "compatibility": "A régebbi OpenHop-verziók nem tudják olvasni ezeket a hasheket. Az átalakítás után jelentkezz be újra a jelenlegi jelszavaddal. A meglévő webes és MCP-munkamenetek érvénytelenné válnak.",
+      "acknowledge": "Megértettem, és vállalom a felelősséget a régebbi, egyszerű szöveges biztonsági mentések törléséért vagy cseréjéért.",
+      "cancel": "Mégse",
+      "recheck": "Újraellenőrzés",
+      "working": "Kérlek, várj…",
+      "enable": "Hashelés bekapcsolása",
+      "checks": {
+        "configuration": "A hitelesítő adatok jelenlegi forrásainak beolvasása",
+        "current_credentials": "A mentett és a használatban lévő hitelesítő adatok egyeznek",
+        "passwords_and_core": "Jelszókorlátok, szerepkörök elkülönítése és Core-támogatás",
+        "live_authentication": "Az élő hitelesítés frissíthető",
+        "writable_storage": "A hitelesítő adatok tárolója biztonságosan cserélhető"
+      },
+      "kinds": {
+        "hashed": "Már hashelt",
+        "empty": "Nincs beállítva",
+        "invalid": "Érvénytelen jelszóérték",
+        "plaintext": "Egyszerű szöveg"
+      },
+      "errors": {
+        "invalid_password": "A jelszavak legfeljebb 15 UTF-8 bájt hosszúak lehetnek, és nem tartalmazhatnak NUL karaktert. Javítsd a megjelölt mezőt.",
+        "blank_admin_password": "Az admin jelszó nem állhat csak szóközökből vagy más üres karakterekből.",
+        "password_conflict": "Használj eltérő jelszót az adminisztrátori, a vendég és a csak olvasási szerepkörhöz.",
+        "core_upgrade_required": "A hashelt rádiós jelszavak bekapcsolása előtt frissítsd az OpenHop Core-t.",
+        "configuration_changed": "A mentett hitelesítő adatok eltérnek a futó szolgáltatásétól. Töltsd újra a szolgáltatás konfigurációját, majd ellenőrizd újra.",
+        "live_authentication_unavailable": "Az élő hitelesítés nem áll készen. A hashelés bekapcsolása előtt állítsd helyre a szolgáltatás normál működését.",
+        "credentials_read_failed": "A hitelesítő adatok beállított forrása nem olvasható. Ellenőrizd az elérési utat és a jogosultságokat.",
+        "storage_check_failed": "A szolgáltatás nem tudja biztonságosan lecserélni a hitelesítő adatokat tartalmazó fájlokat. Ellenőrizd a tárhelyet és a jogosultságokat.",
+        "config_write_failed": "A módosítást nem sikerült elmenteni. A korábbi hitelesítő adatok maradnak érvényben.",
+        "invalid_hash": "Az egyik meglévő jelszóhash érvénytelen. Javítsd helyben a megjelölt mezőt."
+      },
+      "restartRequired": "A hashelés be van kapcsolva, és a hitelesítő adatokat tartalmazó fájlok elmentve, de az élő hitelesítést nem sikerült frissíteni. A rádiós bejelentkezések tesztelése előtt indítsd újra az átjátszó szolgáltatását. Jelentkezz be újra ugyanazzal a jelszóval.",
+      "signIn": "Bejelentkezés újra"
+    }
+  }
 }
