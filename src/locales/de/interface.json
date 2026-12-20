@@ -94,5 +94,63 @@
   "radioInitFailed": "Initialisierung des Funkgeräts fehlgeschlagen",
   "chatNodes": "Chat-Knoten | Chat-Knoten",
   "repeaters": "Repeater | Repeater",
-  "roomServers": "Raumserver | Raumserver"
+  "roomServers": "Raumserver | Raumserver",
+  "passwordStorage": {
+    "disabledTitle": "Passwort-Hashing ist deaktiviert",
+    "disabledDetails": "Anmeldepasswörter können im Klartext gespeichert sein. Prüfen Sie die Voraussetzungen, um die sichere Passwortspeicherung zu aktivieren.",
+    "errorTitle": "Passwortspeicherung erfordert Aufmerksamkeit",
+    "invalidPassword": "Passwörter dürfen höchstens 15 UTF-8-Bytes lang sein und kein NUL enthalten. Korrigieren Sie das angegebene Feld.",
+    "coreUpgrade": "Aktualisieren Sie OpenHop Core, bevor Sie gehashte Funkpasswörter aktivieren.",
+    "storageError": "Die Passwortänderung konnte nicht sicher gespeichert werden. Prüfen Sie die Host-Konfiguration, die Zugangsdatenquelle und die Dateiberechtigungen.",
+    "previousSettings": "Die bisherigen Einstellungen und Zugangsdaten bleiben aktiv. Das Passwort-Hashing wurde nicht automatisch deaktiviert.",
+    "passwordConflict": "Verwenden Sie unterschiedliche Passwörter für Administratoren, Gäste und den schreibgeschützten Zugriff.",
+    "blankAdminPassword": "Das Administratorpasswort darf nicht nur aus Leerraum bestehen. Legen Sie ein gültiges Passwort fest oder löschen Sie es lokal für die Ersteinrichtung, bevor Sie Hashing aktivieren.",
+    "activation": {
+      "review": "Hashing prüfen und aktivieren",
+      "title": "Passwort-Hashing aktivieren",
+      "intro": "Lokal geprüfte Repeater- und Raum-Passwörter in Argon2id-Hashes umwandeln. Passwörter und Zugriffsrechte bleiben gleich.",
+      "wireLimit": "MeshCore-Funkpasswörter dürfen höchstens 15 UTF-8-Bytes lang sein, nicht 15 Zeichen. Vor der Aktivierung werden alle Zugangsdaten geprüft.",
+      "checking": "Aktuelle Passwörter, Core-Unterstützung und Speicher werden geprüft…",
+      "checkFailed": "Die Prüfung war nicht erfolgreich. Es wird nichts aktiviert. Beheben Sie das Problem und wiederholen Sie die Prüfung.",
+      "passed": "Bestanden",
+      "blocked": "Blockiert",
+      "bytes": "{count} / {limit} UTF-8-Bytes",
+      "backupsTitle": "Ältere Sicherungen können weiterhin Klartextpasswörter enthalten",
+      "backups": "Entfernen oder ersetzen Sie alte Sicherungen der Konfigurations- und Passwortdateien, einschließlich heruntergeladener, geteilter, offline und in der Cloud gespeicherter Kopien. Das Hashing der aktuellen Dateien schützt diese Kopien nicht.",
+      "backupResponsibility": "OpenHop kann Ihre Sicherungskopien weder prüfen noch löschen. Sie sind für deren sichere Entfernung verantwortlich.",
+      "compatibility": "Ältere OpenHop-Versionen können diese Hashes nicht lesen. Melden Sie sich nach der Umwandlung mit Ihrem bisherigen Passwort erneut an. Bestehende Web- und MCP-Sitzungen werden ungültig.",
+      "acknowledge": "Ich verstehe den Hinweis und übernehme die Verantwortung, ältere Klartext-Sicherungen zu entfernen oder zu ersetzen.",
+      "cancel": "Abbrechen",
+      "recheck": "Erneut prüfen",
+      "working": "Bitte warten…",
+      "enable": "Hashing aktivieren",
+      "checks": {
+        "configuration": "Aktuelle Zugangsdatenquellen lesen",
+        "current_credentials": "Gespeicherte und aktive Zugangsdaten stimmen überein",
+        "passwords_and_core": "Passwortgrenzen, Rollentrennung und Core-Unterstützung",
+        "live_authentication": "Aktive Anmeldung kann aktualisiert werden",
+        "writable_storage": "Zugangsdaten können sicher gespeichert werden"
+      },
+      "kinds": {
+        "hashed": "Bereits gehasht",
+        "empty": "Nicht gesetzt",
+        "invalid": "Ungültiger Passwortwert",
+        "plaintext": "Klartext"
+      },
+      "errors": {
+        "invalid_password": "Passwörter dürfen höchstens 15 UTF-8-Bytes lang sein und kein NUL enthalten. Korrigieren Sie das angegebene Feld.",
+        "blank_admin_password": "Das Administratorpasswort darf nicht nur aus Leerzeichen bestehen.",
+        "password_conflict": "Verwenden Sie unterschiedliche Passwörter für Administrator, Gast und Nur-Lese-Zugriff.",
+        "core_upgrade_required": "Aktualisieren Sie OpenHop Core, bevor Sie gehashte Funkpasswörter aktivieren.",
+        "configuration_changed": "Gespeicherte Zugangsdaten unterscheiden sich vom laufenden Dienst. Laden Sie die Dienstkonfiguration neu und prüfen Sie erneut.",
+        "live_authentication_unavailable": "Die aktive Anmeldung ist nicht bereit. Stellen Sie zuerst den normalen Dienstbetrieb wieder her.",
+        "credentials_read_failed": "Die konfigurierte Zugangsdatenquelle konnte nicht gelesen werden. Prüfen Sie Pfad und Berechtigungen.",
+        "storage_check_failed": "Der Dienst kann die Zugangsdaten nicht sicher ersetzen. Prüfen Sie Speicherplatz und Berechtigungen.",
+        "config_write_failed": "Die Änderung konnte nicht gespeichert werden. Die bisherigen Zugangsdaten bleiben aktiv.",
+        "invalid_hash": "Ein vorhandener Passwort-Hash ist ungültig. Korrigieren Sie das angegebene Feld lokal."
+      },
+      "restartRequired": "Hashing ist aktiviert und die Zugangsdaten wurden gespeichert. Die aktive Anmeldung konnte jedoch nicht aktualisiert werden. Starten Sie den Repeater-Dienst neu, bevor Sie Funkanmeldungen testen. Melden Sie sich mit demselben Passwort erneut an.",
+      "signIn": "Erneut anmelden"
+    }
+  }
 }

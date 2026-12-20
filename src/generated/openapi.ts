@@ -10,6 +10,33 @@
  * ---------------------------------------------------------------
  */
 
+export interface PasswordStorageResponse {
+  success: boolean;
+  data: {
+    enabled: boolean;
+    can_enable: boolean;
+    sign_in_required?: boolean;
+    /** Commit succeeded but a live ACL refresh needs a service restart. */
+    restart_required?: boolean;
+    credentials: {
+      path: string;
+      kind: 'plaintext' | 'empty' | 'hashed' | 'invalid';
+      utf8_bytes: number | null;
+      limit: 15;
+    }[];
+    checks: {
+      code: string;
+      passed: boolean;
+    }[];
+    errors: {
+      code: string;
+      path: string;
+      limit: 15;
+    }[];
+    warnings: string[];
+  };
+}
+
 export interface MCPActivityEntry {
   /**
    * @format int64
@@ -1595,6 +1622,50 @@ export class HttpClient<SecurityDataType = unknown> {
  * - Noise floor monitoring
  */
 export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDataType> {
+  passwordStorage = {
+    /**
+     * @description Requires a current password-derived Web JWT in the Authorization header. API keys and query-string JWTs are not accepted. Reads current repeater and room credentials and probes storage without changing credential files. Only safe field paths, byte lengths and check outcomes are returned.
+     *
+     * @tags System
+     * @name PasswordStorageList
+     * @summary Check readiness to enable local password hashing
+     * @request GET:/password_storage
+     * @secure
+     */
+    passwordStorageList: (params: RequestParams = {}) =>
+      this.request<PasswordStorageResponse, void>({
+        path: `/password_storage`,
+        method: 'GET',
+        secure: true,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description Requires a current owner Web JWT. Repeats preflight under the configuration write lock and commits using the existing credential migration. Failed checks cannot enable hashing. Backup acknowledgement is required; OpenHop cannot verify or delete offline or cloud backups. Success invalidates old Web and MCP sessions; sign in again using the same password.
+     *
+     * @tags System
+     * @name PasswordStorageCreate
+     * @summary Enable hashing after repeating all preflight checks
+     * @request POST:/password_storage
+     * @secure
+     */
+    passwordStorageCreate: (
+      data: {
+        acknowledge_backups: true;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<PasswordStorageResponse, void | PasswordStorageResponse>({
+        path: `/password_storage`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+  };
   mcp = {
     /**
      * @description Requires the existing WebUI session in the Authorization header. Does not initialize MCP state.
@@ -4723,6 +4794,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
               has_admin_password?: boolean;
               /** @example true */
               has_guest_password?: boolean;
+              /**
+               * Repeater read-only password set (always false for room servers)
+               * @example false
+               */
+              has_ro_password?: boolean;
               /** @example true */
               allow_read_only?: boolean;
             }[];
