@@ -368,6 +368,10 @@ const extractMetricSeriesPoints = (raw: unknown, requestedType: string): TimeVal
 };
 
 const extractPacketCountPoints = (raw: unknown): TimeValuePoint[] => {
+  // This chart adds packet counts, so integrate RRD rates over each source step.
+  const payload = asRecord(asRecord(raw)?.data ?? raw);
+  const scale = payload?.counter_mode === 'rate_per_second' ? toNumber(payload.step) : 1;
+  if (scale === null || !Number.isSafeInteger(scale) || scale < 1) return [];
   const rx = extractMetricSeriesPoints(raw, 'rx_count');
   const tx = extractMetricSeriesPoints(raw, 'tx_count');
   const merged = new Map<number, number>();
@@ -380,7 +384,7 @@ const extractPacketCountPoints = (raw: unknown): TimeValuePoint[] => {
   });
 
   return Array.from(merged.entries())
-    .map(([t, v]) => ({ t, v }))
+    .map(([t, v]) => ({ t, v: v * scale }))
     .sort((a, b) => a.t - b.t);
 };
 
@@ -676,9 +680,15 @@ const rfHealthScore = computed(() => {
 
   const crcRate = totalPackets.value > 0 ? totalCrcErrors.value / totalPackets.value : 0;
   const crcPenalty = crcRate * 120;
-  const dropPenalty = dropRate.value * 100;
+  // Duplicate suppression and routing policy are not failures of the radio.
+  // Penalize failed local sends among attempted transmissions, not all drops.
+  const tx = lbtSummary.value;
+  const failurePenalty =
+    tx && tx.total_transmissions > 0
+      ? ((tx.failed_transmissions ?? 0) / tx.total_transmissions) * 100
+      : 0;
 
-  return clamp(Math.round(100 - (noisePenalty + crcPenalty + dropPenalty)), 0, 100);
+  return clamp(Math.round(100 - (noisePenalty + crcPenalty + failurePenalty)), 0, 100);
 });
 const qualitySummary = computed(() => {
   const latestNoiseTs = noisePoints.value.length > 0 ? noisePoints.value[noisePoints.value.length - 1].t : 0;
@@ -1430,9 +1440,9 @@ const fetchAllData = async () => {
     const statsData = asRecord(statsPayload.data) ?? statsPayload;
     packetStats.value = {
       total_packets: toNumber(statsData.total_packets) ?? undefined,
-      received: toNumber(statsData.received) ?? undefined,
-      transmitted: toNumber(statsData.transmitted) ?? undefined,
-      dropped: toNumber(statsData.dropped) ?? undefined,
+      received: toNumber(statsData.total_packets ?? statsData.received) ?? undefined,
+      transmitted: toNumber(statsData.transmitted_packets ?? statsData.transmitted) ?? undefined,
+      dropped: toNumber(statsData.dropped_packets ?? statsData.dropped) ?? undefined,
       drop_reasons: (statsData.drop_reasons as PacketStatsPayload['drop_reasons']) ?? undefined,
     };
 

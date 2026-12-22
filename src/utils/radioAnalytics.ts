@@ -9,11 +9,36 @@ import { ALL_RADIOS } from '@/composables/useRadioProfiles';
 import type { NeighborLinkLive } from '@/types/api';
 
 export interface MetricsData {
+  data_source?: 'rrd' | 'sqlite';
+  counter_mode?: 'rate_per_second' | 'bucket_count';
+  step?: number;
   series: Array<{
     name: string;
     type: string;
     data: Array<[number, number]>;
   }>;
+}
+
+/** Normalize only packet series, before the per-second spike guard and smoothing. */
+export function packetRatesPerSecond(metrics: MetricsData | null): MetricsData | null {
+  if (!metrics?.series) return null;
+  // Older repeaters reported the storage source but not the packet units.
+  const mode =
+    metrics.counter_mode ?? (metrics.data_source === 'sqlite' ? 'bucket_count' : 'rate_per_second');
+  if (mode === 'rate_per_second') return metrics;
+  const { step } = metrics;
+  if (mode !== 'bucket_count' || !step || !Number.isSafeInteger(step) || step < 1) return null;
+  return {
+    ...metrics,
+    counter_mode: 'rate_per_second',
+    series: metrics.series.map((series) => {
+      if (!['rx_count', 'tx_count', 'drop_count'].includes(series.type)) return series;
+      return {
+        ...series,
+        data: series.data.map(([ts, count]): [number, number] => [ts, count / step]),
+      };
+    }),
+  };
 }
 
 export interface PacketStatsRadio {

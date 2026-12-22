@@ -12,6 +12,7 @@ import AirtimeUtilizationChart, {
 } from '@/components/charts/AirtimeUtilizationChart.vue';
 import RadioAirtimePanel from '@/components/charts/RadioAirtimePanel.vue';
 import { useSystemStore } from '@/stores/system';
+import { usePacketStore } from '@/stores/packets';
 import {
   bucketsToSamples,
   formatCodingRate,
@@ -67,6 +68,16 @@ function respond(data: unknown) {
 function seedStats(stats: Record<string, unknown>) {
   const systemStore = useSystemStore();
   systemStore.stats = stats as never;
+}
+
+function pushCounts(total: number, transmitted: number | null, dropped: number | null) {
+  usePacketStore().updateRealtimeStats({
+    packet_stats: {
+      total_packets: total,
+      transmitted_packets: transmitted,
+      dropped_packets: dropped,
+    } as never,
+  });
 }
 
 async function mountChart() {
@@ -228,6 +239,99 @@ describe('profile formatting', () => {
 });
 
 describe('AirtimeUtilizationChart', () => {
+  it.each([893_640, 60, undefined])(
+    'averages the same 24h packet history at %s seconds of uptime',
+    async (uptime) => {
+      seedStats({ uptime_seconds: uptime });
+      pushCounts(20_318, 8_381, 11_937);
+      // The chart refreshes less often than the live packet counters.
+      respond({ bucket_seconds: 60, buckets: buckets(6000, 600), rx_total: 5, tx_total: 5 });
+
+      const wrapper = await mountChart();
+      expect(mockedGet).toHaveBeenCalledTimes(1);
+      expect(wrapper.get('.sr-only').text()).toContain('20318 received, 8381 transmitted');
+      expect(wrapper.text()).toMatch(/20318\s*Total Received\s*8381\s*Total Transmitted/);
+      expect(wrapper.text()).toMatch(/846\.58\s*RX\/hr \(24h\)/);
+      expect(wrapper.text()).toMatch(/349\.21\s*TX\/hr \(24h\)\s*11937\s*Dropped/);
+    },
+  );
+
+  it('keeps short windows separate from live 24h totals and drops', async () => {
+    pushCounts(48, 12, 36);
+    respond({ bucket_seconds: 60, buckets: [], rx_total: 48, tx_total: 12 });
+    const wrapper = await mountChart();
+
+    // A local transmission counts in packet history, but not as an RX on the air.
+    mockedGet.mockResolvedValueOnce({
+      success: true,
+      data: { bucket_seconds: 60, buckets: [], rx_total: 29, tx_total: 9 },
+    });
+    respond({ total_packets: 30, transmitted_packets: 9, dropped_packets: 21 });
+    await wrapper.setProps({ hours: 6 });
+    await flushPromises();
+    expect(mockedGet).toHaveBeenCalledWith('/packet_stats', { hours: 6 });
+    pushCounts(72, 24, 48);
+    await flushPromises();
+    expect(wrapper.text()).toMatch(/30\s*Total Received\s*9\s*Total Transmitted/);
+    expect(wrapper.text()).toMatch(/5\s*RX\/hr \(6h\)\s*1\.5\s*TX\/hr \(6h\)\s*21\s*Dropped/);
+
+    mockedGet.mockResolvedValueOnce({
+      success: true,
+      data: { bucket_seconds: 60, buckets: [], rx_total: 8, tx_total: 0 },
+    });
+    respond({ total_packets: 8, transmitted_packets: 0, dropped_packets: 8 });
+    await wrapper.setProps({ hours: 1 });
+    await flushPromises();
+    expect(wrapper.text()).toMatch(/8\s*RX\/hr \(1h\)\s*0\s*TX\/hr \(1h\)\s*8\s*Dropped/);
+    expect(usePacketStore().packetStats?.total_packets).toBe(72);
+
+    respond({ bucket_seconds: 60, buckets: [], rx_total: 72, tx_total: 24 });
+    await wrapper.setProps({ hours: 24 });
+    await flushPromises();
+    expect(wrapper.text()).toMatch(/3\s*RX\/hr \(24h\)\s*1\s*TX\/hr \(24h\)\s*48\s*Dropped/);
+  });
+
+  it('does not revive cached traffic when live 24h counters go to zero', async () => {
+    respond({ bucket_seconds: 60, buckets: buckets(6000, 600), rx_total: 48, tx_total: 12 });
+    const wrapper = await mountChart();
+    expect(wrapper.text()).toMatch(/2\s*RX\/hr \(24h\)\s*0\.5\s*TX\/hr \(24h\)/);
+
+    // An empty SQLite aggregate has a zero COUNT and null SUMs.
+    pushCounts(0, null, null);
+    await flushPromises();
+    expect(wrapper.text()).toMatch(/0\s*Total Received\s*0\s*Total Transmitted/);
+    expect(wrapper.text()).toMatch(/0\s*RX\/hr \(24h\)\s*0\s*TX\/hr \(24h\)\s*0\s*Dropped/);
+  });
+
+  it('falls back to the selected chart, ignoring late stats from another range', async () => {
+    pushCounts(48, 12, 36);
+    let release!: () => void;
+    mockedGet.mockResolvedValueOnce({
+      success: true,
+      data: { bucket_seconds: 60, buckets: [], rx_total: 29, tx_total: 9 },
+    });
+    mockedGet.mockReturnValueOnce(
+      new Promise((resolve) => {
+        const data = { total_packets: 30, transmitted_packets: 9, dropped_packets: 21 };
+        release = () => resolve({ success: true, data });
+      }),
+    );
+    const wrapper = mount(AirtimeUtilizationChart, { props: { hours: 6 } });
+    await flushPromises();
+    expect(mockedGet).toHaveBeenCalledWith('/packet_stats', { hours: 6 });
+
+    mockedGet.mockResolvedValueOnce({
+      success: true,
+      data: { bucket_seconds: 60, buckets: [], rx_total: 7, tx_total: 2 },
+    });
+    mockedGet.mockRejectedValueOnce(new Error('Stats unavailable'));
+    await wrapper.setProps({ hours: 1 });
+    await flushPromises();
+    release();
+    await flushPromises();
+    expect(wrapper.text()).toMatch(/7\s*RX\/hr \(1h\)\s*2\s*TX\/hr \(1h\)\s*—\s*Dropped/);
+  });
+
   it('renders one unlabelled panel for a legacy backend response', async () => {
     seedStats({ radio_profiles: [{ radio_id: 'radio0', ...LOCAL_PROFILE }] });
     respond({ bucket_seconds: 60, buckets: buckets(6000, 600), rx_total: 5, tx_total: 5 });
@@ -288,6 +392,8 @@ describe('AirtimeUtilizationChart', () => {
     expect(wrapper.text()).toContain('91');
     expect(wrapper.text()).toContain('40');
     expect(wrapper.text()).not.toContain('Total Received');
+    expect(wrapper.text()).toMatch(/3\.79\s*RX\/hr \(24h\)\s*0\.71\s*TX\/hr \(24h\)/);
+    expect(wrapper.text()).toMatch(/0\.5\s*RX\/hr \(24h\)\s*1\.67\s*TX\/hr \(24h\)/);
   });
 
   it('lays the two panels out in columns that collapse on narrow screens', async () => {

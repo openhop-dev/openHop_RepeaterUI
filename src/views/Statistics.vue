@@ -4,7 +4,6 @@ import { useI18n } from 'vue-i18n';
 import { de as dateLocaleDe, enGB as dateLocaleEn } from 'date-fns/locale';
 const { t, locale } = useI18n();
 import { ref, reactive, onMounted, onBeforeUnmount, computed, nextTick, toRaw, markRaw, watch } from 'vue';
-import { usePacketStore } from '@/stores/packets';
 import { streamingGet } from '@/utils/streamingFetch';
 import { mapNoiseFloorValue } from '@/utils/noiseFloor';
 import SparklineChart from '@/components/ui/Sparkline.vue';
@@ -12,6 +11,7 @@ import ChartCard from '@/components/ui/ChartCard.vue';
 import RadioScopeSelector from '@/components/ui/RadioScopeSelector.vue';
 import { ALL_RADIOS, useRadioScope } from '@/composables/useRadioProfiles';
 import {
+  packetRatesPerSecond,
   packetTotalsForScope,
   rateBucketSeconds,
   ratesToMetricSeries,
@@ -97,7 +97,6 @@ interface SignalMetrics {
   radioId?: string | null;
 }
 
-const packetStore = usePacketStore();
 const { profiles: radioProfiles, isMultiRadio, scope: radioScope } = useRadioScope();
 
 // Keep tick density tied to the window, but use browser regional formatting.
@@ -140,7 +139,7 @@ const getThemeColors = () => {
 };
 
 // Physical upper bound for packet rate data from the backend.
-// The API returns rates in packets/second (RRD DERIVE: count / step_s, where step = 60s).
+// Both storage sources and per-radio counts are normalized to packets/second first.
 // ~100ms on-air time is an estimate based on observed averages at the most common MeshCore
 // settings — actual airtime varies with SF/BW/payload. This gives ~10 pkts/s; guard is set
 // at 2× to provide headroom while still rejecting the corrupt RRD spikes (6M–110M pkts/s).
@@ -233,13 +232,14 @@ const signalMetricsCanvasRef = ref<HTMLCanvasElement | null>(null);
 // result between user interactions.
 const packetStatsData = ref<PacketStatsPayload | null>(null);
 const topStats = computed(() => {
+  if (packetStatsData.value?.total_packets == null) return { totalRx: '—', totalTx: '—' };
   const totals = packetTotalsForScope(packetStatsData.value, radioScope.value);
   return { totalRx: totals.rx, totalTx: totals.tx };
 });
 
 /** What the packet-rate chart and sparklines draw for the selected radio scope. */
 const chartMetrics = computed<MetricsData | null>(() => {
-  if (radioScope.value === ALL_RADIOS) return metricsData.value;
+  if (radioScope.value === ALL_RADIOS) return packetRatesPerSecond(metricsData.value);
   if (!radioRatesData.value) return null;
   return ratesToMetricSeries(radioRatesData.value, radioScope.value, Math.floor(Date.now() / 1000));
 });
@@ -357,7 +357,9 @@ const sparklineData = computed(() => {
 });
 
 // Fetch all required data
+let rangeGeneration = 0;
 const fetchAllData = async () => {
+  const generation = ++rangeGeneration;
   try {
     isLoading.value = true;
     error.value = null;
@@ -365,10 +367,16 @@ const fetchAllData = async () => {
     const statsResponse = await streamingGet<PacketStatsPayload>('/packet_stats', {
       hours: selectedHours.value,
     });
-    packetStatsData.value = statsResponse.data ?? null;
+    if (generation !== rangeGeneration) return;
+    if (!statsResponse.success || statsResponse.data?.total_packets == null) {
+      throw new UiMessageError(uiMessage('screens.Statistics.failed_to_fetch_data'));
+    }
+    packetStatsData.value = statsResponse.data;
 
     isLoading.value = false;
   } catch (err) {
+    if (generation !== rangeGeneration) return;
+    packetStatsData.value = null;
     error.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Statistics.failed_to_fetch_data');
     isLoading.value = false;
   }
@@ -388,23 +396,12 @@ const loadChartData = async () => {
     sparklineCrc: true,
   };
 
-  // Pre-populate from store caches so the chart render after Promise.allSettled
-  // has data immediately even if an individual API call is slow or fails.
-  if (packetStore.metricsGraphData) {
-    metricsData.value = packetStore.metricsGraphData as MetricsData;
-  }
-  if (packetStore.crcErrorHistory.length > 0) {
-    crcErrorData.value = [...packetStore.crcErrorHistory];
-  }
-  if (packetStore.noiseFloorHistory.length > 0) {
-    noiseFloorData.value = {
-      chart_data: packetStore.noiseFloorHistory.map((p) => ({
-        timestamp: p.timestamp,
-        noise_floor_dbm: p.noise_floor_dbm,
-      })),
-    };
-    generateSignalMetricsHistory();
-  }
+  // Live caches have fixed windows. Never present them as this selection.
+  metricsData.value = null;
+  radioRatesData.value = null;
+  crcErrorData.value = [];
+  noiseFloorData.value = null;
+  signalMetricsHistory.value = [];
 
   // Fire all fetches in parallel — each loader renders its own chart when data arrives
   void loadMetricsData();
@@ -428,15 +425,23 @@ const loadMetricsData = async () => {
   // counts. Settled separately, so a failed per-radio request never blanks the
   // combined chart.
   const [metricsResult, ratesResult] = await Promise.allSettled([
-    streamingGet('/metrics_graph_data', {
-      hours,
-      resolution: 'average',
-      metrics: 'rx_count,tx_count',
-    }, {
-      onPhaseChange: (phase) => {
-        chartStatus.packetRate = phase === 'receiving' ? uiMessage('screens.Statistics.receiving_data') : uiMessage('screens.Statistics.connecting');
+    streamingGet<MetricsData>(
+      '/metrics_graph_data',
+      {
+        hours,
+        resolution: 'average',
+        metrics: 'rx_count,tx_count',
       },
-    }),
+      {
+        onPhaseChange: (phase) => {
+          if (generation !== metricsLoadGeneration) return;
+          chartStatus.packetRate =
+            phase === 'receiving'
+              ? uiMessage('screens.Statistics.receiving_data')
+              : uiMessage('screens.Statistics.connecting');
+        },
+      },
+    ),
     wantsRates
       ? streamingGet<RadioPacketRatesPayload>('/radio_packet_rates', {
           hours,
@@ -446,13 +451,20 @@ const loadMetricsData = async () => {
   ]);
   if (generation !== metricsLoadGeneration) return;
 
-  if (metricsResult.status === 'fulfilled') {
-    if (metricsResult.value?.success) {
-      metricsData.value = metricsResult.value.data as MetricsData;
-    }
+  if (
+    metricsResult.status === 'fulfilled' &&
+    metricsResult.value?.success &&
+    metricsResult.value.data
+  ) {
+    metricsData.value = metricsResult.value.data;
   } else {
-    const reason = metricsResult.reason;
-    packetRateChartError.value = reason instanceof UiMessageError ? reason.uiMessage : reason instanceof Error ? reason.message : uiMessage('screens.Statistics.failed_to_load');
+    const reason = metricsResult.status === 'rejected' ? metricsResult.reason : null;
+    packetRateChartError.value =
+      reason instanceof UiMessageError
+        ? reason.uiMessage
+        : reason instanceof Error
+          ? reason.message
+          : uiMessage('screens.Statistics.failed_to_load');
     metricsData.value = null;
   }
 
@@ -478,23 +490,39 @@ const loadMetricsData = async () => {
 };
 
 const loadRouteStatsData = async () => {
+  const generation = rangeGeneration;
   chartStatus.routePie = uiMessage('screens.Statistics.connecting');
   routePieChartError.value = null;
   try {
-    const response = await streamingGet('/route_stats', { hours: selectedHours.value }, {
-      onPhaseChange: (phase) => {
-        chartStatus.routePie = phase === 'receiving' ? uiMessage('screens.Statistics.receiving_data') : uiMessage('screens.Statistics.connecting');
+    const response = await streamingGet(
+      '/route_stats',
+      { hours: selectedHours.value },
+      {
+        onPhaseChange: (phase) => {
+          if (generation !== rangeGeneration) return;
+          chartStatus.routePie =
+            phase === 'receiving'
+              ? uiMessage('screens.Statistics.receiving_data')
+              : uiMessage('screens.Statistics.connecting');
+        },
       },
-    });
+    );
 
+    if (generation !== rangeGeneration) return;
     if (response?.success && response.data) {
       routeStatsData.value = response.data as RouteStatsPayload;
     }
   } catch (err) {
+    if (generation !== rangeGeneration) return;
     routeStatsData.value = null;
-    routePieChartError.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('screens.Statistics.failed_to_load');
+    routePieChartError.value =
+      err instanceof UiMessageError
+        ? err.uiMessage
+        : err instanceof Error
+          ? err.message
+          : uiMessage('screens.Statistics.failed_to_load');
   } finally {
-    chartLoadingStates.value.routePie = false;
+    if (generation === rangeGeneration) chartLoadingStates.value.routePie = false;
   }
 };
 
@@ -605,8 +633,24 @@ const loadCrcErrorData = async () => {
   }
 };
 
+const retryPacketSummary = () => {
+  if (error.value) {
+    void fetchAllData();
+    return;
+  }
+  chartLoadingStates.value.sparklineMetrics = true;
+  chartLoadingStates.value.packetRate = true;
+  void loadMetricsData();
+};
+
 // Handle time period change
 const onTimeRangeChange = () => {
+  // Invalidate the old charts before waiting for this range's totals.
+  metricsLoadGeneration++;
+  noiseLoadGeneration++;
+  crcLoadGeneration++;
+  packetStatsData.value = null;
+  routeStatsData.value = null;
   // Immediately show loading state for ALL charts
   chartLoadingStates.value = {
     packetRate: true,
@@ -769,7 +813,7 @@ const createOrUpdatePacketRateChart = () => {
     return smoothed;
   };
 
-  // Process: aggregate to 10-min buckets, then apply SMA
+  // Aggregate by the selected display interval, then apply SMA.
   const processedRxData = applySMA(aggregateToBuckets(rxData));
   const processedTxData = applySMA(aggregateToBuckets(txData));
 
@@ -1174,6 +1218,10 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  rangeGeneration++;
+  metricsLoadGeneration++;
+  noiseLoadGeneration++;
+  crcLoadGeneration++;
   packetRateChart.value?.destroy();
   signalMetricsChart.value?.destroy();
   window.removeEventListener('resize', () => {});
@@ -1223,10 +1271,10 @@ onBeforeUnmount(() => {
         :value="topStats.totalRx"
         :color="CHART_COLORS.totalRx"
         :data="sparklineData.totalPackets"
-        :loading="chartLoadingStates.sparklineMetrics || ratesPending"
-        :error="packetRateChartError"
+        :loading="isLoading || chartLoadingStates.sparklineMetrics || ratesPending"
+        :error="error || packetRateChartError"
         variant="classic"
-        @retry="() => { chartLoadingStates.sparklineMetrics = true; chartLoadingStates.packetRate = true; packetRateChartError = null; void loadMetricsData(); }"
+        @retry="retryPacketSummary"
       />
 
       <!-- Total TX -->
@@ -1236,10 +1284,10 @@ onBeforeUnmount(() => {
         :value="topStats.totalTx"
         :color="CHART_COLORS.totalTx"
         :data="sparklineData.transmittedPackets"
-        :loading="chartLoadingStates.sparklineMetrics || ratesPending"
-        :error="packetRateChartError"
+        :loading="isLoading || chartLoadingStates.sparklineMetrics || ratesPending"
+        :error="error || packetRateChartError"
         variant="classic"
-        @retry="() => { chartLoadingStates.sparklineMetrics = true; chartLoadingStates.packetRate = true; packetRateChartError = null; void loadMetricsData(); }"
+        @retry="retryPacketSummary"
       />
 
       <!-- CRC Errors -->

@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import ApiService from '@/utils/api';
+import { streamingGet } from '@/utils/streamingFetch';
+import type { PacketStatsPayload } from '@/utils/radioAnalytics';
 import type {
   PacketStats,
   RecentPacket,
@@ -216,6 +218,12 @@ export const usePacketStore = defineStore('packets', () => {
       ...noiseFloorHistory.value,
       { timestamp: now, noise_floor_dbm: dbm, radio_id: radioId },
     ];
+  }
+
+  // Historical queries must not replace the live 24h counters or their sparkline history.
+  async function getPacketStatsWindow(hours: number) {
+    const response = await streamingGet<PacketStatsPayload>('/packet_stats', { hours });
+    return response.success ? (response.data ?? null) : null;
   }
 
   async function fetchPacketStats(params: PacketStatsParams = { hours: 24 }) {
@@ -610,6 +618,7 @@ export const usePacketStore = defineStore('packets', () => {
     // Actions
     fetchSystemStats,
     fetchPacketStats,
+    getPacketStatsWindow,
     fetchCrcErrors,
     fetchRecentPackets,
     fetchFilteredPackets,

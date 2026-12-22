@@ -1,12 +1,13 @@
 <script lang="ts">
 import type { RadioPanelData } from '@/composables/useAirtimeSeries';
+import type { PacketStatsPayload } from '@/utils/radioAnalytics';
 
 // Module-level cache — survives page navigation, outlives component instances.
 // Keyed on the radio profiles and window it was computed for, not just fetch
 // time, so retuning a radio invalidates it before the data TTL expires.
 let _airtimeCache: {
   panels: RadioPanelData[];
-  localStats: { totalReceived: number; totalTransmitted: number; firstPacketTime: number };
+  windowStats: PacketStatsPayload | null;
   signature: string;
   windowKey: string;
   unattributedRx: number;
@@ -34,12 +35,11 @@ import { useI18n } from 'vue-i18n';
  * neither. This component owns fetching and shaping; RadioAirtimePanel draws.
  * Panels share one bucket grid and EMA half-life; each has its own Y-axis scale.
  */
-import { ref, onMounted, onBeforeUnmount, nextTick, computed, watch } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue';
 import { ApiNetworkError } from '@/utils/api';
 import { streamingGet } from '@/utils/streamingFetch';
 import { usePacketStore } from '@/stores/packets';
 import { useRadioProfiles } from '@/composables/useRadioProfiles';
-import { useSystemStore } from '@/stores/system';
 import RadioAirtimePanel from '@/components/charts/RadioAirtimePanel.vue';
 import { useManagedPolling } from '@/composables/useManagedPolling';
 import {
@@ -59,7 +59,6 @@ const selectedRadio = ref('');
 const BUCKET_SECONDS = 60; // 1,440 server-side buckets vs 50,000 raw rows
 
 const packetStore = usePacketStore();
-const systemStore = useSystemStore();
 const { profiles: configProfiles } = useRadioProfiles();
 
 const panels = ref<RadioPanelData[]>([]);
@@ -76,8 +75,7 @@ const visibleError = computed(() =>
 const unattributedRx = ref(0);
 const unattributedTx = ref(0);
 
-/** Totals from the fetched window, used when the stores are empty (dev mode). */
-const localStats = ref({ totalReceived: 0, totalTransmitted: 0, firstPacketTime: 0 });
+const windowStats = ref<PacketStatsPayload | null>(null);
 
 const isMultiPanel = computed(() => panels.value.length > 1);
 
@@ -145,18 +143,22 @@ const fetchChartData = async () => {
     const fallback = configProfiles.value[0] ?? { radioId: 'radio0', profile: null };
     const nextPanels = toRadioPanels(payload, grid, fallback);
 
+    // Only the 24h window has live node counters. For shorter windows, airtime
+    // alone cannot tell us the drop count: a local TX need not have an RX.
+    const stats =
+      hours !== 24 && nextPanels.length === 1
+        ? await packetStore.getPacketStatsWindow(hours).catch(() => null)
+        : null;
+    if (id !== requestId) return;
+
     panels.value = nextPanels;
+    windowStats.value = stats;
     unattributedRx.value = payload?.unattributed_rx_count ?? 0;
     unattributedTx.value = payload?.unattributed_tx_count ?? 0;
-    localStats.value = {
-      totalReceived: payload?.rx_total ?? 0,
-      totalTransmitted: payload?.tx_total ?? 0,
-      firstPacketTime: payload?.buckets?.length ? payload.buckets[0].timestamp : endTime,
-    };
 
     _airtimeCache = {
       panels: nextPanels,
-      localStats: localStats.value,
+      windowStats: stats,
       signature: profileSignature(nextPanels),
       windowKey: requestedWindow,
       unattributedRx: unattributedRx.value,
@@ -195,61 +197,22 @@ const cacheIsUsable = (): boolean => {
   return profileSignature(configProfiles.value) === _airtimeCache.signature;
 };
 
-/** Global counters: prefer the live store, fall back to this window's totals. */
-const totalReceived = computed(
-  () => packetStore.packetStats?.total_packets || localStats.value.totalReceived,
-);
-const totalTransmitted = computed(
-  () => packetStore.packetStats?.transmitted_packets || localStats.value.totalTransmitted,
-);
-const droppedPackets = computed(() => packetStore.packetStats?.dropped_packets ?? 0);
-
-/**
- * Uptime-aware rate labels for the single-radio summary. Rates over a partial
- * first hour are marked, so an operator does not read an early spike as normal.
- */
-const uptimeBasedRates = computed(() => {
-  const storeUptime = systemStore.stats?.uptime_seconds || 0;
-  const estimatedUptime =
-    localStats.value.firstPacketTime > 0
-      ? Math.floor(Date.now() / 1000) - localStats.value.firstPacketTime
-      : 0;
-  const uptimeSeconds = storeUptime || estimatedUptime;
-  const uptimeHours = Math.max(uptimeSeconds / 3600, 0.1);
-
-  const totalRx = totalReceived.value;
-  const totalTx = totalTransmitted.value;
-
-  if (uptimeHours < 1) {
-    const uptimeMinutes = Math.max(uptimeSeconds / 60, 1);
-    const rateKey = uptimeHours < 0.5 ? 'airtime.perMinuteEarly' : 'airtime.perMinute';
-    return {
-      rxRate: {
-        value: Math.round((totalRx / uptimeMinutes) * 100) / 100,
-        label: t(rateKey, { direction: 'RX' }),
-      },
-      txRate: {
-        value: Math.round((totalTx / uptimeMinutes) * 100) / 100,
-        label: t(rateKey, { direction: 'TX' }),
-      },
-      confidence: 'low' as const,
-    };
+const singleSummary = computed(() => {
+  if (panels.value.length !== 1) return null;
+  const stats = props.hours === 24 ? packetStore.packetStats : windowStats.value;
+  if (stats?.total_packets == null) {
+    const [panel] = panels.value;
+    return { received: panel.rxTotal, transmitted: panel.txTotal, dropped: null };
   }
-
-  const rate = (direction: string) =>
-    uptimeHours < 24
-      ? t('airtime.perHourWindow', { direction, hours: Math.round(uptimeHours) })
-      : t('airtime.perHour', { direction });
+  // COUNT is zero and both SUMs are null for an empty history window.
   return {
-    rxRate: { value: Math.round((totalRx / uptimeHours) * 100) / 100, label: rate('RX') },
-    txRate: {
-      value: Math.round((totalTx / uptimeHours) * 100) / 100,
-      label: rate('TX'),
-    },
-    confidence: (uptimeHours < 6 ? 'medium' : 'high') as 'medium' | 'high',
+    received: stats.total_packets,
+    transmitted: stats.transmitted_packets ?? 0,
+    dropped: stats.dropped_packets ?? 0,
   };
 });
 
+// Stored packet history spans restarts. Use the selected window, not process uptime.
 const perHour = (total: number) => Math.round((total / props.hours) * 100) / 100;
 
 const panelModulationDetail = (panel: RadioPanelData) => {
@@ -275,8 +238,8 @@ const panelSummary = (panel: RadioPanelData) => {
         ? t('airtime.radioIdentity', { radio: panel.radioId })
         : t('airtime.radio'),
       modulation: modulation ? `, ${modulation}` : '',
-      received: panel.rxTotal,
-      transmitted: panel.txTotal,
+      received: singleSummary.value?.received ?? panel.rxTotal,
+      transmitted: singleSummary.value?.transmitted ?? panel.txTotal,
       hours: props.hours,
       peak: panel.peakUtil.toFixed(1),
     },
@@ -309,7 +272,7 @@ useManagedPolling(fetchChartData, { intervalMs: 120_000, immediate: false });
 onMounted(() => {
   if (cacheIsUsable() && _airtimeCache) {
     panels.value = _airtimeCache.panels;
-    localStats.value = _airtimeCache.localStats;
+    windowStats.value = _airtimeCache.windowStats;
     unattributedRx.value = _airtimeCache.unattributedRx;
     unattributedTx.value = _airtimeCache.unattributedTx;
     isInitialFetch.value = false;
@@ -437,11 +400,13 @@ defineExpose({ panels, fetchChartData });
       {{ t('airtime.unattributed', { received: unattributedRx, transmitted: unattributedTx }) }}
     </p>
 
-    <!-- Single-radio summary keeps the node-wide counters it has always shown. -->
-    <div v-if="!isMultiPanel" class="hidden lg:block">
+    <!-- Single-radio summary uses the node counters for this window. -->
+    <div v-if="singleSummary" class="hidden lg:block">
       <div class="mt-3 lg:mt-4 grid grid-cols-2 gap-3 lg:gap-4">
         <div class="text-center">
-          <div class="text-lg lg:text-2xl font-bold text-content-primary">{{ totalReceived }}</div>
+          <div class="text-lg lg:text-2xl font-bold text-content-primary">
+            {{ singleSummary.received }}
+          </div>
           <div
             class="text-xs text-content-secondary dark:text-content-muted uppercase tracking-wide"
           >
@@ -450,7 +415,7 @@ defineExpose({ panels, fetchChartData });
         </div>
         <div class="text-center">
           <div class="text-lg lg:text-2xl font-bold text-content-primary">
-            {{ totalTransmitted }}
+            {{ singleSummary.transmitted }}
           </div>
           <div
             class="text-xs text-content-secondary dark:text-content-muted uppercase tracking-wide"
@@ -462,37 +427,25 @@ defineExpose({ panels, fetchChartData });
 
       <div class="mt-2 lg:mt-3 grid grid-cols-3 gap-2 lg:gap-3 text-center">
         <div>
-          <div
-            class="text-xs lg:text-sm font-semibold text-accent-purple flex items-center justify-center gap-1"
-          >
-            {{ uptimeBasedRates.rxRate.value }}
-            <span
-              v-if="uptimeBasedRates.confidence === 'low'"
-              class="inline-block w-1.5 h-1.5 rounded-full bg-secondary opacity-70"
-              :title="t('airtime.early')"
-            ></span>
+          <div class="text-xs lg:text-sm font-semibold text-accent-purple">
+            {{ perHour(singleSummary.received) }}
           </div>
           <div class="text-xs text-content-secondary dark:text-content-muted">
-            {{ uptimeBasedRates.rxRate.label }}
+            {{ t('airtime.perHourWindow', { direction: 'RX', hours }) }}
           </div>
         </div>
         <div>
-          <div
-            class="text-xs lg:text-sm font-semibold text-accent-red flex items-center justify-center gap-1"
-          >
-            {{ uptimeBasedRates.txRate.value }}
-            <span
-              v-if="uptimeBasedRates.confidence === 'low'"
-              class="inline-block w-1.5 h-1.5 rounded-full bg-secondary opacity-70"
-              :title="t('airtime.early')"
-            ></span>
+          <div class="text-xs lg:text-sm font-semibold text-accent-red">
+            {{ perHour(singleSummary.transmitted) }}
           </div>
           <div class="text-xs text-content-secondary dark:text-content-muted">
-            {{ uptimeBasedRates.txRate.label }}
+            {{ t('airtime.perHourWindow', { direction: 'TX', hours }) }}
           </div>
         </div>
         <div>
-          <div class="text-xs lg:text-sm font-semibold text-accent-red">{{ droppedPackets }}</div>
+          <div class="text-xs lg:text-sm font-semibold text-accent-red">
+            {{ singleSummary.dropped ?? '—' }}
+          </div>
           <div class="text-xs text-content-secondary dark:text-content-muted">
             {{ t('airtime.dropped') }}
           </div>

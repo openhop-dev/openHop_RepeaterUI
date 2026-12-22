@@ -1044,9 +1044,15 @@ export interface LbtRfBucket {
   avg_rssi?: number | null;
   /** @format float */
   avg_snr?: number | null;
-  /** @format float */
+  /**
+   * Share of packet records not transmitted, including deliberate drops. Not a measure of over-the-air loss. Null for an empty bucket.
+   * @format float
+   */
   packet_loss_rate_pct?: number | null;
-  /** @min 0 */
+  /**
+   * Sum of rx_count and tx_count, not a count of unique packets.
+   * @min 0
+   */
   traffic_volume: number;
   /** @min 0 */
   rx_count: number;
@@ -2940,7 +2946,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
   };
   packetTypeStats = {
     /**
-     * @description Statistics broken down by packet type
+     * @description Counts retained SQLite packet records by type over the requested window, including the open interval. Uses the same source as /packet_type_graph_data even when RRDtool is enabled for graphs.
      *
      * @tags Packets
      * @name PacketTypeStatsList
@@ -3233,7 +3239,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
   };
   metricsGraphData = {
     /**
-     * @description Returns time-series data for system metrics like packet counts, RSSI, SNR, etc. Available metrics: - rx_count: Received packets - tx_count: Transmitted packets - drop_count: Dropped packets - avg_rssi: Average RSSI (dBm) - avg_snr: Average SNR (dB) - avg_length: Average packet length - avg_score: Average score - neighbor_count: Neighbor count
+     * @description Returns time-series data for system metrics like packet counts, RSSI, SNR, etc. For rx_count, tx_count and drop_count, RRDtool returns packets per second and SQLite returns packets per step. Divide bucket counts by step before converting to an hourly rate. Do not difference successive samples. Available metrics: - rx_count: Received packets - tx_count: Transmitted packets - drop_count: Dropped packets - policy_events: Policy events per step, independent of counter_mode - avg_rssi: Average RSSI (dBm) - avg_snr: Average SNR (dB) - avg_length: Average packet length - avg_score: Average score - neighbor_count: Neighbor count
      *
      * @tags Charts
      * @name MetricsGraphDataList
@@ -3262,14 +3268,21 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         {
           success?: boolean;
           data?: {
+            data_source?: 'rrd' | 'sqlite';
+            /** Units of the RX, TX and drop series only. */
+            counter_mode?: 'rate_per_second' | 'bucket_count';
             start_time?: number;
             end_time?: number;
+            /**
+             * Source sample duration in seconds.
+             * @min 1
+             */
             step?: number;
             timestamps?: number[];
             series?: {
               name?: string;
               type?: string;
-              data?: number[];
+              data?: number[][];
             }[];
           };
         },
@@ -3284,7 +3297,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
   };
   lbtDiagnostics = {
     /**
-     * @description Returns aggregated Listen Before Talk (LBT) diagnostics for transmission-path packets, aligned to RF health buckets for correlation analysis. Notes: - LBT total attempts are derived as `lbt_attempts + 1` from stored packet metadata. - Buckets are bounded and aggregated server-side for efficient dashboard refresh. - On a node with two or more radios the response also carries `radios`, the same summary and bucket shape per radio, counting physical transmissions.
+     * @description Returns aggregated Listen Before Talk (LBT) diagnostics for transmission-path packets, aligned to RF health buckets for correlation analysis. Notes: - LBT total attempts are derived as `lbt_attempts + 1` from stored packet metadata. - Node-wide RF counts and signal averages use all packet rows in the same time bucket. Only TX-path rows contribute to LBT attempts and retries. - Buckets are bounded and aggregated server-side for efficient dashboard refresh. - On a node with two or more radios the response also carries `radios`, the same summary and bucket shape per radio, counting physical transmissions.
      *
      * @tags Charts
      * @name LbtDiagnosticsList

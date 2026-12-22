@@ -64,6 +64,7 @@ import Statistics from '@/views/Statistics.vue';
 import {
   groupRowsByRadio,
   linkForRadio,
+  packetRatesPerSecond,
   packetTotalsForScope,
   rateBucketSeconds,
   ratesToMetricSeries,
@@ -129,6 +130,26 @@ function seedPinia(stats: Record<string, unknown>) {
 // ---------------------------------------------------------------------------
 
 describe('radio analytics helpers', () => {
+  it('converts packet counts once, leaving gauges, policy counts and the shared cache intact', () => {
+    const point = (type: string, value: number) => ({
+      type,
+      name: type,
+      data: [[1_700_000_000_000, value] as [number, number]],
+    });
+    const raw = {
+      data_source: 'sqlite' as const,
+      step: 60,
+      series: [point('drop_count', 12), point('avg_rssi', -82), point('policy_events', 4)],
+    };
+    const rates = packetRatesPerSecond(raw);
+    expect(rates?.series.map((s) => s.data[0][1])).toEqual([0.2, -82, 4]);
+    expect(raw.series[0].data[0][1]).toBe(12);
+    expect(packetRatesPerSecond(rates)).toBe(rates);
+    for (const step of [undefined, 0, -1, NaN]) {
+      expect(packetRatesPerSecond({ ...raw, step })).toBeNull();
+    }
+  });
+
   it('reads node totals under All radios and one radio otherwise', () => {
     expect(packetTotalsForScope(PACKET_STATS, ALL_RADIOS)).toEqual({ rx: 46, tx: 8 });
     expect(packetTotalsForScope(PACKET_STATS, 'south')).toEqual({ rx: 18, tx: 8 });
@@ -433,6 +454,120 @@ describe('Statistics per radio', () => {
     expect(wrapper.get('[data-testid="unattributed-note"]').text()).toContain('not counted for south');
     expect(wrapper.text()).toContain('Receptions on south.');
     expect(wrapper.text()).not.toContain('Direct');
+  });
+
+  it.each([
+    { source: 'sqlite', mode: 'bucket_count', step: 60, rx: 10, tx: 4 },
+    { source: 'sqlite', mode: undefined, step: 300, rx: 50, tx: 20 },
+    { source: 'rrd', mode: 'rate_per_second', step: 60, rx: 10 / 60, tx: 4 / 60 },
+  ])(
+    'plots identical hourly rates for $source samples with step $step',
+    async ({ source, mode, step, rx, tx }) => {
+      HTMLCanvasElement.prototype.getContext = vi.fn(() => ({})) as never;
+      const charts = (
+        Chart as unknown as {
+          instances: Array<{ data: { datasets: Array<{ label: string; data: { y: number }[] }> } }>;
+        }
+      ).instances;
+      charts.length = 0;
+      const ts = Math.floor(Date.now() / 1000 - 3600) * 1000;
+      const metrics = {
+        data_source: source,
+        counter_mode: mode,
+        step,
+        series: [
+          { type: 'rx_count', data: [[ts, rx]] },
+          { type: 'tx_count', data: [[ts, tx]] },
+        ],
+      };
+      mockedGet.mockImplementation(async (path) => ({
+        success: true,
+        data: path === '/metrics_graph_data' ? metrics : endpointData(path),
+      }));
+      const wrapper = await mountStatistics(SINGLE_STATS);
+      try {
+        const datasets = charts.flatMap((chart) => chart.data.datasets);
+        expect(datasets.find((d) => d.label === 'RX/hr')?.data[0].y).toBeCloseTo(600);
+        expect(datasets.find((d) => d.label === 'TX/hr')?.data[0].y).toBeCloseTo(240);
+        expect(cards(wrapper).slice(0, 2)).toEqual(['Total RX=46', 'Total TX=8']);
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
+
+  it('does not replace a new window with a late 24h totals response', async () => {
+    let finish!: () => void;
+    mockedGet.mockImplementation((path, params) => {
+      if (path === '/packet_stats' && params?.hours === 24) {
+        return new Promise((resolve) => {
+          finish = () => resolve({ success: true, data: PACKET_STATS });
+        });
+      }
+      const data =
+        path === '/packet_stats'
+          ? { total_packets: 7, transmitted_packets: 2 }
+          : endpointData(path);
+      return Promise.resolve({ success: true, data });
+    });
+    const wrapper = await mountStatistics(SINGLE_STATS);
+    try {
+      await wrapper.get('select').setValue('1');
+      await flushPromises();
+      expect(cards(wrapper).slice(0, 2)).toEqual(['Total RX=7', 'Total TX=2']);
+      finish();
+      await flushPromises();
+      expect(cards(wrapper).slice(0, 2)).toEqual(['Total RX=7', 'Total TX=2']);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('does not reuse another window when the short-range metrics request fails', async () => {
+    const wrapper = await mountStatistics(SINGLE_STATS);
+    try {
+      expect(rxCardPoints(wrapper)).toBeGreaterThan(0);
+      mockedGet.mockImplementation(async (path) =>
+        path === '/metrics_graph_data'
+          ? { success: false, error: 'Metrics unavailable' }
+          : { success: true, data: endpointData(path) },
+      );
+      await wrapper.get('select').setValue('1');
+      await flushPromises();
+      expect(rxCardPoints(wrapper)).toBe(0);
+      expect(
+        wrapper.findAll('[data-testid="chart-card"]')[0].attributes('data-error'),
+      ).toBeTruthy();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('distinguishes unavailable totals from a measured zero after switching range', async () => {
+    const wrapper = await mountStatistics(SINGLE_STATS);
+    try {
+      mockedGet.mockImplementation(async (path) =>
+        path === '/packet_stats'
+          ? { success: false, error: 'Packet history unavailable' }
+          : { success: true, data: endpointData(path) },
+      );
+      await wrapper.get('select').setValue('6');
+      await flushPromises();
+      expect(cards(wrapper).slice(0, 2)).toEqual(['Total RX=—', 'Total TX=—']);
+      expect(rxCardPoints(wrapper)).toBeGreaterThan(0);
+      mockedGet.mockImplementation(async (path) => ({
+        success: true,
+        data:
+          path === '/packet_stats'
+            ? { total_packets: 0, transmitted_packets: null }
+            : endpointData(path),
+      }));
+      await wrapper.get('select').setValue('1');
+      await flushPromises();
+      expect(cards(wrapper).slice(0, 2)).toEqual(['Total RX=0', 'Total TX=0']);
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('asks for per-radio packet rates on a bridge', async () => {
