@@ -10,6 +10,93 @@
  * ---------------------------------------------------------------
  */
 
+export interface ObserverPollingSettings {
+  /** @default false */
+  enabled: boolean;
+  /**
+   * HTTPS analyzer base URL or empty for local mode
+   * @maxLength 95
+   */
+  url: string;
+  /** Enabled MC2MQTT broker name or empty for policy selection */
+  broker: string;
+  /**
+   * Empty selects one eligible radio per target. A named radio is used exclusively while registered; removing it restores automatic selection.
+   * @default ""
+   */
+  radio: string;
+  /** @default false */
+  requests: boolean;
+  /**
+   * @min 30
+   * @max 1440
+   * @default 60
+   */
+  interval_minutes: number;
+  /** @default 6 */
+  status_hours: 1 | 3 | 6 | 12 | 24;
+  /**
+   * @min 1
+   * @max 8
+   * @default 8
+   */
+  limit: number;
+  /** @default false */
+  gps: boolean;
+  /**
+   * @maxItems 8
+   * @uniqueItems true
+   */
+  targets: string[];
+}
+
+export interface ObserverPollingResponse {
+  success: boolean;
+  data: ObserverPollingSnapshot;
+}
+
+export interface ObserverPollingSnapshot {
+  revision: string;
+  settings: ObserverPollingSettings;
+  brokers: string[];
+  radios: string[];
+  state: string;
+  detail: string;
+  /** Public device polling key */
+  poll_key: string | null;
+  active_broker: string | null;
+  targets: {
+    key: string;
+    requested: boolean;
+    /** Local target state. login_timeout means no valid login reply; password_paused means two timeouts put the supplied password version on hold. Neither proves rejection. */
+    state: string;
+    /** Unix seconds */
+    last_attempt: number | null;
+    /** Unix seconds */
+    last_ok: number | null;
+    misses: number;
+    role: string;
+  }[];
+  /** @maxItems 32 */
+  history: {
+    key: string;
+    /** Unix seconds */
+    at: number;
+    /** Local attempt result. login_timeout means no valid login reply, no_reply means no reading, and send_failed means the send was not confirmed. MQTT claims use a separate set of states. */
+    state: string;
+    method: string;
+    /** Local radio selected for this attempt */
+    radio?: string;
+    battery_mv?: number;
+    temperature_c?: number;
+    /** Local RSSI of the received reply in dBm */
+    rssi?: number;
+    /** Local SNR of the received reply in dB */
+    snr?: number;
+    uptime_secs?: number;
+  }[];
+}
+
 export interface PasswordStorageResponse {
   success: boolean;
   data: {
@@ -35,6 +122,63 @@ export interface PasswordStorageResponse {
     }[];
     warnings: string[];
   };
+}
+
+export interface RadioLeaseStatus {
+  protocol_version?: 2;
+  /** Only returned to the authenticated principal that acquired the lease. */
+  lease_id?: string | null;
+  error_code?: string | null;
+  /** Allowlisted native hardware wiring and RF fields only; no credentials. */
+  hardware?: object;
+  /** Whether this repeater's radio can be lent out. */
+  supported?: boolean;
+  /** Why not, when `supported` is false. */
+  reason?: string;
+  state?: 'idle' | 'acquiring' | 'leased' | 'restoring' | 'restore_failed';
+  holder?: string | null;
+  expires_at?: number | null;
+  /** @example "sx1262" */
+  radio_type?: string;
+  /** @example [30,300] */
+  ttl_range_s?: number[];
+}
+
+export interface RadioLease {
+  lease_id?: string;
+  holder?: string;
+  /** Unix time the lease expires unless renewed. */
+  expires_at?: number;
+  ttl_s?: number;
+  radio_type?: 'sx1262' | 'sx1262_ch341';
+  /**
+   * Allowlisted `radio_type`, `sx1262`, `radio` and (for CH341) `ch341`
+   * wiring and RF fields, so the holder can open the chip itself. No credentials.
+   */
+  hardware?: Record<string, any>;
+}
+
+export interface RadioLeaseError {
+  /** @example false */
+  success?: boolean;
+  error?: string;
+  error_code?:
+    | 'confirmation_required'
+    | 'invalid_holder'
+    | 'unsupported_radio'
+    | 'lease_held'
+    | 'lease_busy'
+    | 'radio_busy'
+    | 'suspend_failed'
+    | 'lease_not_found'
+    | 'lease_expired'
+    | 'lease_owner_mismatch'
+    | 'radio_close_required'
+    | 'lease_protocol_required'
+    | 'plugin_manager_unavailable'
+    | 'operation_pending'
+    | 'restore_failed'
+    | 'lease_checkpoint_error';
 }
 
 export interface MCPActivityEntry {
@@ -2126,6 +2270,19 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
           modem_tcp_token_status?: ModemTcpTokenStatus;
           /** Configured USB/TCP radio labels whose live modem link is down; empty when connected or not configured. */
           modem_disconnected?: string[];
+          /** State of the radio hardware. `leased` while a plugin holds a radio lease. */
+          radio_status?: 'unknown' | 'ok' | 'degraded' | 'disabled' | 'leased';
+          /** Why the radio is degraded, when it is. */
+          radio_error?: string;
+          /** Present only while the radio is lent out or being given back. */
+          radio_lease?: {
+            state?: 'leased' | 'restoring';
+            /** @example "gdfu.updater" */
+            holder?: string;
+            /** Unix time the lease expires unless renewed. */
+            expires_at?: number;
+            acquired_at?: number;
+          };
           sensors?: SensorSummary;
           /** Safe loaded-YAML opt-in plus optional-listener lifecycle and effective validated endpoint/groups. No credentials or raw exceptions. */
           mcp?: MCPHealth;
@@ -3516,6 +3673,151 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         path: `/cad_calibration_start`,
         method: 'POST',
         body: data,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+  };
+  radioLease = {
+    /**
+     * @description Whether this repeater can lend its radio to a plugin, and who holds it now. A repeater without radio lease support answers 404; plugins fall back to another hand-over method then.
+     *
+     * @tags Radio Lease
+     * @name RadioLeaseList
+     * @summary Radio lease state
+     * @request GET:/radio_lease
+     * @secure
+     */
+    radioLeaseList: (params: RequestParams = {}) =>
+      this.request<
+        {
+          success?: boolean;
+          data?: RadioLeaseStatus;
+        },
+        any
+      >({
+        path: `/radio_lease`,
+        method: 'GET',
+        secure: true,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description Pauses the mesh (RX stops, an in-flight transmission may finish for up to 5 s, later sends fail), sleeps the chip and closes its SPI device, GPIO lines and CH341 handle so the caller can open them. Replies with the hardware block to open the chip with. Only `sx1262` and `sx1262_ch341` single-radio setups can be lent. The lease ends when it is released, when it expires without renewal, or when the holder plugin is stopped through the plugin API. Expiry stops the managed borrower and confirms closure before reopening the chip. A private checkpoint fences any old borrower on restart. The lease is bound to the authenticated caller. Protocol 2 is required. A timed-out operation stays tracked; query status before retrying. Restoration failures retain the lease and retry, rather than reporting success.
+     *
+     * @tags Radio Lease
+     * @name AcquireCreate
+     * @summary Borrow the radio
+     * @request POST:/radio_lease/acquire
+     * @secure
+     */
+    acquireCreate: (
+      data: {
+        protocol_version: 2;
+        /**
+         * Running managed plugin id of the borrower; the lease is released when that plugin is stopped.
+         * @example "gdfu.updater"
+         */
+        holder: string;
+        /**
+         * Lease length in seconds; values outside the range are clamped.
+         * @min 30
+         * @max 300
+         * @default 120
+         */
+        ttl_s?: number;
+        /** Must be true. The repeater does not relay anything while the radio is lent. */
+        confirm_mesh_suspend: boolean;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          success?: boolean;
+          data?: RadioLease;
+        },
+        RadioLeaseError | void
+      >({
+        path: `/radio_lease/acquire`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Radio Lease
+     * @name RenewCreate
+     * @summary Extend a radio lease
+     * @request POST:/radio_lease/renew
+     * @secure
+     */
+    renewCreate: (
+      data: {
+        lease_id: string;
+        /**
+         * @min 30
+         * @max 300
+         * @default 120
+         */
+        ttl_s?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          success?: boolean;
+          data?: RadioLease;
+        },
+        RadioLeaseError
+      >({
+        path: `/radio_lease/renew`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * @description Requires the acquiring principal and explicit hardware-closed acknowledgement. Rebuilds the radio with the normal set-up and restarts RX. Idempotent: releasing an unknown or expired lease succeeds with `released: false`.
+     *
+     * @tags Radio Lease
+     * @name ReleaseCreate
+     * @summary Give the radio back
+     * @request POST:/radio_lease/release
+     * @secure
+     */
+    releaseCreate: (
+      data: {
+        /** Must be true after all borrower radio handles and workers have closed. */
+        radio_closed: boolean;
+        lease_id: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          success?: boolean;
+          data?: {
+            released?: boolean;
+            state?: 'idle' | 'acquiring' | 'leased' | 'restoring' | 'restore_failed';
+            /** Only `ok` confirms a successful return. Failed restores answer 503 and retain the lease. */
+            radio_status?: string;
+          };
+        },
+        void
+      >({
+        path: `/radio_lease/release`,
+        method: 'POST',
+        body: data,
+        secure: true,
         type: ContentType.Json,
         format: 'json',
         ...params,
@@ -5486,6 +5788,53 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         ...params,
       }),
   };
+  observerPolling = {
+    /**
+     * @description Owner WebUI session only. Never returns passwords or private keys.
+     *
+     * @tags Observer Polling
+     * @name ObserverPollingList
+     * @summary Read polling settings, work state and recent results
+     * @request GET:/observer_polling
+     * @secure
+     */
+    observerPollingList: (params: RequestParams = {}) =>
+      this.request<ObserverPollingResponse, void>({
+        path: `/observer_polling`,
+        method: 'GET',
+        secure: true,
+        format: 'json',
+        ...params,
+      }),
+  };
+  observerPollingReset = {
+    /**
+     * @description Owner WebUI session only. Never returns passwords or private keys.
+     *
+     * @tags Observer Polling
+     * @name ObserverPollingResetCreate
+     * @summary Clear a latched polling stop after reviewing target access
+     * @request POST:/observer_polling_reset
+     * @secure
+     */
+    observerPollingResetCreate: (
+      data: {
+        revision: string;
+        /** @pattern ^[0-9A-Fa-f]{64}$ */
+        key: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<ObserverPollingResponse, void>({
+        path: `/observer_polling_reset`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+  };
   mqttStatus = {
     /**
      * @description Per-broker sent counters are session-only and reset when the broker connection is recreated or the service restarts. They count locally accepted payload bytes, not confirmed delivery or network overhead. For persistent rolling totals, including Glass telemetry, use /network_usage.
@@ -5507,6 +5856,8 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
               host?: string;
               format?: string;
               neighbors?: boolean;
+              /** Owner sessions only. This connected broker is selected by the running observer poller, including between exchanges. */
+              polling?: boolean;
               status?: {
                 connected?: boolean;
                 reconnecting?: boolean;
@@ -5535,7 +5886,26 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @request GET:/broker_presets
      */
     brokerPresetsList: (params: RequestParams = {}) =>
-      this.request<object, any>({
+      this.request<
+        {
+          success: boolean;
+          data: {
+            id: string;
+            name: string;
+            /** @format uri */
+            website?: string;
+            /**
+             * Optional HTTPS coordinator suggestion only. Never enables polling or changes a broker.
+             * @format uri
+             * @maxLength 95
+             * @pattern ^https://
+             */
+            polling_url?: string;
+            brokers: Record<string, any>[];
+          }[];
+        },
+        any
+      >({
         path: `/broker_presets`,
         method: 'GET',
         format: 'json',
@@ -5658,7 +6028,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
   };
   updateMqttConfig = {
     /**
-     * No description
+     * @description Pass polling only with an owner Web session. Settings and revision come from GET /observer_polling. A polling-only update applies immediately; combined broker changes stop polling until restart. Omitting polling preserves it.
      *
      * @tags System
      * @name UpdateMqttConfigCreate
@@ -5666,8 +6036,29 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @request POST:/update_mqtt_config
      * @secure
      */
-    updateMqttConfigCreate: (data: object, params: RequestParams = {}) =>
-      this.request<SuccessResponse, any>({
+    updateMqttConfigCreate: (
+      data: {
+        polling?: {
+          revision: string;
+          settings: ObserverPollingSettings;
+        };
+        [key: string]: any;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          success?: boolean;
+          error?: string;
+          data?: {
+            persisted?: boolean;
+            restart_required?: boolean;
+            message?: string;
+            polling?: ObserverPollingSnapshot;
+          };
+        },
+        void
+      >({
         path: `/update_mqtt_config`,
         method: 'POST',
         body: data,

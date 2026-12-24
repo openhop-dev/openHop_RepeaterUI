@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
+import PollingSwitch from '@/components/configuration/PollingSwitch.vue';
+import { canPollThrough } from '@/utils/observerPolling';
 import { useDialogFocus } from '@/composables/useDialogFocus';
 import { useI18n } from 'vue-i18n';
 
@@ -48,10 +50,11 @@ interface Props {
   show: boolean;
   broker: Broker | null;
   isNew: boolean;
+  pollingBroker?: string;
 }
 
 interface Emits {
-  (e: 'done', data: Broker): void;
+  (e: 'done', data: Broker, selected?: boolean): void;
   (e: 'cancel'): void;
 }
 
@@ -78,11 +81,22 @@ const draft = ref<Broker>({
 });
 
 const passwordWasRedacted = ref(false);
+const pollingChoice = ref<boolean>();
+const eligible = computed(() => canPollThrough(draft.value));
+const selected = computed({
+  get: () =>
+    eligible.value &&
+    (pollingChoice.value ?? (!!props.pollingBroker && props.pollingBroker === props.broker?.name)),
+  set: (value: boolean) => {
+    pollingChoice.value = value;
+  },
+});
 
 watch(
   () => props.broker,
   (b) => {
     if (b) draft.value = cloneBroker(b);
+    pollingChoice.value = undefined;
     passwordWasRedacted.value = false;
   },
   { immediate: true },
@@ -127,9 +141,13 @@ function onPasswordBlur() {
 
 function handleDone() {
   onPasswordBlur();
-  if (!draftIsValid.value) return;
-  emit('done', cloneBroker(draft.value));
+  if (!draftIsValid.value) return false;
+  emit('done', cloneBroker(draft.value), selected.value);
+  return true;
 }
+
+// Saving from the navigation guard must use the modal's actual draft too.
+defineExpose({ handleDone });
 
 function handleCancel() {
   emit('cancel');
@@ -541,6 +559,27 @@ useDialogFocus(
                   }}</span>
                   <p class="text-xs text-content-secondary dark:text-content-muted mt-0.5">
                     {{ t('dialogs.brokerEdit.periodicallyPublishesThisNodeSZeroHop') }}
+                  </p>
+                </div>
+              </div>
+
+              <div v-if="pollingBroker !== undefined" class="flex items-start gap-3">
+                <PollingSwitch
+                  v-model="selected"
+                  data-testid="broker-polling"
+                  :disabled="!eligible"
+                  :label="t('settings.ObserverPolling.useBroker')"
+                />
+                <div>
+                  <span class="text-sm font-medium text-content-primary">
+                    {{ t('settings.ObserverPolling.useBroker') }}
+                  </span>
+                  <p class="text-xs text-content-secondary dark:text-content-muted mt-0.5">
+                    {{
+                      eligible
+                        ? t('settings.ObserverPolling.brokerHelp')
+                        : t('settings.ObserverPolling.notEligible')
+                    }}
                   </p>
                 </div>
               </div>
