@@ -34,7 +34,9 @@ type RuleOperator =
   | 'in'
   | 'intersects'
   | 'starts_with'
-  | 'ends_with';
+  | 'ends_with'
+  | 'matches_regex'
+  | 'not_matches_regex';
 
 type RuleValueType = 'string' | 'number' | 'boolean';
 type RuleMatchMode = 'all' | 'any';
@@ -72,6 +74,16 @@ interface UiRule {
   conditions: UiCondition[];
   action: PolicyAction;
 }
+
+const TEXT_OPERATORS: RuleOperator[] = [
+  'contains',
+  'starts_with',
+  'ends_with',
+  'equals',
+  'not_equals',
+  'matches_regex',
+  'not_matches_regex',
+];
 
 const loading = ref(false);
 const isEditing = ref(false);
@@ -150,6 +162,8 @@ const operatorOptions = computed<Array<{ label: string; value: RuleOperator }>>(
   { label: t('settings.PolicyEngineSettings.intersects'), value: 'intersects' },
   { label: t('settings.PolicyEngineSettings.startsWith'), value: 'starts_with' },
   { label: t('settings.PolicyEngineSettings.endsWith'), value: 'ends_with' },
+  { label: t('settings.PolicyEngineSettings.matchesRegex'), value: 'matches_regex' },
+  { label: t('settings.PolicyEngineSettings.notMatchesRegex'), value: 'not_matches_regex' },
 ]);
 
 const fieldDefinitions = computed<FieldDefinition[]>(() => [
@@ -230,19 +244,19 @@ const fieldDefinitions = computed<FieldDefinition[]>(() => [
     value: 'channel_message_body',
     label: t('settings.PolicyEngineSettings.channelMessageBody'),
     valueTypes: ['string'],
-    operators: ['contains', 'starts_with', 'ends_with', 'equals', 'not_equals'],
+    operators: TEXT_OPERATORS,
   },
   {
     value: 'channel_sender',
     label: t('settings.PolicyEngineSettings.channelSender'),
     valueTypes: ['string'],
-    operators: ['contains', 'starts_with', 'ends_with', 'equals', 'not_equals'],
+    operators: TEXT_OPERATORS,
   },
   {
     value: 'payload_hex',
     label: t('settings.PolicyEngineSettings.payloadHex'),
     valueTypes: ['string'],
-    operators: ['contains', 'starts_with', 'ends_with', 'equals', 'not_equals'],
+    operators: TEXT_OPERATORS,
   },
   {
     value: 'transport_code_0',
@@ -507,6 +521,10 @@ function isPathHashesField(field: string): boolean {
   return field === 'path_hashes';
 }
 
+function isRegexOperator(op: RuleOperator): boolean {
+  return op === 'matches_regex' || op === 'not_matches_regex';
+}
+
 function isChannelHashField(field: string): boolean {
   return field === 'channel_hash';
 }
@@ -607,6 +625,8 @@ function stringifyConditionValue(field: string, value: unknown): string {
 }
 
 function parseConditionLiteralValue(condition: UiCondition): string | number | boolean | string[] {
+  // Whitespace is significant in a pattern; the backend validates the syntax.
+  if (isRegexOperator(condition.op)) return condition.value;
   const trimmed = condition.value.trim();
   if (isPathHashesField(condition.field)) {
     const hashes = parsePathHashList(trimmed);
@@ -635,6 +655,9 @@ function getLiteralPlaceholder(condition: UiCondition): string {
   }
   if (isChannelHashField(condition.field)) {
     return t('settings.PolicyEngineSettings.label1ByteChannelHash0x11OrFullChannel');
+  }
+  if (isRegexOperator(condition.op)) {
+    return '(?i)\\b(spam|test)\\b';
   }
   return condition.valueType === 'boolean' ? 'true/false' : 'value';
 }
@@ -757,7 +780,7 @@ function ruleToUi(raw: Record<string, unknown>, index: number): UiRule {
     const op = allowedOps.includes(opRaw) ? opRaw : allowedOps[0];
 
     const rawValue = cond.value;
-    const isGroupRef = typeof rawValue === 'string' && rawValue.startsWith('@');
+    const isGroupRef = !isRegexOperator(op) && typeof rawValue === 'string' && rawValue.startsWith('@');
     if (isGroupRef) {
       const ref = rawValue.slice(1);
       const [groupKey, groupId] = ref.split('.', 2);

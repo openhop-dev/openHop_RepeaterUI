@@ -475,6 +475,8 @@
     "intersects": "Intersects",
     "startsWith": "Starts With",
     "endsWith": "Ends With",
+    "matchesRegex": "Matches Regex",
+    "notMatchesRegex": "Not Matches Regex",
     "routeType": "Route Type",
     "payloadType": "Payload Type",
     "payloadLength": "Payload Length",
