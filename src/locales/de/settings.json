@@ -475,6 +475,8 @@
     "intersects": "Überschneidet sich mit",
     "startsWith": "Beginnt mit",
     "endsWith": "Endet mit",
+    "matchesRegex": "Entspricht Regex",
+    "notMatchesRegex": "Entspricht nicht Regex",
     "routeType": "Routentyp",
     "payloadType": "Nutzdatentyp",
     "payloadLength": "Nutzdatenlänge",
