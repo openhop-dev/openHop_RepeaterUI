@@ -1699,6 +1699,7 @@ onMounted(loadPolicy);
       </div>
     </template>
 
+    <Teleport to="body">
     <div
       v-if="showRuleModal && ruleDraft"
       class="modal-backdrop ui-dialog-backdrop"
@@ -1709,7 +1710,7 @@ onMounted(loadPolicy);
         role="dialog"
         aria-modal="true"
         aria-labelledby="policy-rule-title"
-        class="policy-rule-dialog dialog-shell gap-4 bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] max-w-6xl w-full shadow-2xl ui-dialog ui-dialog-padding"
+        class="policy-rule-dialog policy-settings dialog-shell gap-4 bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] max-w-6xl w-full shadow-2xl ui-dialog ui-dialog-padding"
       >
         <div class="ui-dialog-header justify-between">
           <div>
@@ -1847,17 +1848,17 @@ onMounted(loadPolicy);
                     </button>
                   </td>
                   <td class="px-2 py-2 min-w-[170px]" :data-label="t('settings.PolicyEngineSettings.field')">
-                    <select v-model="cond.field" :aria-label="t('settings.PolicyEngineSettings.field')" class="cfg-select min-h-11 h-8 text-xs" @change="onDraftConditionFieldChange(cond)">
+                    <select v-model="cond.field" :aria-label="t('settings.PolicyEngineSettings.field')" class="cfg-select min-h-11 text-sm" @change="onDraftConditionFieldChange(cond)">
                       <option v-for="f in fieldDefinitions" :key="f.value" :value="f.value">{{ f.label }}</option>
                     </select>
                   </td>
                   <td class="px-2 py-2 min-w-[160px]" :data-label="t('settings.PolicyEngineSettings.operator')">
-                    <select v-model="cond.op" :aria-label="t('settings.PolicyEngineSettings.operator')" class="cfg-select min-h-11 h-8 text-xs">
+                    <select v-model="cond.op" :aria-label="t('settings.PolicyEngineSettings.operator')" class="cfg-select min-h-11 text-sm">
                       <option v-for="op in getAllowedOperators(cond.field)" :key="op" :value="op">{{ operatorLabel(op) }}</option>
                     </select>
                   </td>
                   <td v-if="hasAnyGroupSource" class="policy-condition-source px-2 py-2 min-w-[140px]" :class="{ 'policy-condition-fixed-source': !supportsGroupSource(cond.field) }" :data-label="t('settings.PolicyEngineSettings.source')">
-                    <select v-model="cond.valueSource" :aria-label="t('settings.PolicyEngineSettings.source')" class="cfg-select min-h-11 h-8 text-xs" :disabled="!supportsGroupSource(cond.field)">
+                    <select v-model="cond.valueSource" :aria-label="t('settings.PolicyEngineSettings.source')" class="cfg-select min-h-11 text-sm" :disabled="!supportsGroupSource(cond.field)">
                       <option value="literal">{{ t('settings.PolicyEngineSettings.literal') }}</option>
                       <option v-if="supportsGroupSource(cond.field)" value="group">{{ t('settings.PolicyEngineSettings.group') }}</option>
                     </select>
@@ -1865,10 +1866,10 @@ onMounted(loadPolicy);
                   <td class="px-2 py-2 min-w-[230px]" :data-label="t('settings.PolicyEngineSettings.value')">
                     <template v-if="hasAnyGroupSource && cond.valueSource === 'group' && supportsGroupSource(cond.field)">
                       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <select v-model="cond.groupKind" :aria-label="t('settings.PolicyEngineSettings.groupSources')" class="cfg-select min-h-11 h-8 text-xs">
+                        <select v-model="cond.groupKind" :aria-label="t('settings.PolicyEngineSettings.groupSources')" class="cfg-select min-h-11 text-sm">
                           <option v-for="kind in getAllowedGroupKinds(cond.field)" :key="kind" :value="kind">{{ t(`settings.PolicyEngineSettings.type_${kind}`) }}</option>
                         </select>
-                        <select v-model="cond.groupId" :aria-label="t('settings.PolicyEngineSettings.group')" class="cfg-select min-h-11 h-8 text-xs">
+                        <select v-model="cond.groupId" :aria-label="t('settings.PolicyEngineSettings.group')" class="cfg-select min-h-11 text-sm">
                           <option v-for="g in getGroupsByKind(cond.groupKind)" :key="g.id" :value="g.id">{{ g.friendly_name }}</option>
                         </select>
                       </div>
@@ -1877,7 +1878,7 @@ onMounted(loadPolicy);
                       <select
                         v-if="getLiteralLookupOptions(cond).length"
                         :aria-label="t('settings.PolicyEngineSettings.lookupValue')"
-                        class="cfg-select min-h-11 h-8 text-xs"
+                        class="cfg-select min-h-11 text-sm"
                         @change="applyLookupValue(cond, String(($event.target as HTMLSelectElement).value))"
                       >
                         <option value="">{{ t('settings.PolicyEngineSettings.lookupValue') }}</option>
@@ -1900,7 +1901,7 @@ onMounted(loadPolicy);
                         v-else
                         v-model="cond.value"
                         :aria-label="t('settings.PolicyEngineSettings.value')"
-                        class="cfg-input min-h-11 h-8 text-xs font-mono"
+                        class="cfg-input min-h-11 text-sm font-mono"
                         :placeholder="getLiteralPlaceholder(cond)"
                       />
                       <p v-if="isPathHashesField(cond.field)" class="text-[11px] text-content-muted">
@@ -1909,7 +1910,7 @@ onMounted(loadPolicy);
                     </div>
                   </td>
                   <td class="px-2 py-2 min-w-[110px]" :class="{ 'policy-condition-fixed-type': getAllowedValueTypes(cond.field).length === 1 }" :data-label="t('settings.PolicyEngineSettings.type')">
-                    <select v-model="cond.valueType" :aria-label="t('settings.PolicyEngineSettings.type')" class="cfg-select min-h-11 h-8 text-xs" :disabled="hasAnyGroupSource && cond.valueSource === 'group'">
+                    <select v-model="cond.valueType" :aria-label="t('settings.PolicyEngineSettings.type')" class="cfg-select min-h-11 text-sm" :disabled="hasAnyGroupSource && cond.valueSource === 'group'">
                       <option v-for="vt in getAllowedValueTypes(cond.field)" :key="vt" :value="vt">{{ t(`settings.PolicyEngineSettings.type_${vt}`) }}</option>
                     </select>
                   </td>
@@ -1959,12 +1960,18 @@ onMounted(loadPolicy);
         </div>
       </div>
     </div>
+    </Teleport>
   </div>
 </template>
 
 <style scoped>
 .policy-settings {
   overflow-wrap: anywhere;
+}
+
+/* Give native WebKit selects a real height, rather than relying on min-height. */
+.policy-settings select {
+  height: var(--ui-control-height);
 }
 
 .policy-mobile-status,

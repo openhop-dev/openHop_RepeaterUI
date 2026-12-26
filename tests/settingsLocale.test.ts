@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import PolicyEngineSettings from '@/components/configuration/PolicyEngineSettings.vue';
 import SensorManagerSettings from '@/components/configuration/SensorManagerSettings.vue';
@@ -183,7 +183,7 @@ describe('settings locale changes', () => {
       .findAll('button')
       .find((button) => button.text() === 'Add Rule')!
       .trigger('click');
-    const modal = wrapper.get('.modal-backdrop');
+    const modal = new DOMWrapper(document.querySelector('.modal-backdrop')!);
     await modal.get('input[placeholder="Block noisy channel route"]').setValue('keep-this-rule');
     const action = modal
       .findAll('select')

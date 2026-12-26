@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 
 const { getPolicyDocument, updatePolicyDocument } = vi.hoisted(() => ({
   getPolicyDocument: vi.fn(),
@@ -58,7 +58,7 @@ describe('Policy engine regex conditions', () => {
       await flushPromises();
       await wrapper.findAll('button').find((b) => b.text() === 'Edit Settings')!.trigger('click');
       await wrapper.findAll('button').find((b) => b.text() === 'Edit')!.trigger('click');
-      const dialog = wrapper.get('[role="dialog"]');
+      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
       const conditions = dialog.findAll('.policy-conditions-table tbody tr');
       expect(conditions[0]!.get('button[aria-label="Move condition up"]').attributes('disabled')).toBeDefined();
       expect(conditions[1]!.get('button[aria-label="Move condition down"]').attributes('disabled')).toBeDefined();
@@ -67,7 +67,7 @@ describe('Policy engine regex conditions', () => {
         'payload_hex', 'channel_message_body',
       ]);
       await dialog.findAll('button').find((b) => b.text() === 'Save Rule')!.trigger('click');
-      expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
       await wrapper.findAll('button').find((b) => b.text() === 'Save Changes')!.trigger('click');
       await flushPromises();
       expect(updatePolicyDocument.mock.calls[0][0].policy_engine.rules).toEqual([
@@ -88,17 +88,37 @@ describe('Policy engine regex conditions', () => {
       await editButton.trigger('click');
       await flushPromises();
       expect(document.activeElement?.id).toBe('policy-rule-title');
-      const dialog = wrapper.get('[role="dialog"]');
+      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
       await dialog.get('#policy-rule-name').setValue('Unsaved draft');
       await dialog.findAll('button').find((b) => b.text() === 'Add Condition')!.trigger('click');
       await dialog.trigger('keydown', { key: 'Escape' });
       await flushPromises();
-      expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
       expect(document.activeElement).toBe(editButton.element);
       expect(wrapper.text()).not.toContain('Unsaved draft');
       expect(updatePolicyDocument).not.toHaveBeenCalled();
     } finally {
       wrapper.unmount();
     }
+  });
+
+  it('opens the rule dialog outside the glass panel that contains the settings', async () => {
+    const glassPanel = document.createElement('div');
+    glassPanel.className = 'glass-card';
+    document.body.append(glassPanel);
+    const wrapper = mount(PolicyEngineSettings, { attachTo: glassPanel });
+    try {
+      await flushPromises();
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit Settings')!.trigger('click');
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit')!.trigger('click');
+      await flushPromises();
+      const dialog = document.querySelector('[role="dialog"]');
+      expect(dialog).not.toBeNull();
+      expect(dialog!.closest('.glass-card')).toBeNull();
+    } finally {
+      wrapper.unmount();
+      glassPanel.remove();
+    }
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });
