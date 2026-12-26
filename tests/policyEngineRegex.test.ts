@@ -84,8 +84,7 @@ describe('Policy engine regex conditions', () => {
       { field: 'snr', op: 'equals', value: 0 },
       { field: 'hop_count', op: 'equals', value: 2 },
       { field: 'path_hash_size', op: 'equals', value: 1 },
-      { field: 'path_hashes', op: 'contains', value: '01' },
-      { field: 'path_hashes', op: 'contains', value: '02' },
+      { field: 'path_hashes', op: 'equals', value: ['01', '02'] },
     ] } });
     pendingPacketRule.value = draft;
     const wrapper = mount(PolicyEngineSettings, { attachTo: document.body });
@@ -93,14 +92,40 @@ describe('Policy engine regex conditions', () => {
       await flushPromises();
       const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
       expect(dialog.get('#policy-rule-name').element).toHaveProperty('value', 'Packet rule');
-      expect(dialog.findAll('.condition-card')).toHaveLength(11);
+      expect(dialog.findAll('.condition-card')).toHaveLength(10);
       expect(dialog.text()).toContain('Exact signal and payload values');
       expect(pendingPacketRule.value).toBeNull();
       await dialog.findAll('.condition-remove')[0]!.trigger('click');
-      expect(dialog.findAll('.condition-card')).toHaveLength(10);
+      expect(dialog.findAll('.condition-card')).toHaveLength(9);
       await dialog.findAll('button').find((b) => b.text() === 'Cancel')!.trigger('click');
       expect(updatePolicyDocument).not.toHaveBeenCalled();
       expect(wrapper.text()).not.toContain('Packet rule');
+    } finally { wrapper.unmount(); }
+  });
+
+  it.each([[['aa', 'bb', 'aa']], [[]]])('preserves an exact ordered path through preview and explicit saving: %j', async (path: string[]) => {
+    pendingPacketRule.value = buildPacketPolicyRule({ type: 3, route: 1, original_path: path }, 'Ordered path');
+    const wrapper = mount(PolicyEngineSettings, { attachTo: document.body });
+    try {
+      await flushPromises();
+      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
+      const card = dialog.findAll('.condition-card').find(c => c.get('.condition-field-name').text() === 'Path Hashes')!;
+      expect(card.get('select[aria-label="Operator"]').element).toHaveProperty('value', 'equals');
+      expect(card.text()).toContain('Exact ordered path');
+      if (!path.length) expect(card.text()).toContain('Empty path (zero hops)');
+      await dialog.get('button[aria-label="Preview rule"]').trigger('click');
+      await flushPromises();
+      const expected = path.map(h => `0x${h.toUpperCase()}`);
+      expect(previewPolicyRule.mock.calls[0][0].rule.if.all).toContainEqual({
+        field: 'path_hashes', op: 'equals', value: expected,
+      });
+      expect(updatePolicyDocument).not.toHaveBeenCalled();
+      await dialog.findAll('button').find(b => b.text() === 'Save Rule')!.trigger('click');
+      await wrapper.findAll('button').find(b => b.text() === 'Save Changes')!.trigger('click');
+      await flushPromises();
+      const saved = updatePolicyDocument.mock.calls[0][0].policy_engine.rules.at(-1);
+      expect(saved.enabled).toBe(false);
+      expect(saved.if.all).toContainEqual({ field: 'path_hashes', op: 'equals', value: expected });
     } finally { wrapper.unmount(); }
   });
 
@@ -111,7 +136,7 @@ describe('Policy engine regex conditions', () => {
       { field: 'transport_code_0', op: 'equals', value: 0x1234 },
       { field: 'transport_code_1', op: 'equals', value: 0xabcd },
       { field: 'path_hash_size', op: 'equals', value: 2 },
-      { field: 'path_hashes', op: 'contains', value: '0001' },
+      { field: 'path_hashes', op: 'equals', value: ['0001', 'aabb'] },
     ]));
     const zero = buildPacketPolicyRule({ type: 3, route: 2, original_path: [], rssi: 0, snr: 0,
       payload_length: 4 }, 'Zero-hop');
@@ -121,6 +146,7 @@ describe('Policy engine regex conditions', () => {
       { field: 'snr', op: 'equals', value: 0 },
     ]));
     expect(zero.if.all.some(c => c.field === 'path_hash_size')).toBe(false);
+    expect(zero.if.all).toContainEqual({ field: 'path_hashes', op: 'equals', value: [] });
   });
 
   it('omits unknown historical fields and caps packet drafts to preview limits', () => {
@@ -134,6 +160,7 @@ describe('Policy engine regex conditions', () => {
     const many = buildPacketPolicyRule({ type: 5, route: 1,
       original_path: Array.from({ length: 63 }, (_, i) => i.toString(16).padStart(2, '0')) }, 'Draft');
     expect(many.if.all.length).toBeLessThanOrEqual(32);
+    expect(many.if.all.find(c => c.field === 'path_hashes')?.value).toHaveLength(63);
   });
 
   it('previews the unsaved rule and selected period without saving it', async () => {

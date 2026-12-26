@@ -675,10 +675,14 @@
     "previewExamples": "Passende Pakete",
     "previewExamplesNote": "Bis zu fünf aktuelle Treffer. Klappe ein Paket auf, um die gespeicherten Werte der passenden Bedingungen zu sehen. ODER-Regeln stoppen bei der ersten passenden Bedingung.",
     "previewRecorded": "Gespeicherter Wert",
-    "packetDraftNotice": "Nur ein Entwurf: Es wurde nichts gespeichert oder angewendet. Exakte Signal- und Nutzdatenwerte können sehr einschränkend sein. Entferne nicht benötigte Bedingungen. Bis zu 32 Bedingungen werden übernommen. Hop-Bedingungen prüfen das Vorkommen, nicht die Reihenfolge. Die Regel ist zunächst deaktiviert und auf „Nur protokollieren“ gesetzt.",
+    "packetDraftNotice": "Nur ein Entwurf: Es wurde nichts gespeichert oder angewendet. Exakte Signal- und Nutzdatenwerte können sehr einschränkend sein. Entferne nicht benötigte Bedingungen. Bis zu 32 Bedingungen werden übernommen. Die Pfadbedingung prüft die gesamte empfangene Reihenfolge einschließlich wiederholter Hops. Die Regel ist zunächst deaktiviert und auf „Nur protokollieren“ gesetzt.",
     "packetRuleName": "Regel aus Paket {id}",
     "createPacketRule": "Regel aus Paket erstellen",
-    "packetRuleNavigationError": "Der Regeleditor konnte nicht geöffnet werden. Das Paket bleibt unverändert. Bitte erneut versuchen."
+    "packetRuleNavigationError": "Der Regeleditor konnte nicht geöffnet werden. Das Paket bleibt unverändert. Bitte erneut versuchen.",
+    "exactOrderedPath": "Exakte Pfadreihenfolge",
+    "emptyOrderedPath": "Leerer Pfad (null Hops)",
+    "orderedPathPlaceholder": "0xAA, 0xBB, 0xAA",
+    "orderedPathHint": "Alle empfangenen Hops in Reihenfolge eingeben, je Zeile oder durch Kommas getrennt. Reihenfolge, wiederholte Hashes und Gesamtlänge müssen exakt übereinstimmen. Leer lassen für einen Pfad ohne Hops. Alle Hashes müssen dieselbe Länge haben."
   },
   "RadioFrontendSettings": {
     "femRxGainLna": "FEM-RX-Verstärkung (LNA)",

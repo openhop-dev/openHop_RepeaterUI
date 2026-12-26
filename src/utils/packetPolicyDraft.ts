@@ -3,7 +3,7 @@ import { shallowRef } from 'vue';
 interface PacketRuleCondition {
   field: string;
   op: string;
-  value: string | number;
+  value: string | number | string[];
 }
 export interface PacketPolicyRule {
   name: string;
@@ -43,7 +43,7 @@ function originalPath(value: unknown): string[] | null {
 export function buildPacketPolicyRule(source: object, name: string): PacketPolicyRule {
   const packet = source as Record<string, unknown>;
   const conditions: PacketRuleCondition[] = [];
-  const add = (field: string, value: string | number, op = 'equals') => {
+  const add = (field: string, value: string | number | string[], op = 'equals') => {
     if (conditions.length < 32) conditions.push({ field, op, value });
   };
   if (Number.isInteger(packet.type)) add('payload_type', packet.type as number);
@@ -80,8 +80,8 @@ export function buildPacketPolicyRule(source: object, name: string): PacketPolic
   if (path) {
     add('hop_count', path.length);
     if (path.length) add('path_hash_size', path[0]!.length / 2);
-    // Each hop must occur; the policy engine does not expose path-order matching.
-    for (const hop of new Set(path)) add('path_hashes', hop, 'contains');
+    // List equality preserves the complete received sequence, including repeated hops.
+    add('path_hashes', path);
   }
   return { name, enabled: false, if: { all: conditions }, then: { action: 'log_only' } };
 }

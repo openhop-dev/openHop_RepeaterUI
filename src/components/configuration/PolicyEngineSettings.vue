@@ -166,7 +166,7 @@ function previewNumber(value: number): string {
 
 function previewConditionLabel(index: number): string {
   const condition = ruleDraft.value?.conditions[index];
-  return condition ? `${fieldLabel(condition.field)} ${operatorLabel(condition.op)} ${conditionValueLabel(condition)}` : '—';
+  return condition ? `${fieldLabel(condition.field)} ${operatorLabel(condition.op, condition.field)} ${conditionValueLabel(condition)}` : '—';
 }
 
 function previewPacketLabel(field: string, value: number): string {
@@ -310,7 +310,7 @@ const fieldDefinitions = computed<FieldDefinition[]>(() => [
     value: 'path_hashes',
     label: t('settings.PolicyEngineSettings.pathHashes'),
     valueTypes: ['string'],
-    operators: ['contains', 'intersects'],
+    operators: ['contains', 'intersects', 'equals'],
   },
   {
     value: 'channel_hash',
@@ -523,7 +523,8 @@ function fieldLabel(value: string): string {
   return fieldByKey.value[value]?.label || value;
 }
 
-function operatorLabel(value: RuleOperator): string {
+function operatorLabel(value: RuleOperator, field?: string): string {
+  if (field === 'path_hashes' && value === 'equals') return t('settings.PolicyEngineSettings.exactOrderedPath');
   return operatorOptions.value.find((o) => o.value === value)?.label || value;
 }
 
@@ -615,7 +616,8 @@ function useConditionValueSelect(condition: UiCondition): boolean {
   return conditionValueOptions(condition).length > 0 && !customValueConditions.value.has(condition.id);
 }
 
-function compactOperatorLabel(op: RuleOperator): string {
+function compactOperatorLabel(op: RuleOperator, field?: string): string {
+  if (field === 'path_hashes' && op === 'equals') return operatorLabel(op, field);
   const keys: Partial<Record<RuleOperator, string>> = {
     equals: 'isValue', not_equals: 'isNotValue', greater_than: 'aboveValue',
     greater_or_equal: 'atLeastValue', less_than: 'belowValue', less_or_equal: 'atMostValue',
@@ -624,6 +626,9 @@ function compactOperatorLabel(op: RuleOperator): string {
 }
 
 function conditionValueLabel(condition: UiCondition): string {
+  if (isPathHashesField(condition.field) && condition.op === 'equals') {
+    return condition.value.trim() ? condition.value.trim().split(/[\s,]+/).join(' → ') : t('settings.PolicyEngineSettings.emptyOrderedPath');
+  }
   if (condition.valueSource === 'group') {
     return getGroupsByKind(condition.groupKind).find((group) => group.id === condition.groupId)?.friendly_name
       || t('settings.PolicyEngineSettings.chooseGroup');
@@ -756,6 +761,7 @@ function parseConditionLiteralValue(condition: UiCondition): string | number | b
   if (isRegexOperator(condition.op)) return condition.value;
   const trimmed = condition.value.trim();
   if (isPathHashesField(condition.field)) {
+    if (condition.op === 'equals' && !trimmed) return [];
     const hashes = parsePathHashList(trimmed);
     if (condition.op === 'contains') {
       if (hashes.length !== 1) {
@@ -775,6 +781,7 @@ function parseConditionLiteralValue(condition: UiCondition): string | number | b
 
 function getLiteralPlaceholder(condition: UiCondition): string {
   if (isPathHashesField(condition.field)) {
+    if (condition.op === 'equals') return t('settings.PolicyEngineSettings.orderedPathPlaceholder');
     if (condition.op === 'contains') {
       return t('settings.PolicyEngineSettings.singleHashEG0x420x0042Or0x000042');
     }
@@ -1022,17 +1029,20 @@ function getRulesForSubmit(): Array<Record<string, unknown>> {
 }
 
 function summarizeCondition(condition: UiCondition): string {
+  if (isPathHashesField(condition.field) && condition.op === 'equals') {
+    return `${fieldLabel(condition.field)} ${operatorLabel(condition.op, condition.field)} ${conditionValueLabel(condition)}`;
+  }
   if (condition.valueSource === 'group') {
-    return t('settings.PolicyEngineSettings.valueValueValueValue', { p0: fieldLabel(condition.field), p1: operatorLabel(condition.op), p2: condition.groupKind, p3: condition.groupId || t('settings.PolicyEngineSettings.unset') });
+    return t('settings.PolicyEngineSettings.valueValueValueValue', { p0: fieldLabel(condition.field), p1: operatorLabel(condition.op, condition.field), p2: condition.groupKind, p3: condition.groupId || t('settings.PolicyEngineSettings.unset') });
   }
   if (isPathHashesField(condition.field)) {
     const count = condition.value
       .split(/[\s,]+/)
       .map((token) => token.trim())
       .filter(Boolean).length;
-    return t('settings.PolicyEngineSettings.hashSummary', { field: fieldLabel(condition.field), operator: operatorLabel(condition.op), count });
+    return t('settings.PolicyEngineSettings.hashSummary', { field: fieldLabel(condition.field), operator: operatorLabel(condition.op, condition.field), count });
   }
-  return t('settings.PolicyEngineSettings.valueValueValue', { p0: fieldLabel(condition.field), p1: operatorLabel(condition.op), p2: condition.value });
+  return t('settings.PolicyEngineSettings.valueValueValue', { p0: fieldLabel(condition.field), p1: operatorLabel(condition.op, condition.field), p2: condition.value });
 }
 
 function summarizeRule(rule: UiRule): string {
@@ -1245,7 +1255,7 @@ function saveRuleModal() {
           throw new UiMessageError(uiMessage('settings.PolicyEngineSettings.selectAGroupForValue', { p0: fieldMessage(cond.field) }));
         }
       } else {
-        if (!cond.value.trim()) {
+        if (!cond.value.trim() && !(isPathHashesField(cond.field) && cond.op === 'equals')) {
           throw new UiMessageError(uiMessage('settings.PolicyEngineSettings.conditionValueIsRequiredForValue', { p0: fieldMessage(cond.field) }));
         }
         parseConditionLiteralValue(cond);
@@ -1921,7 +1931,7 @@ onMounted(loadPolicy);
                 <tr v-for="f in fieldDefinitions" :key="f.value" class="border-t border-stroke-subtle dark:border-stroke/opacity-light">
                   <td class="px-2 py-1.5">{{ f.label }}</td>
                   <td class="px-2 py-1.5" :data-label="t('settings.PolicyEngineSettings.valueTypes')">{{ f.valueTypes.map((value) => t(`settings.PolicyEngineSettings.type_${value}`)).join(', ') }}</td>
-                  <td class="px-2 py-1.5" :data-label="t('settings.PolicyEngineSettings.operators')">{{ f.operators.map(operatorLabel).join(', ') }}</td>
+                  <td class="px-2 py-1.5" :data-label="t('settings.PolicyEngineSettings.operators')">{{ f.operators.map(op => operatorLabel(op, f.value)).join(', ') }}</td>
                   <td class="px-2 py-1.5" :data-label="t('settings.PolicyEngineSettings.groupSources')">{{ f.groupKinds?.map((value) => t(`settings.PolicyEngineSettings.type_${value}`)).join(', ') || t('settings.PolicyEngineSettings.none') }}</td>
                 </tr>
               </tbody>
@@ -1985,7 +1995,7 @@ onMounted(loadPolicy);
                   :id="`policy-condition-toggle-${cond.id}`"
                   type="button"
                   class="condition-summary"
-                  :aria-label="`${t('settings.PolicyEngineSettings.conditionNumber', { count: cIdx + 1 })}: ${fieldLabel(cond.field)} ${compactOperatorLabel(cond.op)} ${conditionValueLabel(cond)} ${conditionUnit(cond.field)}`"
+                  :aria-label="`${t('settings.PolicyEngineSettings.conditionNumber', { count: cIdx + 1 })}: ${fieldLabel(cond.field)} ${compactOperatorLabel(cond.op, cond.field)} ${conditionValueLabel(cond)} ${conditionUnit(cond.field)}`"
                   :aria-expanded="expandedConditionId === cond.id"
                   :aria-controls="`policy-condition-body-${cond.id}`"
                   @click="expandedConditionId = expandedConditionId === cond.id ? null : cond.id"
@@ -1993,7 +2003,7 @@ onMounted(loadPolicy);
                   <span class="condition-index" aria-hidden="true">{{ String(cIdx + 1).padStart(2, '0') }}</span>
                   <span class="condition-summary-copy">
                     <span class="condition-field-name">{{ fieldLabel(cond.field) }}</span>
-                    <span class="condition-sentence">{{ compactOperatorLabel(cond.op) }} <strong>{{ conditionValueLabel(cond) }}<template v-if="conditionUnit(cond.field)"> {{ conditionUnit(cond.field) }}</template></strong></span>
+                    <span class="condition-sentence">{{ compactOperatorLabel(cond.op, cond.field) }} <strong>{{ conditionValueLabel(cond) }}<template v-if="conditionUnit(cond.field)"> {{ conditionUnit(cond.field) }}</template></strong></span>
                   </span>
                   <ChevronDown class="condition-chevron h-4 w-4" :class="{ 'rotate-180': expandedConditionId === cond.id }" aria-hidden="true" />
                 </button>
@@ -2020,7 +2030,7 @@ onMounted(loadPolicy);
                     <div class="condition-control">
                       <label :for="`condition-operator-${cond.id}`">{{ t('settings.PolicyEngineSettings.operator') }}</label>
                       <select :id="`condition-operator-${cond.id}`" v-model="cond.op" :aria-label="t('settings.PolicyEngineSettings.operator')" class="cfg-select">
-                        <option v-for="op in getAllowedOperators(cond.field)" :key="op" :value="op">{{ compactOperatorLabel(op) }}</option>
+                        <option v-for="op in getAllowedOperators(cond.field)" :key="op" :value="op">{{ compactOperatorLabel(op, cond.field) }}</option>
                       </select>
                     </div>
                     <div class="condition-control">
@@ -2047,7 +2057,7 @@ onMounted(loadPolicy);
                     </div>
                   </div>
 
-                  <p v-if="isPathHashesField(cond.field)" class="text-xs text-content-muted">{{ t('settings.PolicyEngineSettings.useHexOnlyAllHashesInOneCondition') }}</p>
+                  <p v-if="isPathHashesField(cond.field)" class="text-xs text-content-muted">{{ t(cond.op === 'equals' ? 'settings.PolicyEngineSettings.orderedPathHint' : 'settings.PolicyEngineSettings.useHexOnlyAllHashesInOneCondition') }}</p>
                   <div v-if="getAllowedValueTypes(cond.field).length > 1 && cond.valueSource !== 'group'" class="condition-control">
                     <label :for="`condition-type-${cond.id}`">{{ t('settings.PolicyEngineSettings.type') }}</label>
                     <select :id="`condition-type-${cond.id}`" v-model="cond.valueType" class="cfg-select" :aria-label="t('settings.PolicyEngineSettings.type')">

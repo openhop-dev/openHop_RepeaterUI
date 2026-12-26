@@ -675,10 +675,14 @@
     "previewExamples": "Matching packets",
     "previewExamplesNote": "Up to five recent matches. Expand a packet to see the recorded values for the conditions that matched. ANY rules stop at the first matching condition.",
     "previewRecorded": "Recorded value",
-    "packetDraftNotice": "Draft only: nothing has been saved or applied. Exact signal and payload values can be very restrictive; remove any conditions you do not need. Up to 32 conditions are included. Hop conditions check membership, not path order. The rule starts disabled with Log only selected.",
+    "packetDraftNotice": "Draft only: nothing has been saved or applied. Exact signal and payload values can be very restrictive; remove any conditions you do not need. Up to 32 conditions are included. The path condition matches the complete received sequence in order, including repeated hops. The rule starts disabled with Log only selected.",
     "packetRuleName": "Rule from packet {id}",
     "createPacketRule": "Create rule from packet",
-    "packetRuleNavigationError": "Could not open the policy editor. Your packet is unchanged; please try again."
+    "packetRuleNavigationError": "Could not open the policy editor. Your packet is unchanged; please try again.",
+    "exactOrderedPath": "Exact ordered path",
+    "emptyOrderedPath": "Empty path (zero hops)",
+    "orderedPathPlaceholder": "0xAA, 0xBB, 0xAA",
+    "orderedPathHint": "Enter every received hop in order, one per line or separated by commas. Order, repeated hashes and total length must match exactly. Leave empty to match a zero-hop path. All hashes must have the same width."
   },
   "RadioFrontendSettings": {
     "femRxGainLna": "FEM RX Gain (LNA)",
