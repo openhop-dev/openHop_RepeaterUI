@@ -682,7 +682,50 @@
     "exactOrderedPath": "Exact ordered path",
     "emptyOrderedPath": "Empty path (zero hops)",
     "orderedPathPlaceholder": "0xAA, 0xBB, 0xAA",
-    "orderedPathHint": "Enter every received hop in order, one per line or separated by commas. Order, repeated hashes and total length must match exactly. Leave empty to match a zero-hop path. All hashes must have the same width."
+    "orderedPathHint": "Enter every received hop in order, one per line or separated by commas. Order, repeated hashes and total length must match exactly. Leave empty to match a zero-hop path. All hashes must have the same width.",
+    "packetRuleGuidance": {
+      "title": "Before creating a rule",
+      "intro": "A packet is a snapshot, not a ready-made channel filter. The draft will copy its available fields so you can remove anything you do not need. This step saves, enables and transmits nothing.",
+      "channelTitle": "A channel hash does not uniquely identify a channel",
+      "channelIdentity": "Channel Hash compares a one-byte channel ID, not a channel name or a prefix of its key. Different channel keys can share that ID. Entering a full key here still compares its derived ID; it does not, by itself, require decryption.",
+      "channelRecommendation": "For Group Text, prefer ALL of the expected Channel Hash and Channel decryptable = Yes, with the intended key available to the policy engine. Decryptable means any available policy key worked. Several loaded keys or reused keys can still match more than one channel.",
+      "back": "Back to packet",
+      "continue": "Review editable draft",
+      "sections": {
+        "keys": {
+          "title": "Decryption has limits",
+          "body": "Configure the intended key in policy channel groups; do not assume keys elsewhere in the app are available to historical preview. Decryption checks currently support Group Text, not Group Data or direct messages. A failed check can mean a missing key or unsupported packet type; it does not prove the packet belongs to an unwanted channel."
+        },
+        "signals": {
+          "title": "Exact RSSI and SNR usually overfit",
+          "body": "Signal measurements change between receptions, even for copies of the same message. An exact signal condition can exclude almost all future packets. Remove it or choose a suitable range if signal strength is really part of your rule. Missing measurements are not invented."
+        },
+        "paths": {
+          "title": "Paths change, and short hop hashes can collide",
+          "body": "Exact ordered path requires the entire received sequence: order, repeated hashes, hash width and hop count. Empty means zero hops. A different route will not match. Contains and Intersects only check membership. Short hop hashes can identify more than one device, so even an exact path is not proof of a device identity."
+        },
+        "payload": {
+          "title": "Copied bytes and names are not a reusable identity",
+          "body": "Exact payload bytes and length can include changing message content, timestamps or encrypted data. The next message may not match. Routing and transport fields can change too. Keep only fields relevant to your goal. A channel sender name is message text, not a verified device identity. Regex searches anywhere unless anchored with ^ and $."
+        },
+        "logic": {
+          "title": "ALL narrows; ANY can broaden the rule",
+          "body": "ALL requires every retained condition. ANY requires only one: a route, signal or packet type alone could then trigger the action. Use ALL when combining a channel ID with a decryption check. Review the logic again after removing conditions."
+        },
+        "priority": {
+          "title": "The first matching rule wins",
+          "body": "Rules run in order. The first matching rule stops evaluation, including Log only and Allow rules, so it can prevent later Drop rules from running. Packets that match no rule use the default action. Check the rule order as well as the new conditions. Allow does not guarantee retransmission; normal routing, duplicate and airtime checks still apply."
+        },
+        "preview": {
+          "title": "History preview is evidence, not a forecast",
+          "body": "Preview tests this rule alone as enabled, ignoring earlier rules. It uses stored packets and current policy keys, includes duplicate and local TX records, and cannot show receptions that were never recorded. Match counts are not counts of unique messages or packets that would actually be dropped. Check skipped records and partial-result notices, and inspect the matching examples."
+        },
+        "apply": {
+          "title": "Review, save and enable deliberately",
+          "body": "The generated rule starts disabled with Log only selected. Save Rule adds it to the settings draft; Save Changes writes the policy. Check the action, engine enable switch, rule enable switch and order before applying. Dropping a packet here does not stop other repeaters forwarding it."
+        }
+      }
+    }
   },
   "RadioFrontendSettings": {
     "femRxGainLna": "FEM RX Gain (LNA)",
