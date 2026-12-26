@@ -59,9 +59,12 @@ describe('Policy engine regex conditions', () => {
       await wrapper.findAll('button').find((b) => b.text() === 'Edit Settings')!.trigger('click');
       await wrapper.findAll('button').find((b) => b.text() === 'Edit')!.trigger('click');
       const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
-      const conditions = dialog.findAll('.policy-conditions-table tbody tr');
+      const conditions = dialog.findAll('.condition-card');
       expect(conditions[0]!.get('button[aria-label="Move condition up"]').attributes('disabled')).toBeDefined();
       expect(conditions[1]!.get('button[aria-label="Move condition down"]').attributes('disabled')).toBeDefined();
+      await conditions[1]!.get('.condition-summary').trigger('click');
+      expect(conditions[0]!.get('.condition-summary').attributes('aria-expanded')).toBe('false');
+      expect(conditions[1]!.get('.condition-summary').attributes('aria-expanded')).toBe('true');
       await conditions[1]!.get('button[aria-label="Move condition up"]').trigger('click');
       expect(dialog.findAll('select[aria-label="Field"]').map((field) => (field.element as HTMLSelectElement).value)).toEqual([
         'payload_hex', 'channel_message_body',
@@ -73,6 +76,92 @@ describe('Policy engine regex conditions', () => {
       expect(updatePolicyDocument.mock.calls[0][0].policy_engine.rules).toEqual([
         { ...rule, if: { all: [...rule.if.all].reverse() } },
       ]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('saves preset, custom numeric, boolean, group and regex values with ANY matching', async () => {
+    const fixtureRule = {
+      ...rule,
+      if: { all: [
+        { field: 'route_type', op: 'equals', value: 1 },
+        { field: 'rssi', op: 'greater_than', value: -120 },
+        { field: 'local_transmission', op: 'equals', value: true },
+        { field: 'channel_hash', op: 'in', value: '@channel_hash_groups.ops' },
+        ...rule.if.all,
+      ] },
+    };
+    getPolicyDocument.mockResolvedValue({
+      success: true,
+      data: { exists: true, policy_engine: { enabled: true, default_action: 'allow', rules: [fixtureRule], objects: {} },
+        groups: { channel_hashes: [{ id: 'ops', friendly_name: 'Operations', entries: [] }], pubkeys: [] } },
+    });
+    const wrapper = mount(PolicyEngineSettings, { attachTo: document.body });
+    try {
+      await flushPromises();
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit Settings')!.trigger('click');
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit')!.trigger('click');
+      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
+      const cards = dialog.findAll('.condition-card');
+      expect(cards[0]!.text()).toContain('Flood');
+      expect(cards[3]!.text()).toContain('Operations');
+      await cards[0]!.get('select[aria-label="Value"]').setValue('2');
+      await cards[0]!.get('.condition-value-link').trigger('click');
+      await cards[0]!.get('input[aria-label="Value"]').setValue('7');
+      // Returning to presets must retain an unrecognised/custom value.
+      await cards[0]!.get('.condition-value-link').trigger('click');
+      expect((cards[0]!.get('select[aria-label="Value"]').element as HTMLSelectElement).value).toBe('7');
+      await cards[1]!.get('.condition-summary').trigger('click');
+      await cards[1]!.get('input[aria-label="Value"]').setValue('-112.5');
+      await cards[2]!.get('.condition-summary').trigger('click');
+      await cards[2]!.get('select[aria-label="Value"]').setValue('false');
+      await dialog.get('button[aria-label="ANY condition (OR)"]').trigger('click');
+      await dialog.get('button[aria-label="Add Condition"]').trigger('click');
+      const addedConditions = dialog.findAll('.condition-card');
+      const added = addedConditions[addedConditions.length - 1]!;
+      await added.get('select[aria-label="Field"]').setValue('channel_hash');
+      await added.get('select[aria-label="Source"]').setValue('group');
+      // The single allowed group kind is implicit; its groups must still be available.
+      expect((added.get('select[aria-label="Group"]').element as HTMLSelectElement).value).toBe('ops');
+      expect((added.get('select[aria-label="Operator"]').element as HTMLSelectElement).value).toBe('in');
+      await dialog.findAll('button').find((b) => b.text() === 'Save Rule')!.trigger('click');
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      await wrapper.findAll('button').find((b) => b.text() === 'Save Changes')!.trigger('click');
+      await flushPromises();
+      expect(updatePolicyDocument.mock.calls[0][0].policy_engine.rules[0]).toEqual({
+        ...rule,
+        if: { any: [
+          { field: 'route_type', op: 'equals', value: 7 },
+          { field: 'rssi', op: 'greater_than', value: -112.5 },
+          { field: 'local_transmission', op: 'equals', value: false },
+          fixtureRule.if.all[3],
+          ...rule.if.all,
+          { field: 'channel_hash', op: 'in', value: '@channel_hash_groups.ops' },
+        ] },
+      });
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('reopens and focuses an invalid collapsed condition without saving it', async () => {
+    const wrapper = mount(PolicyEngineSettings, { attachTo: document.body });
+    try {
+      await flushPromises();
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit Settings')!.trigger('click');
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit')!.trigger('click');
+      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
+      const cards = dialog.findAll('.condition-card');
+      await cards[0]!.get('input[aria-label="Value"]').setValue('');
+      await cards[1]!.get('.condition-summary').trigger('click');
+      await dialog.findAll('button').find((b) => b.text() === 'Save Rule')!.trigger('click');
+      await flushPromises();
+      expect(dialog.get('[role="alert"]').text()).toContain('Channel Message Body');
+      expect(cards[0]!.get('.condition-summary').attributes('aria-expanded')).toBe('true');
+      expect(cards[1]!.get('.condition-summary').attributes('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(cards[0]!.get('input[aria-label="Value"]').element);
+      expect(updatePolicyDocument).not.toHaveBeenCalled();
     } finally {
       wrapper.unmount();
     }
@@ -90,7 +179,7 @@ describe('Policy engine regex conditions', () => {
       expect(document.activeElement?.id).toBe('policy-rule-title');
       const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
       await dialog.get('#policy-rule-name').setValue('Unsaved draft');
-      await dialog.findAll('button').find((b) => b.text() === 'Add Condition')!.trigger('click');
+      await dialog.get('button[aria-label="Add Condition"]').trigger('click');
       await dialog.trigger('keydown', { key: 'Escape' });
       await flushPromises();
       expect(document.querySelector('[role="dialog"]')).toBeNull();
