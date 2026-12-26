@@ -49,5 +49,56 @@ describe('Policy engine regex conditions', () => {
     await vm.$.setupState.savePolicy();
     expect(updatePolicyDocument).toHaveBeenCalledTimes(1);
     expect(updatePolicyDocument.mock.calls[0][0].policy_engine.rules).toEqual([rule]);
+    wrapper.unmount();
+  });
+
+  it('reorders conditions with labelled buttons and preserves regex values when saved', async () => {
+    const wrapper = mount(PolicyEngineSettings, { attachTo: document.body });
+    try {
+      await flushPromises();
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit Settings')!.trigger('click');
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit')!.trigger('click');
+      const dialog = wrapper.get('[role="dialog"]');
+      const conditions = dialog.findAll('.policy-conditions-table tbody tr');
+      expect(conditions[0]!.get('button[aria-label="Move condition up"]').attributes('disabled')).toBeDefined();
+      expect(conditions[1]!.get('button[aria-label="Move condition down"]').attributes('disabled')).toBeDefined();
+      await conditions[1]!.get('button[aria-label="Move condition up"]').trigger('click');
+      expect(dialog.findAll('select[aria-label="Field"]').map((field) => (field.element as HTMLSelectElement).value)).toEqual([
+        'payload_hex', 'channel_message_body',
+      ]);
+      await dialog.findAll('button').find((b) => b.text() === 'Save Rule')!.trigger('click');
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+      await wrapper.findAll('button').find((b) => b.text() === 'Save Changes')!.trigger('click');
+      await flushPromises();
+      expect(updatePolicyDocument.mock.calls[0][0].policy_engine.rules).toEqual([
+        { ...rule, if: { all: [...rule.if.all].reverse() } },
+      ]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('closes a draft with Escape, restores focus and leaves the saved policy alone', async () => {
+    const wrapper = mount(PolicyEngineSettings, { attachTo: document.body });
+    try {
+      await flushPromises();
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit Settings')!.trigger('click');
+      const editButton = wrapper.findAll('button').find((b) => b.text() === 'Edit')!;
+      (editButton.element as HTMLButtonElement).focus();
+      await editButton.trigger('click');
+      await flushPromises();
+      expect(document.activeElement?.id).toBe('policy-rule-title');
+      const dialog = wrapper.get('[role="dialog"]');
+      await dialog.get('#policy-rule-name').setValue('Unsaved draft');
+      await dialog.findAll('button').find((b) => b.text() === 'Add Condition')!.trigger('click');
+      await dialog.trigger('keydown', { key: 'Escape' });
+      await flushPromises();
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+      expect(document.activeElement).toBe(editButton.element);
+      expect(wrapper.text()).not.toContain('Unsaved draft');
+      expect(updatePolicyDocument).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+    }
   });
 });
