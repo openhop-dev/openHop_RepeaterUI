@@ -671,7 +671,14 @@
     "previewStored": "{total} stored records in this period.",
     "previewSkipped": "{count} stored record could not be evaluated. | {count} stored records could not be evaluated.",
     "previewPartial": "Partial result: only the {count} most recent records were scanned. Try a shorter period.",
-    "previewRegexTimeout": "Partial result: a regex search timed out. Its packet is excluded from the match counts."
+    "previewRegexTimeout": "Partial result: a regex search timed out. Its packet is excluded from the match counts.",
+    "previewExamples": "Matching packets",
+    "previewExamplesNote": "Up to five recent matches. Expand a packet to see the recorded values for the conditions that matched. ANY rules stop at the first matching condition.",
+    "previewRecorded": "Recorded value",
+    "packetDraftNotice": "Draft only: nothing has been saved or applied. Exact signal and payload values can be very restrictive; remove any conditions you do not need. Up to 32 conditions are included. Hop conditions check membership, not path order. The rule starts disabled with Log only selected.",
+    "packetRuleName": "Rule from packet {id}",
+    "createPacketRule": "Create rule from packet",
+    "packetRuleNavigationError": "Could not open the policy editor. Your packet is unchanged; please try again."
   },
   "RadioFrontendSettings": {
     "femRxGainLna": "FEM RX Gain (LNA)",

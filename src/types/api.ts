@@ -706,7 +706,20 @@ export interface PolicyValidationResult {
 }
 
 
+export interface PolicyPreviewSample {
+  id: number;
+  timestamp: number;
+  packet_hash: string | null;
+  type: number;
+  route: number;
+  rssi: number | null;
+  snr: number | null;
+  path: string[];
+  conditions: Array<{ index: number; actual: string | number | boolean | string[] | null; truncated: boolean }>;
+}
+
 export interface PolicyPreviewResult {
+  samples?: PolicyPreviewSample[];
   start_time: number;
   end_time: number;
   total: number;

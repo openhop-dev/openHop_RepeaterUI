@@ -11,6 +11,7 @@ vi.mock('@/utils/api', () => ({
   default: { getPolicyDocument, updatePolicyDocument, previewPolicyRule, validatePolicyDocument: vi.fn() },
 }));
 
+import { buildPacketPolicyRule, pendingPacketRule } from '@/utils/packetPolicyDraft';
 import PolicyEngineSettings from '@/components/configuration/PolicyEngineSettings.vue';
 
 const rule = {
@@ -29,6 +30,7 @@ const rule = {
 
 describe('Policy engine regex conditions', () => {
   beforeEach(() => {
+    pendingPacketRule.value = null;
     getPolicyDocument.mockReset().mockResolvedValue({
       success: true,
       data: {
@@ -39,6 +41,99 @@ describe('Policy engine regex conditions', () => {
     });
     previewPolicyRule.mockReset().mockResolvedValue({ success: true, data: { start_time: 1, end_time: 3601, total: 3, scanned: 3, checked: 2, matched: 1, skipped: 1, limited: false, limit_reason: null } });
     updatePolicyDocument.mockReset().mockResolvedValue({ success: true, data: {} });
+  });
+
+  it('shows recorded matching values alongside the matching draft conditions', async () => {
+    previewPolicyRule.mockResolvedValueOnce({ success: true, data: {
+      total: 1, scanned: 1, checked: 1, matched: 1, skipped: 0, limited: false,
+      samples: [{ id: 17, timestamp: 1800000000, packet_hash: 'aabb', type: 5, route: 1,
+        rssi: -100, snr: 5, path: ['01', '02'],
+        conditions: [{ index: 0, actual: 'hello @a.b world', truncated: false }] }],
+    } });
+    const wrapper = mount(PolicyEngineSettings, { attachTo: document.body });
+    try {
+      await flushPromises();
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit Settings')!.trigger('click');
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit')!.trigger('click');
+      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
+      await dialog.get('button[aria-label="Preview rule"]').trigger('click');
+      await flushPromises();
+      const sample = dialog.get('[data-testid="policy-preview-sample"]');
+      expect(sample.text()).toContain('hello @a.b world');
+      expect(sample.text()).toContain('Matches Regex @a.b');
+      expect(sample.text()).toContain('01 → 02');
+      expect(sample.text()).not.toContain('Not Matches Regex');
+      expect(updatePolicyDocument).not.toHaveBeenCalled();
+    } finally { wrapper.unmount(); }
+  });
+
+  it('builds a disabled, editable packet draft using original hops and exact recorded values', async () => {
+    const packet = { type: 5, route: 1, payload: '11AABB', rssi: -100, snr: 0,
+      original_path: ['01', '0203'], forwarded_path: ['01', '0203', 'ff'] };
+    // Invalid/mixed-width paths must never produce misleading hop conditions.
+    expect(JSON.stringify(buildPacketPolicyRule(packet, 'Packet rule'))).not.toContain('hop_count');
+    packet.original_path = ['01', '02'];
+    const draft = buildPacketPolicyRule(packet, 'Packet rule');
+    expect(draft).toMatchObject({ enabled: false, then: { action: 'log_only' }, if: { all: [
+      { field: 'payload_type', op: 'equals', value: 5 },
+      { field: 'route_type', op: 'equals', value: 1 },
+      { field: 'payload_hex', op: 'equals', value: '11aabb' },
+      { field: 'payload_length', op: 'equals', value: 3 },
+      { field: 'channel_hash', op: 'equals', value: '0x11' },
+      { field: 'rssi', op: 'equals', value: -100 },
+      { field: 'snr', op: 'equals', value: 0 },
+      { field: 'hop_count', op: 'equals', value: 2 },
+      { field: 'path_hash_size', op: 'equals', value: 1 },
+      { field: 'path_hashes', op: 'contains', value: '01' },
+      { field: 'path_hashes', op: 'contains', value: '02' },
+    ] } });
+    pendingPacketRule.value = draft;
+    const wrapper = mount(PolicyEngineSettings, { attachTo: document.body });
+    try {
+      await flushPromises();
+      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
+      expect(dialog.get('#policy-rule-name').element).toHaveProperty('value', 'Packet rule');
+      expect(dialog.findAll('.condition-card')).toHaveLength(11);
+      expect(dialog.text()).toContain('Exact signal and payload values');
+      expect(pendingPacketRule.value).toBeNull();
+      await dialog.findAll('.condition-remove')[0]!.trigger('click');
+      expect(dialog.findAll('.condition-card')).toHaveLength(10);
+      await dialog.findAll('button').find((b) => b.text() === 'Cancel')!.trigger('click');
+      expect(updatePolicyDocument).not.toHaveBeenCalled();
+      expect(wrapper.text()).not.toContain('Packet rule');
+    } finally { wrapper.unmount(); }
+  });
+
+  it('decodes transport words as little endian and preserves fixed-width legacy original hops', () => {
+    const draft = buildPacketPolicyRule({ type: 5, route: 0, raw_packet: '143412cdab0011',
+      payload: '11', original_path: JSON.stringify(JSON.stringify(['0001', 'aabb'])) }, 'Transport');
+    expect(draft.if.all).toEqual(expect.arrayContaining([
+      { field: 'transport_code_0', op: 'equals', value: 0x1234 },
+      { field: 'transport_code_1', op: 'equals', value: 0xabcd },
+      { field: 'path_hash_size', op: 'equals', value: 2 },
+      { field: 'path_hashes', op: 'contains', value: '0001' },
+    ]));
+    const zero = buildPacketPolicyRule({ type: 3, route: 2, original_path: [], rssi: 0, snr: 0,
+      payload_length: 4 }, 'Zero-hop');
+    expect(zero.if.all).toEqual(expect.arrayContaining([
+      { field: 'hop_count', op: 'equals', value: 0 },
+      { field: 'payload_length', op: 'equals', value: 4 },
+      { field: 'snr', op: 'equals', value: 0 },
+    ]));
+    expect(zero.if.all.some(c => c.field === 'path_hash_size')).toBe(false);
+  });
+
+  it('omits unknown historical fields and caps packet drafts to preview limits', () => {
+    const draft = buildPacketPolicyRule({ type: 2, route: 1, transmitted: true,
+      payload: 'not hex', rssi: null, snr: null, original_path: null,
+      forwarded_path: ['aa', 'bb'], mode: 'repeater' }, 'Draft');
+    expect(draft.if.all).toEqual([
+      { field: 'payload_type', op: 'equals', value: 2 },
+      { field: 'route_type', op: 'equals', value: 1 },
+    ]);
+    const many = buildPacketPolicyRule({ type: 5, route: 1,
+      original_path: Array.from({ length: 63 }, (_, i) => i.toString(16).padStart(2, '0')) }, 'Draft');
+    expect(many.if.all.length).toBeLessThanOrEqual(32);
   });
 
   it('previews the unsaved rule and selected period without saving it', async () => {

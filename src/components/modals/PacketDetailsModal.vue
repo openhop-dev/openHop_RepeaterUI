@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
+import { buildPacketPolicyRule, pendingPacketRule } from '@/utils/packetPolicyDraft';
 import { computed, ref, watch } from 'vue';
 import { useSignalQuality } from '@/composables/useSignalQuality';
 import SignalBars from '@/components/ui/SignalBars.vue';
 import ApiService from '@/utils/api';
 defineOptions({ name: 'PacketDetailsModal' });
 const { t } = useI18n();
+const router = useRouter();
 
 const { getSignalQuality } = useSignalQuality();
 
@@ -59,6 +62,29 @@ const emit = defineEmits<{
   previous: [];
   next: [];
 }>();
+
+const creatingRule = ref(false);
+const ruleNavigationError = ref(false);
+async function createPacketRule() {
+  if (!props.packet || creatingRule.value) return;
+  const draft = buildPacketPolicyRule(props.packet, t('settings.PolicyEngineSettings.packetRuleName', {
+    id: props.packet.id ?? props.packet.packet_hash.slice(0, 8),
+  }));
+  creatingRule.value = true;
+  ruleNavigationError.value = false;
+  pendingPacketRule.value = draft;
+  try {
+    const failure = await router.push({ name: 'configuration', query: { tab: 'policy-engine' } });
+    if (failure) throw failure;
+    emit('close');
+  } catch {
+    if (pendingPacketRule.value === draft) pendingPacketRule.value = null;
+    ruleNavigationError.value = true;
+  } finally {
+    creatingRule.value = false;
+  }
+}
+watch(() => props.packet, () => { ruleNavigationError.value = false; });
 
 // Toggle for showing binary values
 const showBinaryValues = ref(false);
@@ -1513,6 +1539,8 @@ watch(
                 </div>
               </div>
               <div class="w-full sm:w-auto flex flex-wrap items-center justify-between sm:justify-end gap-2 pt-1 sm:pt-0 ui-dialog-actions">
+                <button type="button" data-action="packet-rule" class="cfg-btn-secondary min-h-11 text-xs max-w-full" :disabled="creatingRule" @click="createPacketRule">{{ t('settings.PolicyEngineSettings.createPacketRule') }}</button>
+                <p v-if="ruleNavigationError" role="alert" class="text-xs text-accent-red">{{ t('settings.PolicyEngineSettings.packetRuleNavigationError') }}</p>
                 <div v-if="showPacketNavigation" class="packet-navigation flex items-center gap-2">
                   <div
                     class="flex items-center rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium overflow-hidden bg-background-mute dark:bg-white/opacity-subtle"

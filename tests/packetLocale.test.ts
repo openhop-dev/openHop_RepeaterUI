@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { nextTick } from 'vue';
+import { createRouter, createMemoryHistory } from 'vue-router';
+import { pendingPacketRule } from '@/utils/packetPolicyDraft';
 import { setLocale } from '@/i18n';
 import ApiService from '@/utils/api';
 import { usePacketStore } from '@/stores/packets';
@@ -54,6 +56,7 @@ function modal(extra = {}) {
   );
 }
 beforeEach(() => {
+  pendingPacketRule.value = null;
   localStorage.clear();
   setActivePinia(createPinia());
   usePacketStore().recentPackets = [{ ...sample }];
@@ -69,6 +72,32 @@ afterEach(() => {
 });
 
 describe('packet view localization', () => {
+  it.each([false, true])('opens an unsaved packet rule only after successful navigation (blocked: %s)', async (blocked) => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/packets', component: { template: '<div />' } },
+      { path: '/configuration', name: 'configuration', component: { template: '<div />' } },
+    ] });
+    await router.push('/packets');
+    if (blocked) router.beforeEach(() => false);
+    const post = vi.spyOn(ApiService, 'post');
+    const view = keep(mount(PacketDetailsModal, { props: { packet: sample, isOpen: true },
+      global: { plugins: [router], stubs: { Teleport: true } } }));
+    await view.get('button[data-action="packet-rule"]').trigger('click');
+    await flushPromises();
+    expect(post).not.toHaveBeenCalled();
+    if (blocked) {
+      expect(router.currentRoute.value.path).toBe('/packets');
+      expect(pendingPacketRule.value).toBeNull();
+      expect(view.emitted('close')).toBeUndefined();
+      expect(view.text()).toContain('Could not open the policy editor');
+    } else {
+      expect(router.currentRoute.value.fullPath).toBe('/configuration?tab=policy-engine');
+      expect(pendingPacketRule.value).toMatchObject({ name: 'Rule from packet 1', enabled: false });
+      expect(view.emitted('close')).toHaveLength(1);
+      expect(JSON.stringify(localStorage)).not.toContain(sample.payload);
+    }
+  });
+
   it.each(['en', 'de'] as const)('keeps browser timestamp formatting with %s interface labels', (language) => {
     setLocale(language);
     const date = new Date(sample.timestamp * 1000);

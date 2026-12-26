@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ChevronDown, GripVertical, LoaderCircle, Play, Plus
 import { useUiMessageRef, uiMessage, UiMessageError, type ScreenMessage } from '@/composables/useScreenMessages';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import ApiService from '@/utils/api';
+import { pendingPacketRule } from '@/utils/packetPolicyDraft';
 import type {
   PolicyDocumentData,
   PolicyPreviewResult,
@@ -127,6 +128,7 @@ const uiRules = ref<UiRule[]>([]);
 const validationInfo = useUiMessageRef(t, null);
 
 const showRuleModal = ref(false);
+const packetDraftNotice = ref(false);
 const ruleModalRef = ref<HTMLElement | null>(null);
 const ruleModalHeadingRef = ref<HTMLElement | null>(null);
 useDialogFocus(showRuleModal, ruleModalRef, closeRuleModal, ruleModalHeadingRef);
@@ -160,6 +162,26 @@ function previewSignature() {
 
 function previewNumber(value: number): string {
   return new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(value);
+}
+
+function previewConditionLabel(index: number): string {
+  const condition = ruleDraft.value?.conditions[index];
+  return condition ? `${fieldLabel(condition.field)} ${operatorLabel(condition.op)} ${conditionValueLabel(condition)}` : '—';
+}
+
+function previewPacketLabel(field: string, value: number): string {
+  return conditionValueOptions({ ...makeCondition(0), field }).find(option => option.value === String(value))?.label || String(value);
+}
+
+function previewActualLabel(index: number, actual: unknown): string {
+  const condition = ruleDraft.value?.conditions[index];
+  if (Array.isArray(actual)) return actual.join(' → ');
+  if (actual == null) return '—';
+  if (condition?.field === 'channel_hash' && typeof actual === 'number') {
+    return `0x${actual.toString(16).padStart(2, '0').toUpperCase()} (${actual})`;
+  }
+  const preset = condition && conditionValueOptions(condition).find(option => option.value === String(actual));
+  return preset ? `${preset.label} (${actual})` : `${actual}${condition ? ` ${conditionUnit(condition.field)}`.trimEnd() : ''}`;
 }
 
 async function previewRule() {
@@ -1033,6 +1055,7 @@ function actionBadgeClasses(action: PolicyAction): string {
 }
 
 function openAddRuleModal() {
+  packetDraftNotice.value = false;
   resetPreview();
   editingRuleIndex.value = null;
   ruleDraft.value = makeRule(nextRuleId());
@@ -1043,6 +1066,7 @@ function openAddRuleModal() {
 }
 
 function openEditRuleModal(index: number) {
+  packetDraftNotice.value = false;
   resetPreview();
   const existing = uiRules.value[index];
   if (!existing) return;
@@ -1054,9 +1078,21 @@ function openEditRuleModal(index: number) {
   showRuleModal.value = true;
 }
 
+function openPendingPacketRule() {
+  if (loading.value || error.value || !pendingPacketRule.value || showRuleModal.value) return;
+  startEditing();
+  openAddRuleModal();
+  ruleDraft.value = ruleToUi({ ...pendingPacketRule.value, id: nextRuleId() }, uiRules.value.length);
+  expandedConditionId.value = ruleDraft.value.conditions[0]?.id ?? null;
+  packetDraftNotice.value = true;
+  pendingPacketRule.value = null;
+}
+watch([pendingPacketRule, loading], openPendingPacketRule, { flush: 'post' });
+
 function closeRuleModal() {
   resetPreview();
   showRuleModal.value = false;
+  packetDraftNotice.value = false;
   ruleDraft.value = null;
   expandedConditionId.value = null;
   customValueConditions.value.clear();
@@ -1897,6 +1933,7 @@ onMounted(loadPolicy);
           {{ ruleModalError }}
         </div>
 
+        <p v-if="packetDraftNotice" class="policy-preview-note rounded-xl border border-primary/30 bg-primary/5 p-3" role="note">{{ t('settings.PolicyEngineSettings.packetDraftNotice') }}</p>
         <div class="policy-rule-details">
           <div class="condition-control">
             <label for="policy-rule-name">{{ t('settings.PolicyEngineSettings.ruleName') }}</label>
@@ -2049,6 +2086,20 @@ onMounted(loadPolicy);
               <p>{{ t('settings.PolicyEngineSettings.previewChecked', { count: previewNumber(previewResult.checked), percent: previewNumber(previewResult.checked ? previewResult.matched / previewResult.checked * 100 : 0) }) }}</p>
               <p class="policy-preview-note">{{ t('settings.PolicyEngineSettings.previewStored', { total: previewNumber(previewResult.total) }) }}</p>
               <p v-if="previewResult.skipped" class="text-xs text-accent-amber">{{ t('settings.PolicyEngineSettings.previewSkipped', { count: previewNumber(previewResult.skipped) }, previewResult.skipped) }}</p>
+              <div v-if="previewResult.samples?.length" class="policy-preview-samples">
+                <h5>{{ t('settings.PolicyEngineSettings.previewExamples') }}</h5>
+                <p class="policy-preview-note">{{ t('settings.PolicyEngineSettings.previewExamplesNote') }}</p>
+                <details v-for="sample in previewResult.samples" :key="sample.id" class="policy-preview-sample" data-testid="policy-preview-sample">
+                  <summary><span>#{{ sample.id }} · {{ new Date(sample.timestamp * 1000).toLocaleString() }}</span><span>{{ previewPacketLabel('payload_type', sample.type) }} · {{ previewPacketLabel('route_type', sample.route) }}</span><span>{{ sample.rssi ?? '—' }} dBm · {{ sample.snr ?? '—' }} dB</span></summary>
+                  <p class="policy-preview-note break-all">{{ t('settings.PolicyEngineSettings.pathHashes') }}: {{ sample.path.length ? sample.path.join(' → ') : t('packets.none') }}</p>
+                  <ul>
+                    <li v-for="check in sample.conditions" :key="check.index">
+                      <strong>{{ previewConditionLabel(check.index) }}</strong>
+                      <span>{{ t('settings.PolicyEngineSettings.previewRecorded') }}: <code>{{ previewActualLabel(check.index, check.actual) }}{{ check.truncated ? '…' : '' }}</code></span>
+                    </li>
+                  </ul>
+                </details>
+              </div>
               <p v-if="previewResult.limited" class="text-xs text-accent-amber">{{ t(previewResult.limit_reason === 'regex_timeout' ? 'settings.PolicyEngineSettings.previewRegexTimeout' : 'settings.PolicyEngineSettings.previewPartial', { count: previewNumber(previewResult.scanned) }) }}</p>
             </div>
           </section>
@@ -2100,6 +2151,14 @@ onMounted(loadPolicy);
   min-height: 2.75rem;
 }
 .policy-preview-controls svg { flex-shrink: 0; }
+.policy-preview-samples { display: grid; gap: .75rem; min-width: 0; }
+.policy-preview-samples h5 { font-weight: 600; }
+.policy-preview-sample { border: 1px solid var(--color-stroke-subtle); border-radius: .75rem; padding: .75rem; min-width: 0; }
+.policy-preview-sample summary { cursor: pointer; min-height: 44px; overflow-wrap: anywhere; }
+.policy-preview-sample summary span { display: block; }
+.policy-preview-sample ul { display: grid; gap: .75rem; margin-top: .75rem; }
+.policy-preview-sample li { display: grid; gap: .25rem; font-size: .8rem; overflow-wrap: anywhere; }
+.policy-preview-sample code { white-space: pre-wrap; }
 .policy-preview-result {
   display: grid;
   gap: 0.375rem;

@@ -671,7 +671,14 @@
     "previewStored": "{total} gespeicherte Datensätze in diesem Zeitraum.",
     "previewSkipped": "{count} gespeicherter Datensatz konnte nicht ausgewertet werden. | {count} gespeicherte Datensätze konnten nicht ausgewertet werden.",
     "previewPartial": "Teilergebnis: Nur die letzten {count} Datensätze wurden geprüft. Bitte einen kürzeren Zeitraum wählen.",
-    "previewRegexTimeout": "Teilergebnis: Die Zeitgrenze einer Regex-Suche wurde erreicht. Das betroffene Paket zählt nicht zum Ergebnis."
+    "previewRegexTimeout": "Teilergebnis: Die Zeitgrenze einer Regex-Suche wurde erreicht. Das betroffene Paket zählt nicht zum Ergebnis.",
+    "previewExamples": "Passende Pakete",
+    "previewExamplesNote": "Bis zu fünf aktuelle Treffer. Klappe ein Paket auf, um die gespeicherten Werte der passenden Bedingungen zu sehen. ODER-Regeln stoppen bei der ersten passenden Bedingung.",
+    "previewRecorded": "Gespeicherter Wert",
+    "packetDraftNotice": "Nur ein Entwurf: Es wurde nichts gespeichert oder angewendet. Exakte Signal- und Nutzdatenwerte können sehr einschränkend sein. Entferne nicht benötigte Bedingungen. Bis zu 32 Bedingungen werden übernommen. Hop-Bedingungen prüfen das Vorkommen, nicht die Reihenfolge. Die Regel ist zunächst deaktiviert und auf „Nur protokollieren“ gesetzt.",
+    "packetRuleName": "Regel aus Paket {id}",
+    "createPacketRule": "Regel aus Paket erstellen",
+    "packetRuleNavigationError": "Der Regeleditor konnte nicht geöffnet werden. Das Paket bleibt unverändert. Bitte erneut versuchen."
   },
   "RadioFrontendSettings": {
     "femRxGainLna": "FEM-RX-Verstärkung (LNA)",

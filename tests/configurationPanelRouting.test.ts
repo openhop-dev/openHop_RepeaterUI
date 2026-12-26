@@ -16,6 +16,8 @@ const fixtures = vi.hoisted(() => ({
     fetchStats: vi.fn(),
   },
   preferredTab: 'radio',
+  policyEditing: false,
+  policyLeave: vi.fn(),
 }));
 
 vi.mock('@/utils/api', () => ({
@@ -76,7 +78,12 @@ vi.mock('@/components/configuration/LetsMeshSettings.vue', () => ({ default: stu
 vi.mock('@/components/configuration/BackupRestore.vue', () => ({ default: stubComponent }));
 vi.mock('@/components/configuration/DatabaseManagement.vue', () => ({ default: stubComponent }));
 vi.mock('@/components/configuration/MemoryDebug.vue', () => ({ default: stubComponent }));
-vi.mock('@/components/configuration/PolicyEngineSettings.vue', () => ({ default: stubComponent }));
+vi.mock('@/components/configuration/PolicyEngineSettings.vue', () => ({ default: {
+  template: '<div />',
+  setup(_props: unknown, { expose }: { expose: (value: unknown) => void }) {
+    expose({ get isEditing() { return fixtures.policyEditing; }, requestLeave: fixtures.policyLeave });
+  },
+} }));
 vi.mock('@/components/ui/Spinner.vue', () => ({ default: stubComponent }));
 
 // ── Tests ──────────────────────────────────────────────────────────────────────
@@ -90,6 +97,7 @@ beforeEach(() => {
     fetchStats: vi.fn(),
   });
   fixtures.preferredTab = 'radio';
+  fixtures.policyEditing = false;
   vi.mocked(ApiServiceDefault.get).mockImplementation(async (path) => ({
     success: true,
     data:
@@ -133,6 +141,17 @@ async function makeWrapper(path = '/configuration', query: Record<string, string
 }
 
 describe('MCP configuration visibility', () => {
+  it('protects a packet rule draft when switching configuration tabs', async () => {
+    const { wrapper, router } = await makeWrapper('/configuration', { tab: 'policy-engine' });
+    try {
+      fixtures.policyEditing = true;
+      fixtures.policyLeave.mockImplementation((_proceed, cancel) => cancel());
+      await router.push('/configuration?tab=radio');
+      expect(fixtures.policyLeave).toHaveBeenCalledOnce();
+      expect(router.currentRoute.value.query.tab).toBe('policy-engine');
+    } finally { wrapper.unmount(); }
+  });
+
   it.each([undefined, {}, { enabled: false }, { enabled: 'true' }])(
     'does not open a disabled MCP panel via a direct query (%j)',
     async (mcp) => {
