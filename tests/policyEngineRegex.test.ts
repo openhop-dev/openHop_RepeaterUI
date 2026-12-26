@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 
-const { getPolicyDocument, updatePolicyDocument } = vi.hoisted(() => ({
+const { getPolicyDocument, updatePolicyDocument, previewPolicyRule } = vi.hoisted(() => ({
   getPolicyDocument: vi.fn(),
   updatePolicyDocument: vi.fn(),
+  previewPolicyRule: vi.fn(),
 }));
 
 vi.mock('@/utils/api', () => ({
-  default: { getPolicyDocument, updatePolicyDocument, validatePolicyDocument: vi.fn() },
+  default: { getPolicyDocument, updatePolicyDocument, previewPolicyRule, validatePolicyDocument: vi.fn() },
 }));
 
 import PolicyEngineSettings from '@/components/configuration/PolicyEngineSettings.vue';
@@ -36,7 +37,63 @@ describe('Policy engine regex conditions', () => {
         groups: { channel_hashes: [], pubkeys: [] },
       },
     });
+    previewPolicyRule.mockReset().mockResolvedValue({ success: true, data: { start_time: 1, end_time: 3601, total: 3, scanned: 3, checked: 2, matched: 1, skipped: 1, limited: false, limit_reason: null } });
     updatePolicyDocument.mockReset().mockResolvedValue({ success: true, data: {} });
+  });
+
+  it('previews the unsaved rule and selected period without saving it', async () => {
+    const wrapper = mount(PolicyEngineSettings, { attachTo: document.body });
+    try {
+      await flushPromises();
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit Settings')!.trigger('click');
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit')!.trigger('click');
+      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
+      await dialog.get('#policy-preview-hours').setValue('2');
+      await dialog.get('button[aria-label="Preview rule"]').trigger('click');
+      await flushPromises();
+      expect(previewPolicyRule).toHaveBeenCalledWith(expect.objectContaining({ rule, hours: 2 }));
+      expect(dialog.get('[data-testid="policy-preview-result"]').text()).toContain('50');
+      expect(dialog.get('[data-testid="policy-preview-result"]').text()).toContain('1 stored record');
+      expect(updatePolicyDocument).not.toHaveBeenCalled();
+      await dialog.get('#policy-rule-name').setValue('Changed after preview');
+      expect(dialog.find('[data-testid="policy-preview-result"]').exists()).toBe(false);
+    } finally { wrapper.unmount(); }
+  });
+
+  it('discards a response when its draft changed while the preview was running', async () => {
+    let finish!: (value: unknown) => void;
+    previewPolicyRule.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const wrapper = mount(PolicyEngineSettings, { attachTo: document.body });
+    try {
+      await flushPromises();
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit Settings')!.trigger('click');
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit')!.trigger('click');
+      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
+      await dialog.get('button[aria-label="Preview rule"]').trigger('click');
+      await dialog.get('#policy-rule-name').setValue('Changed while checking');
+      finish({ success: true, data: { total: 1, scanned: 1, checked: 1, matched: 1, skipped: 0, limited: false } });
+      await flushPromises();
+      expect(dialog.find('[data-testid="policy-preview-result"]').exists()).toBe(false);
+      expect(updatePolicyDocument).not.toHaveBeenCalled();
+    } finally { wrapper.unmount(); }
+  });
+
+  it('labels partial results and prevents preview of unrecorded fields', async () => {
+    previewPolicyRule.mockResolvedValueOnce({ success: true, data: { total: 50, scanned: 1, checked: 0, matched: 0, skipped: 1, limited: true, limit_reason: 'regex_timeout' } });
+    const wrapper = mount(PolicyEngineSettings, { attachTo: document.body });
+    try {
+      await flushPromises();
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit Settings')!.trigger('click');
+      await wrapper.findAll('button').find((b) => b.text() === 'Edit')!.trigger('click');
+      const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
+      await dialog.get('button[aria-label="Preview rule"]').trigger('click');
+      await flushPromises();
+      expect(dialog.get('[data-testid="policy-preview-result"]').text()).toContain('Partial result');
+      expect(dialog.get('[data-testid="policy-preview-result"]').text()).not.toContain('NaN');
+      await dialog.findAll('select[aria-label="Field"]')[0]!.setValue('mode');
+      expect(dialog.get('button[aria-label="Preview rule"]').attributes('disabled')).toBeDefined();
+      expect(dialog.find('[data-testid="policy-preview-result"]').exists()).toBe(false);
+    } finally { wrapper.unmount(); }
   });
 
   it('shows and saves regex rules unchanged', async () => {

@@ -4302,6 +4302,56 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         ...params,
       }),
   };
+  policyPreview = {
+    /**
+     * @description Read-only historical replay of one rule, treated as enabled and evaluated alone using the supplied groups or current saved groups. Does not save or apply policy. Includes stored duplicate and TX records. Uses a bounded read-only snapshot, at most 20000 recent records and a 3-second evaluation budget. Partial results are explicitly marked. Mode and local_transmission were not historically recorded.
+     *
+     * @tags Network Policy
+     * @name PolicyPreviewCreate
+     * @summary Preview one draft rule against stored packets
+     * @request POST:/policy_preview
+     * @secure
+     */
+    policyPreviewCreate: (
+      data: {
+        rule: Record<string, any>;
+        /**
+         * @min 0.25
+         * @max 168
+         */
+        hours: number;
+        objects?: Record<string, any>;
+        groups?: Record<string, any>;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          success?: boolean;
+          data?: {
+            start_time: number;
+            end_time: number;
+            total: number;
+            scanned: number;
+            checked: number;
+            matched: number;
+            skipped: number;
+            limited: boolean;
+            limit_reason: 'row_limit' | 'time_limit' | 'regex_timeout' | null;
+          };
+        },
+        any
+      >({
+        path: `/policy_preview`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+  };
+
   policyGroups = {
     /**
      * @description List named channel hash and pubkey groups.

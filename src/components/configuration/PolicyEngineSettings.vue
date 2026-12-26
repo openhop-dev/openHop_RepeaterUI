@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { ArrowDown, ArrowUp, ChevronDown, GripVertical, Plus, Trash2 } from '@lucide/vue';
+import { ArrowDown, ArrowUp, ChevronDown, GripVertical, LoaderCircle, Play, Plus, Trash2 } from '@lucide/vue';
 import { useUiMessageRef, uiMessage, UiMessageError, type ScreenMessage } from '@/composables/useScreenMessages';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import ApiService from '@/utils/api';
 import type {
   PolicyDocumentData,
+  PolicyPreviewResult,
   PolicyEngineConfig,
   PolicyGroup,
   PolicyGroupKind,
@@ -16,7 +17,7 @@ import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { useDialogFocus } from '@/composables/useDialogFocus';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 defineOptions({ name: 'PolicyEngineSettings' });
 
@@ -134,6 +135,61 @@ const ruleDraft = ref<UiRule | null>(null);
 const expandedConditionId = ref<number | null>(null);
 const customValueConditions = ref(new Set<number>());
 const ruleModalError = useUiMessageRef(t, null);
+const previewHours = ref('1');
+const previewRunning = ref(false);
+const previewResult = ref<PolicyPreviewResult | null>(null);
+const previewError = useUiMessageRef(t, null);
+let previewSequence = 0;
+const previewUnsupported = computed(() => ruleDraft.value?.conditions
+  .filter((c) => ['mode', 'local_transmission'].includes(c.field)).map((c) => fieldLabel(c.field)).join(', ') || '');
+watch([ruleDraft, groups, previewHours, () => policyEngine.value.objects], () => {
+  previewResult.value = null;
+  previewError.value = null;
+}, { deep: true });
+
+function resetPreview() {
+  previewSequence++;
+  previewRunning.value = false;
+  previewResult.value = null;
+  previewError.value = null;
+}
+
+function previewSignature() {
+  return JSON.stringify([ruleDraft.value, groups.value, previewHours.value, policyEngine.value.objects]);
+}
+
+function previewNumber(value: number): string {
+  return new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(value);
+}
+
+async function previewRule() {
+  if (!ruleDraft.value || previewRunning.value) return;
+  const sequence = ++previewSequence;
+  const signature = previewSignature();
+  previewRunning.value = true;
+  previewResult.value = null;
+  previewError.value = null;
+  try {
+    const hours = Number(previewHours.value.replace(',', '.'));
+    if (!Number.isFinite(hours) || hours < 0.25 || hours > 168) {
+      throw new UiMessageError(uiMessage('settings.PolicyEngineSettings.previewRange'));
+    }
+    const response = await ApiService.previewPolicyRule({
+      rule: uiToRule(ruleDraft.value, editingRuleIndex.value || 0), hours,
+      objects: policyEngine.value.objects, groups: groups.value,
+    });
+    if (sequence !== previewSequence || signature !== previewSignature()) return;
+    if (!response.success || !response.data) throw new Error(response.error || t('settings.PolicyEngineSettings.previewFailed'));
+    previewResult.value = response.data;
+  } catch (error) {
+    if (sequence === previewSequence && signature === previewSignature()) {
+      previewError.value = error instanceof UiMessageError ? error.uiMessage : error instanceof Error ? error.message : uiMessage('settings.PolicyEngineSettings.previewFailed');
+    }
+  } finally {
+    if (sequence === previewSequence) previewRunning.value = false;
+  }
+}
+
 const showLogicMatrix = ref(false);
 const draggingConditionIndex = ref<number | null>(null);
 const dropInsertIndex = ref<number | null>(null);
@@ -977,6 +1033,7 @@ function actionBadgeClasses(action: PolicyAction): string {
 }
 
 function openAddRuleModal() {
+  resetPreview();
   editingRuleIndex.value = null;
   ruleDraft.value = makeRule(nextRuleId());
   expandedConditionId.value = ruleDraft.value.conditions[0]?.id ?? null;
@@ -986,6 +1043,7 @@ function openAddRuleModal() {
 }
 
 function openEditRuleModal(index: number) {
+  resetPreview();
   const existing = uiRules.value[index];
   if (!existing) return;
   editingRuleIndex.value = index;
@@ -997,6 +1055,7 @@ function openEditRuleModal(index: number) {
 }
 
 function closeRuleModal() {
+  resetPreview();
   showRuleModal.value = false;
   ruleDraft.value = null;
   expandedConditionId.value = null;
@@ -1970,6 +2029,29 @@ onMounted(loadPolicy);
             </li>
           </ol>
           <div v-if="draggingConditionIndex !== null && dropInsertIndex === ruleDraft.conditions.length" class="condition-end-drop" @dragover.prevent @drop="onConditionDrop($event)" />
+          <section class="policy-preview" :aria-label="t('settings.PolicyEngineSettings.previewTitle')">
+            <h4>{{ t('settings.PolicyEngineSettings.previewTitle') }}</h4>
+            <p class="policy-preview-note">{{ t('settings.PolicyEngineSettings.previewNote') }}</p>
+            <div class="policy-preview-controls">
+              <div class="condition-control">
+                <label for="policy-preview-hours">{{ t('settings.PolicyEngineSettings.previewHours') }}</label>
+                <input id="policy-preview-hours" v-model="previewHours" class="cfg-input" type="text" inputmode="decimal" />
+              </div>
+              <button type="button" class="cfg-btn-secondary" :aria-label="t('settings.PolicyEngineSettings.previewRule')" :disabled="previewRunning || !!previewUnsupported" @click="previewRule">
+                <LoaderCircle v-if="previewRunning" class="h-4 w-4 animate-spin" aria-hidden="true" /><Play v-else class="h-4 w-4" aria-hidden="true" />
+                {{ t(previewRunning ? 'settings.PolicyEngineSettings.previewRunning' : 'settings.PolicyEngineSettings.previewRule') }}
+              </button>
+            </div>
+            <p v-if="previewUnsupported" class="text-xs text-accent-amber">{{ t('settings.PolicyEngineSettings.previewUnsupported', { fields: previewUnsupported }) }}</p>
+            <p v-if="previewError" role="alert" class="text-sm text-accent-red">{{ previewError }}</p>
+            <div v-if="previewResult" data-testid="policy-preview-result" role="status" class="policy-preview-result">
+              <p class="policy-preview-summary"><strong>{{ previewNumber(previewResult.matched) }}</strong> {{ t('settings.PolicyEngineSettings.previewMatched', previewResult.matched) }}</p>
+              <p>{{ t('settings.PolicyEngineSettings.previewChecked', { count: previewNumber(previewResult.checked), percent: previewNumber(previewResult.checked ? previewResult.matched / previewResult.checked * 100 : 0) }) }}</p>
+              <p class="policy-preview-note">{{ t('settings.PolicyEngineSettings.previewStored', { total: previewNumber(previewResult.total) }) }}</p>
+              <p v-if="previewResult.skipped" class="text-xs text-accent-amber">{{ t('settings.PolicyEngineSettings.previewSkipped', { count: previewNumber(previewResult.skipped) }, previewResult.skipped) }}</p>
+              <p v-if="previewResult.limited" class="text-xs text-accent-amber">{{ t(previewResult.limit_reason === 'regex_timeout' ? 'settings.PolicyEngineSettings.previewRegexTimeout' : 'settings.PolicyEngineSettings.previewPartial', { count: previewNumber(previewResult.scanned) }) }}</p>
+            </div>
+          </section>
         </div>
         </div>
 
@@ -1984,6 +2066,56 @@ onMounted(loadPolicy);
 </template>
 
 <style scoped>
+
+.policy-preview {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 1rem;
+  background: var(--color-background-mute);
+}
+.policy-preview h4 {
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.policy-preview-note {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.policy-preview-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  align-items: end;
+  gap: 0.75rem;
+}
+.policy-preview-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+.policy-preview-controls svg { flex-shrink: 0; }
+.policy-preview-result {
+  display: grid;
+  gap: 0.375rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: 0.875rem;
+}
+.policy-preview-summary strong {
+  color: var(--color-primary);
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 359px) {
+  .policy-preview-controls { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Keep the builder readable at phone widths without a separate mobile form. */
 .policy-rule-dialog {
   max-width: 48rem;

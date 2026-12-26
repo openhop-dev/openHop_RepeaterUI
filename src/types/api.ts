@@ -704,3 +704,16 @@ export interface PolicyValidationResult {
   };
   error?: string;
 }
+
+
+export interface PolicyPreviewResult {
+  start_time: number;
+  end_time: number;
+  total: number;
+  scanned: number;
+  checked: number;
+  matched: number;
+  skipped: number;
+  limited: boolean;
+  limit_reason: 'row_limit' | 'time_limit' | 'regex_timeout' | null;
+}

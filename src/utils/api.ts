@@ -24,16 +24,18 @@ import type {
   PolicyGroup,
   PolicyGroupKind,
   PolicyValidationResult,
+  PolicyPreviewResult,
+  PolicyGroups,
 } from '@/types/api';
 import { generatedApiClient } from '@/services/api/generatedClient';
 
-type GeneratedEndpointData<T extends (...args: any[]) => Promise<{ data: any }>> =
+type GeneratedEndpointData<T extends (...args: never[]) => Promise<{ data: unknown }>> =
   Awaited<ReturnType<T>>['data'];
 
-type EndpointDataPayload<T extends (...args: any[]) => Promise<{ data: any }>> =
+type EndpointDataPayload<T extends (...args: never[]) => Promise<{ data: unknown }>> =
   GeneratedEndpointData<T> extends { data?: infer D } ? D : never;
 
-type EndpointApiResponse<T extends (...args: any[]) => Promise<{ data: any }>> = ApiResponse<
+type EndpointApiResponse<T extends (...args: never[]) => Promise<{ data: unknown }>> = ApiResponse<
   EndpointDataPayload<T>
 >;
 
@@ -774,6 +776,21 @@ export class ApiService {
       const params = await this.getGeneratedRequestParams();
       const response = await generatedApiClient.policyValidate.policyValidateCreate(payload, params);
       return response.data as PolicyValidationResponse;
+    } catch (error: unknown) {
+      throw this.handleError(error);
+    }
+  }
+
+  static async previewPolicyRule(payload: {
+    rule: Record<string, unknown>;
+    hours: number;
+    objects?: Record<string, unknown>;
+    groups?: PolicyGroups;
+  }): Promise<ApiResponse<PolicyPreviewResult>> {
+    try {
+      const params = await this.getGeneratedRequestParams();
+      const response = await generatedApiClient.policyPreview.policyPreviewCreate(payload, params);
+      return response.data as ApiResponse<PolicyPreviewResult>;
     } catch (error: unknown) {
       throw this.handleError(error);
     }

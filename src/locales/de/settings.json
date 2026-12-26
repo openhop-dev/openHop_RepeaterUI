@@ -657,7 +657,21 @@
     "enterCustomValue": "Eigenen Wert eingeben",
     "everyCondition": "Alle Bedingungen müssen zutreffen.",
     "oneCondition": "Mindestens eine Bedingung muss zutreffen.",
-    "addConditionShort": "Hinzufügen"
+    "addConditionShort": "Hinzufügen",
+    "previewTitle": "Mit Verlauf testen",
+    "previewHours": "Letzte Stunden",
+    "previewRule": "Regelvorschau",
+    "previewRunning": "Wird geprüft…",
+    "previewNote": "Prüft diese Regel allein als aktiviert anhand gespeicherter Pakete und aktueller Gruppenschlüssel. Enthält Duplikate und lokale Pakete. Es wird nichts gespeichert oder angewendet.",
+    "previewRange": "Zwischen 0,25 und 168 Stunden eingeben (15 Minuten bis 7 Tage).",
+    "previewFailed": "Die Regelvorschau ist fehlgeschlagen. Bitte erneut versuchen.",
+    "previewUnsupported": "Keine Verlaufsvorschau für: {fields}. Diese Felder wurden nicht aufgezeichnet.",
+    "previewMatched": "passendes Paket | passende Pakete",
+    "previewChecked": "von {count} geprüften ({percent} %)",
+    "previewStored": "{total} gespeicherte Datensätze in diesem Zeitraum.",
+    "previewSkipped": "{count} gespeicherter Datensatz konnte nicht ausgewertet werden. | {count} gespeicherte Datensätze konnten nicht ausgewertet werden.",
+    "previewPartial": "Teilergebnis: Nur die letzten {count} Datensätze wurden geprüft. Bitte einen kürzeren Zeitraum wählen.",
+    "previewRegexTimeout": "Teilergebnis: Die Zeitgrenze einer Regex-Suche wurde erreicht. Das betroffene Paket zählt nicht zum Ergebnis."
   },
   "RadioFrontendSettings": {
     "femRxGainLna": "FEM-RX-Verstärkung (LNA)",

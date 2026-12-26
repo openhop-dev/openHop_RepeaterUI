@@ -657,7 +657,21 @@
     "enterCustomValue": "Enter a custom value",
     "everyCondition": "Every condition must match.",
     "oneCondition": "At least one condition must match.",
-    "addConditionShort": "Add"
+    "addConditionShort": "Add",
+    "previewTitle": "Test against history",
+    "previewHours": "Past hours",
+    "previewRule": "Preview rule",
+    "previewRunning": "Checking…",
+    "previewNote": "Tests this rule alone, as enabled, on stored packets using current group keys. Includes duplicates and local packets. Nothing is saved or applied.",
+    "previewRange": "Enter between 0.25 and 168 hours (15 minutes to 7 days).",
+    "previewFailed": "Could not preview this rule. Please try again.",
+    "previewUnsupported": "Historical preview is unavailable for: {fields}. These fields were not recorded.",
+    "previewMatched": "matching packet | matching packets",
+    "previewChecked": "of {count} checked ({percent}%)",
+    "previewStored": "{total} stored records in this period.",
+    "previewSkipped": "{count} stored record could not be evaluated. | {count} stored records could not be evaluated.",
+    "previewPartial": "Partial result: only the {count} most recent records were scanned. Try a shorter period.",
+    "previewRegexTimeout": "Partial result: a regex search timed out. Its packet is excluded from the match counts."
   },
   "RadioFrontendSettings": {
     "femRxGainLna": "FEM RX Gain (LNA)",
