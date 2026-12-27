@@ -81,6 +81,8 @@
     "help": "Hilfe"
   },
   "sidebar": {
+    "navigation": "Navigation",
+    "radioStatusControls": "Funkstatus und Steuerung",
     "search": "Menü durchsuchen...",
     "clearSearch": "Suche löschen",
     "pin": "Menüanordnung anheften",

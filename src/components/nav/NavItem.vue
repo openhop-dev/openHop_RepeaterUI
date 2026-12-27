@@ -130,7 +130,7 @@ const iconClass = computed(() =>
     'nav-precedes-active': props.precedesActive,
     'nav-group-expanded': isExpandedGroup,
   }">
-    <button :class="buttonClass" @click="handleClick">
+    <button :class="buttonClass" :aria-expanded="isGroup ? visibleExpanded : undefined" :aria-current="isActive ? 'page' : undefined" @click="handleClick">
       <component :is="item.icon" v-if="item.icon" :class="iconClass" />
       <span class="nav-label flex-1 text-left">{{ label }}</span>
       <ChevronDown
@@ -158,6 +158,19 @@ const iconClass = computed(() =>
 </template>
 
 <style scoped>
+@media (max-width: 1023px) {
+  button { min-height: 48px; padding-block: 11px; gap: 12px; font-size: 15px; line-height: 1.4; }
+  button > svg { width: 18px; height: 18px; }
+  .nav-label { overflow-wrap: anywhere; }
+  .nav-item-active > button {
+    background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+    border-color: color-mix(in srgb, var(--color-primary) 35%, transparent);
+    box-shadow: inset 3px 0 var(--color-primary);
+    font-weight: 600;
+  }
+  .nav-has-active > button { color: var(--color-primary); }
+}
+
 .nav-expand-enter-active,
 .nav-expand-leave-active {
   transition: opacity 150ms ease, transform 150ms ease;
@@ -169,8 +182,10 @@ const iconClass = computed(() =>
   transform: scaleY(0.95) translateY(-4px);
 }
 
-button:hover .nav-label { text-shadow: var(--nav-hover-label-shadow); }
-button:hover svg        { filter: var(--nav-hover-icon-shadow); }
+@media (hover: hover) and (pointer: fine) {
+  button:hover .nav-label { text-shadow: var(--nav-hover-label-shadow); }
+  button:hover svg { filter: var(--nav-hover-icon-shadow); }
+}
 
 .nav-group-expanded > button {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);

@@ -81,6 +81,8 @@
     "help": "Help"
   },
   "sidebar": {
+    "navigation": "Navigation",
+    "radioStatusControls": "Radio status and controls",
     "search": "Search menu...",
     "clearSearch": "Clear search",
     "pin": "Pin menu layout",

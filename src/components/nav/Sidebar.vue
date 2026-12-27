@@ -19,7 +19,7 @@ import { useTheme } from '@/composables/useTheme';
 import { useSidebarPin } from '@/composables/useSidebarPin';
 import MeshCoreQrModal from '../modals/MeshCoreQrModal.vue';
 import { buildMeshCoreAddContactUrl, isValidMeshCorePublicKey } from '@/utils/meshcoreQr';
-import { Pin, QrCode, X } from '@lucide/vue';
+import { ChevronDown, Pin, QrCode, X } from '@lucide/vue';
 import openHopLogo from '@/assets/logo/openhop_transparent_trim.png';
 
 defineOptions({ name: 'SidebarNav' });
@@ -294,31 +294,34 @@ function closeRepeaterQr() {
 
   <!-- Sidebar — inline on desktop, slide-in overlay on mobile -->
   <aside
+    :aria-label="t('sidebar.navigation')"
+    :aria-hidden="isMobile && !mobileOpen ? true : undefined"
+    :inert="isMobile && !mobileOpen"
     :class="[
       isMobile
-        ? ['fixed left-0 top-0 bottom-0 w-72 p-4 z-[250] transition-transform duration-300',
+        ? ['sidebar-mobile fixed left-0 top-0 bottom-0 p-2 z-[250] transition-transform duration-300',
            mobileOpen ? 'translate-x-0' : '-translate-x-full']
         : 'w-[285px] flex-shrink-0 p-[15px] h-full',
     ]"
   >
     <div
       :class="[
-        'h-full p-6 overflow-y-auto overscroll-contain scrollbar-hide',
+        'sidebar-panel h-full overflow-y-auto overscroll-contain',
         isMobile
-          ? 'bg-surface dark:bg-black/opacity-medium backdrop-blur-xl border border-stroke dark:border-white/opacity-light rounded-2xl shadow-2xl'
-          : 'glass-card',
+          ? 'p-4 bg-surface border border-stroke rounded-2xl shadow-2xl'
+          : 'glass-card p-6 scrollbar-hide',
       ]"
     >
-      <!-- Header: logo + optional mobile close button -->
-      <div :class="['mb-4', isMobile ? 'flex items-start justify-between' : '']">
-        <div>
-          <div :class="['flex', isMobile ? 'mb-0' : 'mb-0 justify-center']">
-            <img :src="logoSrc" alt="openHop" class="logo-image" :class="isMobile ? 'h-[130px]' : 'h-[154px]'" />
+      <!-- Compact device identity on mobile; full branding on desktop. -->
+      <div :class="['mb-4', isMobile ? 'sidebar-header relative' : '']">
+        <div class="min-w-0 w-full">
+          <div v-if="!isMobile" class="flex justify-center">
+            <img :src="logoSrc" alt="openHop" class="logo-image h-[154px]" />
           </div>
-          <h2 class="text-content-primary text-center text-lg sm:text-xl font-heading font-bold mb-3">
+          <h2 :class="isMobile ? 'text-xs font-semibold uppercase tracking-wider text-content-muted mb-1 pr-12' : 'text-content-primary text-center text-lg sm:text-xl font-heading font-bold mb-3'">
             {{ t('common.repeater') }}
           </h2>
-          <p class="text-content-secondary dark:text-content-muted text-sm">
+          <p :class="isMobile ? 'sidebar-node-name text-content-primary text-lg font-semibold leading-snug pr-12' : 'text-content-secondary dark:text-content-muted text-sm'">
             {{ systemStore.nodeName }}
             <span
               :class="[
@@ -338,7 +341,7 @@ function closeRepeaterQr() {
             </p>
             <button
               type="button"
-              class="inline-flex items-center justify-center rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium p-1 text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+              class="sidebar-qr inline-flex items-center justify-center rounded-[8px] border border-stroke-subtle dark:border-stroke/opacity-medium p-1 text-content-secondary hover:text-content-primary hover:border-primary/opacity-heavy transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               :disabled="!repeaterQrAvailable"
               :title="t('sidebar.showQr')"
               @click="openRepeaterQr"
@@ -348,7 +351,11 @@ function closeRepeaterQr() {
           </div>
 
           <!-- Status card -->
-          <div class="mt-3 rounded-[10px] border border-stroke-subtle dark:border-white/opacity-light bg-white dark:bg-white/opacity-subtle overflow-hidden">
+          <component :is="isMobile ? 'details' : 'div'" class="sidebar-radio-status mt-3 rounded-[10px] border border-stroke-subtle dark:border-white/opacity-light bg-white dark:bg-white/opacity-subtle overflow-hidden">
+            <summary v-if="isMobile" class="sidebar-status-summary flex items-center gap-3 min-h-11 px-3 py-2 text-sm font-medium text-content-primary cursor-pointer">
+              <span class="flex-1">{{ t('sidebar.radioStatusControls') }}</span>
+              <ChevronDown class="sidebar-status-chevron w-4 h-4 shrink-0 text-content-muted" />
+            </summary>
             <div class="p-2">
               <div class="flex items-center justify-between">
                 <span class="text-content-muted text-[10px] uppercase tracking-wide">{{ t('sidebar.adaptive') }}</span>
@@ -398,27 +405,32 @@ function closeRepeaterQr() {
                 {{ changingMode && systemStore.currentMode !== opt.id ? '…' : opt.label }}
               </button>
             </div>
-          </div>
+          </component>
         </div>
 
         <!-- Mobile close button -->
         <button
           v-if="isMobile"
+          type="button"
           @click="emit('close')"
-          class="ml-3 flex-shrink-0 text-content-primary dark:text-content-muted hover:text-content-heading dark:hover:text-white transition-colors"
-        >✕</button>
+          :aria-label="t('common.close')"
+          class="absolute top-0 right-0 min-w-11 min-h-11 flex items-center justify-center rounded-xl border border-stroke-subtle text-content-primary hover:bg-surface-elevated transition-colors"
+        ><X class="w-5 h-5" /></button>
       </div>
 
       <!-- Nav items -->
-      <div class="mb-8 space-y-2">
-        <div class="flex items-center gap-1 mb-2">
+      <nav :aria-label="t('sidebar.navigation')" class="sidebar-navigation mb-8 space-y-2">
+        <div class="sidebar-search-row flex items-center gap-1 mb-2">
           <div class="relative flex-1">
             <input
               ref="navSearchInput"
               v-model="navSearch"
               type="text"
               :placeholder="t('sidebar.search')"
-              class="w-full h-8 rounded-[10px] border border-stroke-subtle dark:border-stroke/opacity-medium bg-surface dark:bg-white/opacity-subtle px-3 pr-8 text-xs ui-control-clearable text-content-primary placeholder:text-content-muted focus:outline-none focus:ring-1 focus:ring-primary/opacity-heavy"
+              :aria-label="t('sidebar.search')"
+              autocomplete="off"
+              :style="isMobile ? { fontSize: '16px' } : undefined"
+              class="sidebar-search-input w-full h-8 rounded-[10px] border border-stroke-subtle dark:border-stroke/opacity-medium bg-surface dark:bg-white/opacity-subtle px-3 pr-8 text-xs ui-control-clearable text-content-primary placeholder:text-content-muted focus:outline-none focus:ring-1 focus:ring-primary/opacity-heavy"
             />
             <button
               v-if="navSearch"
@@ -433,7 +445,7 @@ function closeRepeaterQr() {
           <button
             @click="togglePin"
             :title="isPinned ? t('sidebar.unpin') : t('sidebar.pin')"
-            :class="pinButtonClass"
+            :class="[pinButtonClass, isMobile ? 'sidebar-pin' : '']"
           >
             <Pin :class="pinIconClass" />
           </button>
@@ -453,7 +465,7 @@ function closeRepeaterQr() {
           :depth="0"
           :search-active="navSearch.trim().length > 0"
         />
-      </div>
+      </nav>
 
       <!-- Mobile-only: logout -->
       <button
@@ -578,6 +590,32 @@ function closeRepeaterQr() {
 </template>
 
 <style scoped>
+.sidebar-mobile {
+  width: min(360px, calc(100vw - 16px));
+  height: 100dvh;
+  padding-top: calc(0.5rem + var(--app-safe-area-top));
+  padding-bottom: calc(0.5rem + var(--app-safe-area-bottom));
+  padding-left: calc(0.5rem + var(--app-safe-area-left));
+}
+.sidebar-status-summary { list-style: none; }
+.sidebar-status-summary::-webkit-details-marker { display: none; }
+.sidebar-radio-status[open] .sidebar-status-chevron { transform: rotate(180deg); }
+.sidebar-status-summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -3px; }
+.sidebar-node-name { overflow-wrap: anywhere; }
+
+@media (max-width: 1023px) {
+  .sidebar-qr { min-width: 44px; min-height: 44px; }
+  .sidebar-search-row {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-block: 0.5rem;
+    background: var(--color-surface);
+  }
+  .sidebar-search-input { height: 44px; }
+  .sidebar-pin { min-width: 44px; min-height: 44px; }
+}
+
 .backdrop-enter-active,
 .backdrop-leave-active {
   transition: opacity 300ms ease;
