@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import { setLocale } from '@/i18n';
 
 // Regression: AdvertSettings was using authClient for both /api/advert_rate_limit_stats
 // (GET on mount) and /api/update_advert_rate_limit_config (POST on save). After
@@ -13,6 +14,8 @@ vi.mock('@/utils/api', () => ({
   API_SERVER_URL: '',
 }));
 
+const { thresholdConfig } = vi.hoisted(() => ({ thresholdConfig: {} as Record<string, number> }));
+
 vi.mock('@/stores/system', () => ({
   useSystemStore: () => ({
     stats: {
@@ -20,7 +23,7 @@ vi.mock('@/stores/system', () => ({
         repeater: {
           advert_rate_limit: {},
           advert_penalty_box: {},
-          advert_adaptive: { thresholds: {} },
+          advert_adaptive: { thresholds: thresholdConfig },
         },
       },
     },
@@ -93,6 +96,7 @@ describe('AdvertSettings — response parsing', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
+    for (const key of Object.keys(thresholdConfig)) delete thresholdConfig[key];
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({
       matches: false,
       addListener: vi.fn(),
@@ -103,6 +107,54 @@ describe('AdvertSettings — response parsing', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+
+  it.each([
+    ['defaults', {}, [1, 5, 15]],
+    ['legacy', { normal: 2, busy: 7, congested: 12 }, [2, 7, 12]],
+    ['canonical', { quiet_max: 0.05, normal_max: 0.2, busy_max: 0.5 }, [0.05, 0.2, 0.5]],
+    ['mixed', { quiet_max: 2, busy: 7 }, [2, 7, 15]],
+    ['canonical precedence', { quiet_max: 2, normal: 9, normal_max: 7, busy: 10, busy_max: 12, congested: 11 }, [2, 7, 12]],
+    ['zero', { quiet_max: 0, normal: 9 }, [0, 5, 15]],
+  ])('displays and saves %s thresholds without rescaling', async (_name, thresholds, expected) => {
+    Object.assign(thresholdConfig, thresholds);
+    vi.mocked(ApiService.get).mockResolvedValue(STATS_RESPONSE as any);
+    vi.mocked(ApiService.post).mockResolvedValue(SAVE_RESPONSE as any);
+    const wrapper = mountComponent();
+    await flushPromises();
+    await wrapper.findAll('button').find((b) => b.text().includes('Edit'))!.trigger('click');
+    const inputs = wrapper.findAll('input[type="number"]').slice(-3);
+    expect(inputs.map((input) => Number((input.element as HTMLInputElement).value))).toEqual(expected);
+    expect(inputs.every((input) => input.attributes('max') === undefined)).toBe(true);
+
+    // Cancel restores the original values, including legacy aliases and defaults.
+    await inputs[2]!.setValue(22);
+    await wrapper.findAll('button').find((b) => b.text() === 'Cancel')!.trigger('click');
+    await wrapper.findAll('button').find((b) => b.text().includes('Edit'))!.trigger('click');
+    await wrapper.findAll('button').find((b) => b.text().includes('Save Changes'))!.trigger('click');
+    await flushPromises();
+    expect(ApiService.post).toHaveBeenCalledWith('/update_advert_rate_limit_config', expect.objectContaining({
+      quiet_max: expected[0], normal_max: expected[1], busy_max: expected[2],
+      adaptive_enabled: false, rate_limit_enabled: false,
+    }));
+    wrapper.unmount();
+  });
+
+  it.each(['en', 'de'] as const)('shows current thresholds and weighted-rate help in %s', async (locale) => {
+    setLocale(locale);
+    Object.assign(thresholdConfig, { normal: 2, busy: 7, congested: 12 });
+    vi.mocked(ApiService.get).mockResolvedValue(STATS_RESPONSE as any);
+    const wrapper = mountComponent();
+    await flushPromises();
+    await wrapper.get('button[title]').trigger('click');
+    expect(wrapper.text()).toContain('2 ≤');
+    expect(wrapper.text()).toContain('< 7/min');
+    expect(wrapper.text()).toContain('≥ 12/min');
+    expect(wrapper.text()).toContain('EWMA/min');
+    expect(wrapper.text()).not.toContain('{min}');
+    expect(wrapper.text()).not.toContain('0.05/min');
+    wrapper.unmount();
   });
 
   it('GET /advert_rate_limit_stats real response shape is handled on mount without error', async () => {

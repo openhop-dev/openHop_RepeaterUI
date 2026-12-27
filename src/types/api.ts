@@ -328,6 +328,10 @@ export interface SystemStats {
           quiet_max?: number;
           normal_max?: number;
           busy_max?: number;
+          // Legacy aliases, used only when the corresponding canonical key is absent.
+          normal?: number;
+          busy?: number;
+          congested?: number;
         };
       };
     };
