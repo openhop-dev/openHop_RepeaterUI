@@ -22,6 +22,7 @@
     "networkError": "Network error - no response received"
   },
   "login": {
+    "replayLogo": "openHop — replay logo animation",
     "intro": "Sign in to access your dashboard",
     "usernamePlaceholder": "Enter username",
     "passwordPlaceholder": "Enter password",
