@@ -910,7 +910,13 @@
     "ch341LocationRequired": "Hardware für Funkmodul „{p0}“ (sx1262_ch341): Bei {p1} CH341-Funkmodulen muss USB-Bus/-Adresse oder serial_number jeden Adapter eindeutig kennzeichnen. Pinnummern gelten pro Adapter (beide dürfen CS=0 verwenden, wenn die Geräte unterschiedlich sind).",
     "airHelp": "Frequenz / SF / Bandbreite / Leistung nur für {radio} (nicht mit anderen Funkmodulen geteilt). Wählen Sie eine Vorlage oder bearbeiten Sie die Werte manuell.",
     "hardwareHelp": "Board-Typ, GPIO / SPI / USB / serielle Verbindung nur für {radio}. Jedes Funkmodul muss eigene Pins oder Adapter verwenden.",
-    "selectedRadioHelp": "Sowohl {air} als auch {hardware} unten gelten nur für dieses Funkmodul. Wechseln Sie das Funkmodul, um vor dem Speichern das andere zu konfigurieren."
+    "selectedRadioHelp": "Sowohl {air} als auch {hardware} unten gelten nur für dieses Funkmodul. Wechseln Sie das Funkmodul, um vor dem Speichern das andere zu konfigurieren.",
+    "rxPatch": "Workaround gegen RX-Blockaden",
+    "rxPatchDefault": "0x08B5 — Aktueller Standard",
+    "rxPatchAlternative": "0x08A3 — ST-Alternative (experimentell)",
+    "rxPatchDisabled": "Deaktiviert",
+    "rxPatchHelp": "Wird nach einem Dienstneustart auf dieses Funkmodul angewendet. Behalten Sie den Standard bei, sofern Sie den Empfang nicht vergleichen. Die Alternative kann einigen Boards mit LNA bei Störungen helfen; eine Verbesserung ist nicht garantiert.",
+    "rxPatchWarning": "Ohne Workaround kann ein starkes Störsignal den Empfänger blockieren."
   },
   "RadioSettings": {
     "notSet": "Nicht festgelegt",

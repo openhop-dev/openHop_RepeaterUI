@@ -910,7 +910,13 @@
     "ch341LocationRequired": "Hardware for radio \"{p0}\" (sx1262_ch341): with {p1} CH341 radios, set USB bus/address or serial_number so each adapter is unique. Pin numbers are per-adapter (both may use CS=0 once devices differ).",
     "airHelp": "Frequency / SF / bandwidth / power for {radio} only (not shared with other radios). Pick a preset or edit manually.",
     "hardwareHelp": "Board type, GPIO / SPI / USB / serial for {radio} only. Each radio must use distinct pins or adapters.",
-    "selectedRadioHelp": "Both {air} and {hardware} below apply only to this radio. Switch radios to configure the other one before Save."
+    "selectedRadioHelp": "Both {air} and {hardware} below apply only to this radio. Switch radios to configure the other one before Save.",
+    "rxPatch": "RX lockup workaround",
+    "rxPatchDefault": "0x08B5 — Current default",
+    "rxPatchAlternative": "0x08A3 — ST alternative (experimental)",
+    "rxPatchDisabled": "Disabled",
+    "rxPatchHelp": "Applied to this radio after a service restart. Keep the current default unless comparing reception. The alternative may help some boards with an LNA during interference; improvement is not guaranteed.",
+    "rxPatchWarning": "Disabling the workaround may allow the receiver to lock up after a strong interfering signal."
   },
   "RadioSettings": {
     "notSet": "Not set",

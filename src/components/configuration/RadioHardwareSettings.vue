@@ -111,6 +111,12 @@ const sxUseDio2Rf = ref(false);
 const sxUseDio3Tcxo = ref(false);
 const sxDio3TcxoVoltage = ref(1.8);
 const sxIsWaveshare = ref(false);
+const sxRegisterPatch = ref('0x08B5');
+const registerPatchOptions = computed(() => [
+  { value: '0x08B5', label: t('settings.RadioHardwareSettings.rxPatchDefault') },
+  { value: '0x08A3', label: t('settings.RadioHardwareSettings.rxPatchAlternative') },
+  { value: 'none', label: t('settings.RadioHardwareSettings.rxPatchDisabled') },
+]);
 const selectedAirPresetTitle = ref('');
 
 // Per-radio air / LoRa settings (shown when multi-radio chrome is active)
@@ -553,6 +559,12 @@ function loadHardwareFormFromSections(sections: {
   sxUseDio3Tcxo.value = Boolean(sx.use_dio3_tcxo ?? false);
   sxDio3TcxoVoltage.value = asNumber(sx.dio3_tcxo_voltage, 1.8);
   sxIsWaveshare.value = Boolean(sx.is_waveshare ?? false);
+  const patch = sx.register_patch === undefined
+    ? config.value.sx1262?.register_patch
+    : sx.register_patch;
+  sxRegisterPatch.value = patch === false || String(patch).trim().toLowerCase() === 'none'
+    ? 'none'
+    : Number(patch) === 0x08A3 ? '0x08A3' : '0x08B5';
 
   ch341Vid.value = asNumber(ch341.vid, 6790);
   ch341Pid.value = asNumber(ch341.pid, 21778);
@@ -1024,7 +1036,14 @@ function mirrorDefaultRadioToLegacy(
   const defEntry = nextRadios.find((r) => String(r.id) === defId);
   if (!defEntry) return;
   importBody.radio_type = defEntry.radio_type ?? config.value.radio_type ?? null;
-  if (defEntry.sx1262) importBody.sx1262 = defEntry.sx1262;
+  if (defEntry.sx1262) {
+    const sx = { ...(defEntry.sx1262 as Record<string, unknown>) };
+    // Keep the shared fallback: changing the default entry must not change
+    // the patch inherited by other radios.
+    if (config.value.sx1262?.register_patch === undefined) delete sx.register_patch;
+    else sx.register_patch = config.value.sx1262.register_patch;
+    importBody.sx1262 = sx;
+  }
   if (defEntry.ch341) importBody.ch341 = defEntry.ch341;
   if (defEntry.kiss) importBody.kiss = defEntry.kiss;
   if (defEntry.modem_usb) importBody.modem_usb = defEntry.modem_usb;
@@ -1301,6 +1320,7 @@ function buildHardwarePayloadFromForm(): Record<string, unknown> | null {
       use_dio3_tcxo: sxUseDio3Tcxo.value,
       dio3_tcxo_voltage: sxDio3TcxoVoltage.value,
       is_waveshare: sxIsWaveshare.value,
+      register_patch: sxRegisterPatch.value === 'none' ? 'none' : Number(sxRegisterPatch.value),
     };
   }
 
@@ -2573,6 +2593,32 @@ watch(
             {{ sxEnPinsInput || t('settings.RadioHardwareSettings.notSet') }}
           </div>
         </div>
+      </div>
+
+      <div v-if="showSx1262Fields" class="space-y-2 py-3 border-b border-stroke-subtle dark:border-stroke/opacity-light">
+        <label for="rx-register-patch" class="block text-content-primary text-sm font-medium">
+          {{ t('settings.RadioHardwareSettings.rxPatch') }}
+        </label>
+        <select
+          v-if="isEditing"
+          id="rx-register-patch"
+          v-model="sxRegisterPatch"
+          class="cfg-select h-11 min-h-11 w-full sm:max-w-md"
+          aria-describedby="rx-register-patch-help"
+        >
+          <option v-for="option in registerPatchOptions" :key="option.value" :value="option.value">
+            {{ option.label }}
+          </option>
+        </select>
+        <p v-else class="text-content-primary text-sm">
+          {{ registerPatchOptions.find((option) => option.value === sxRegisterPatch)?.label }}
+        </p>
+        <p id="rx-register-patch-help" class="text-xs text-content-muted leading-relaxed">
+          {{ t('settings.RadioHardwareSettings.rxPatchHelp') }}
+        </p>
+        <p v-if="sxRegisterPatch === 'none'" class="text-xs text-accent-orange leading-relaxed" role="status">
+          {{ t('settings.RadioHardwareSettings.rxPatchWarning') }}
+        </p>
       </div>
 
       <template v-if="showCh341Fields">
