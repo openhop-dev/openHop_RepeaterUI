@@ -61,6 +61,7 @@ export const navigationItems: NavItemConfig[] = [
     children: [
       { id: 'statistics', label: 'Statistics', labelKey: 'navigation.statistics', icon: BarChart2,  route: '/statistics' },
       { id: 'rf-health-correlation', label: 'RF Health Correlation', labelKey: 'navigation.rf-health-correlation', icon: BarChart2, route: '/rf-health-correlation' },
+      { id: 'path-explorer', label: 'Path Explorer', labelKey: 'navigation.path-explorer', icon: Activity, route: '/path-explorer' },
       { id: 'neighbor-links', label: 'Neighbour Links', labelKey: 'navigation.neighbor-links', icon: Cable, route: '/neighbor-links' },
       { id: 'packet-archive', label: 'Packet Archive', labelKey: 'navigation.packet-archive', icon: ScrollText, route: '/packet-archive' },
       { id: 'logs',       label: 'Logs', labelKey: 'navigation.logs',       icon: ScrollText, route: '/logs' },

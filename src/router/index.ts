@@ -42,6 +42,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/path-explorer',
+      name: 'path-explorer',
+      component: () => import('@/views/PathExplorer.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/neighbor-links',
       name: 'neighbor-links',
       component: () => import('@/views/NeighbourLinks.vue'),
