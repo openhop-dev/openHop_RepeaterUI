@@ -35,9 +35,15 @@ describe('dashboard chart windows', () => {
     const wrapper = mount(AirtimeUtilizationChart, { props: { hours: 24 } });
     wrappers.push(wrapper);
     get.mockResolvedValueOnce(emptyAirtime as never);
+    get.mockResolvedValueOnce({
+      success: true,
+      data: { total_packets: 0, transmitted_packets: null, dropped_packets: null },
+    });
     await wrapper.setProps({ hours: 1 });
     await flushPromises();
-    const params = get.mock.calls[get.mock.calls.length - 1]![1]!;
+    const requests = get.mock.calls.filter(([path]) => path === '/airtime_chart_data');
+    const params = requests[requests.length - 1]![1]!;
+    expect(get).toHaveBeenCalledWith('/packet_stats', { hours: 1 });
     expect(Number(params.end_timestamp) - Number(params.start_timestamp)).toBeGreaterThanOrEqual(
       3600,
     );
@@ -111,6 +117,10 @@ describe('dashboard chart windows', () => {
     await wrapper.setProps({ hours: 1 });
     await flushPromises();
     expect(wrapper.find('select').element.value).toBe('link');
+    expect(get.mock.calls.map(([path]) => path)).toEqual([
+      '/airtime_chart_data',
+      '/airtime_chart_data',
+    ]);
     get.mockResolvedValue({
       success: true,
       data: {

@@ -1,4 +1,4 @@
-import type { MCPHealth } from '@/generated/openapi';
+import type { MCPHealth, ModemTcpTokenStatus } from '@/generated/openapi';
 
 // Packet related types
 export interface PacketStats {
@@ -221,6 +221,12 @@ export interface SensorSummary {
   readings?: SensorReading[];
 }
 
+export interface MetricsStorage {
+  volatile: boolean;
+  /** Unix timestamp (seconds) of the oldest data available, or null when unknown. */
+  since: number | null;
+}
+
 export interface PasswordStorageStatus {
   enabled: boolean;
   active: boolean;
@@ -247,6 +253,7 @@ export interface SystemStats {
   password_storage?: PasswordStorageStatus;
   version: string;
   core_version: string;
+  metrics_storage?: MetricsStorage;
   site_name?: string;
   public_key?: string;
   current_airtime_ms?: number;
@@ -260,6 +267,7 @@ export interface SystemStats {
   radio_status?: string;
   radio_error?: string;
   modem_disconnected?: string[];
+  modem_tcp_token_status?: ModemTcpTokenStatus;
   mcp?: MCPHealth;
   last_packet_time?: number;
   noise_floor_dbm?: number;
@@ -327,6 +335,10 @@ export interface SystemStats {
           quiet_max?: number;
           normal_max?: number;
           busy_max?: number;
+          // Legacy aliases, used only when the corresponding canonical key is absent.
+          normal?: number;
+          busy?: number;
+          congested?: number;
         };
       };
     };
@@ -702,4 +714,30 @@ export interface PolicyValidationResult {
     rule_count?: number;
   };
   error?: string;
+}
+
+
+export interface PolicyPreviewSample {
+  id: number;
+  timestamp: number;
+  packet_hash: string | null;
+  type: number;
+  route: number;
+  rssi: number | null;
+  snr: number | null;
+  path: string[];
+  conditions: Array<{ index: number; actual: string | number | boolean | string[] | null; truncated: boolean }>;
+}
+
+export interface PolicyPreviewResult {
+  samples?: PolicyPreviewSample[];
+  start_time: number;
+  end_time: number;
+  total: number;
+  scanned: number;
+  checked: number;
+  matched: number;
+  skipped: number;
+  limited: boolean;
+  limit_reason: 'row_limit' | 'time_limit' | 'regex_timeout' | null;
 }

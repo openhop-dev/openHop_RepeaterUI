@@ -49,9 +49,9 @@ const maxPenaltyHours = ref(24); // User-friendly hours
 const adaptiveEnabled = ref(true);
 const ewmaAlpha = ref(0.1);
 const hysteresisMinutes = ref(5); // User-friendly minutes
-const quietMax = ref(0.05);
-const normalMax = ref(0.2);
-const busyMax = ref(0.5);
+const quietMax = ref(1);
+const normalMax = ref(5);
+const busyMax = ref(15);
 
 // Fetch current stats
 const fetchStats = async () => {
@@ -99,9 +99,9 @@ watch(
       adaptiveEnabled.value = adaptiveConfig.value.enabled ?? false;
       ewmaAlpha.value = adaptiveConfig.value.ewma_alpha ?? 0.1;
       hysteresisMinutes.value = Math.round((adaptiveConfig.value.hysteresis_seconds ?? 300) / 60);
-      quietMax.value = thresholds.value.quiet_max ?? 0.05;
-      normalMax.value = thresholds.value.normal_max ?? 0.2;
-      busyMax.value = thresholds.value.busy_max ?? 0.5;
+      quietMax.value = thresholds.value.quiet_max ?? thresholds.value.normal ?? 1;
+      normalMax.value = thresholds.value.normal_max ?? thresholds.value.busy ?? 5;
+      busyMax.value = thresholds.value.busy_max ?? thresholds.value.congested ?? 15;
     }
   },
   { immediate: true },
@@ -135,9 +135,9 @@ const reloadFormValues = () => {
   adaptiveEnabled.value = adaptiveConfig.value.enabled ?? false;
   ewmaAlpha.value = adaptiveConfig.value.ewma_alpha ?? 0.1;
   hysteresisMinutes.value = Math.round((adaptiveConfig.value.hysteresis_seconds ?? 300) / 60);
-  quietMax.value = thresholds.value.quiet_max ?? 0.05;
-  normalMax.value = thresholds.value.normal_max ?? 0.2;
-  busyMax.value = thresholds.value.busy_max ?? 0.5;
+  quietMax.value = thresholds.value.quiet_max ?? thresholds.value.normal ?? 1;
+  normalMax.value = thresholds.value.normal_max ?? thresholds.value.busy ?? 5;
+  busyMax.value = thresholds.value.busy_max ?? thresholds.value.congested ?? 15;
 };
 
 const startEditing = () => {
@@ -809,7 +809,6 @@ const tierBadgeClass = computed(() => {
               v-model.number="quietMax"
               type="number"
               min="0"
-              max="1"
               step="0.01"
               class="cfg-input min-h-11 w-full py-1 text-center"
             />
@@ -827,7 +826,6 @@ const tierBadgeClass = computed(() => {
               v-model.number="normalMax"
               type="number"
               min="0"
-              max="5"
               step="0.01"
               class="cfg-input min-h-11 w-full py-1 text-center"
             />
@@ -845,7 +843,6 @@ const tierBadgeClass = computed(() => {
               v-model.number="busyMax"
               type="number"
               min="0"
-              max="10"
               step="0.01"
               class="cfg-input min-h-11 w-full py-1 text-center"
             />
@@ -1005,20 +1002,20 @@ const tierBadgeClass = computed(() => {
                   <strong>{{ t('settings.AdvertSettings.smoothing') }}</strong> {{ t('settings.AdvertSettings.label60SecondEwmaToAvoidReactingToShort') }}
                 </li>
                 <li><strong>{{ t('settings.AdvertSettings.score') }}</strong> {{ t('settings.AdvertSettings.tierIsBasedOnAdvertsPerMinute') }}</li>
-                <li><strong>{{ t('settings.AdvertSettings.hysteresis') }}</strong> {{ t('settings.AdvertSettings.tierChangesMustHoldFor5Minutes') }}</li>
+                <li><strong>{{ t('settings.AdvertSettings.hysteresis') }}</strong> {{ t('settings.AdvertSettings.tierChangesMustHoldFor5Minutes', { minutes: hysteresisMinutes }) }}</li>
               </ul>
             </div>
             <div class="grid grid-cols-2 gap-2 mt-2">
               <div class="p-2 bg-accent-green/opacity-light rounded border border-accent-green/opacity-medium">
                 <div class="text-xs font-semibold text-accent-green">{{ t('settings.AdvertSettings.quiet2') }}</div>
-                <div class="text-xs text-accent-green/opacity-heavy">{{ t('settings.AdvertSettings.activity005Min') }}</div>
+                <div class="text-xs text-accent-green/opacity-heavy">{{ t('settings.AdvertSettings.activity005Min', { max: quietMax }) }}</div>
                 <div class="text-xs text-accent-green font-medium mt-1">
                   {{ t('settings.AdvertSettings.noRateLimiting') }}
                 </div>
               </div>
               <div class="p-2 bg-accent-cyan/opacity-light rounded border border-accent-cyan/opacity-medium">
                 <div class="text-xs font-semibold text-accent-cyan">{{ t('settings.AdvertSettings.normal2') }}</div>
-                <div class="text-xs text-accent-cyan/opacity-heavy">{{ t('settings.AdvertSettings.activity005020Min') }}</div>
+                <div class="text-xs text-accent-cyan/opacity-heavy">{{ t('settings.AdvertSettings.activity005020Min', { min: quietMax, max: normalMax }) }}</div>
                 <div class="text-xs text-accent-cyan font-medium mt-1">
                   {{ t('settings.AdvertSettings.lightLimiting50') }}
                 </div>
@@ -1026,7 +1023,7 @@ const tierBadgeClass = computed(() => {
               <div class="p-2 bg-secondary/opacity-light rounded border border-secondary/opacity-medium">
                 <div class="text-xs font-semibold text-secondary">{{ t('settings.AdvertSettings.busy2') }}</div>
                 <div class="text-xs text-secondary/opacity-heavy">
-                  {{ t('settings.AdvertSettings.activity020050Min') }}
+                  {{ t('settings.AdvertSettings.activity020050Min', { min: normalMax, max: busyMax }) }}
                 </div>
                 <div class="text-xs text-secondary font-medium mt-1">
                   {{ t('settings.AdvertSettings.standardLimiting100') }}
@@ -1034,7 +1031,7 @@ const tierBadgeClass = computed(() => {
               </div>
               <div class="p-2 bg-accent-red/opacity-light rounded border border-accent-red/opacity-medium">
                 <div class="text-xs font-semibold text-accent-red">{{ t('settings.AdvertSettings.congested2') }}</div>
-                <div class="text-xs text-accent-red/opacity-heavy">{{ t('settings.AdvertSettings.activity050Min') }}</div>
+                <div class="text-xs text-accent-red/opacity-heavy">{{ t('settings.AdvertSettings.activity050Min', { min: busyMax }) }}</div>
                 <div class="text-xs text-accent-red font-medium mt-1">
                   {{ t('settings.AdvertSettings.aggressive200') }}
                 </div>
@@ -1043,14 +1040,7 @@ const tierBadgeClass = computed(() => {
             <div
               class="mt-2 p-3 bg-background-mute dark:bg-white/opacity-subtle rounded text-xs font-mono text-content-muted"
             >
-              {{ t('settings.AdvertSettings.quickExamples') }}<br />
-              {{ t('settings.AdvertSettings.label002AdvertsMin') }}
-              <span class="text-accent-green font-semibold">{{ t('settings.AdvertSettings.quiet2') }}</span>
-              {{ t('settings.AdvertSettings.bypass') }}<br />
-              {{ t('settings.AdvertSettings.label035AdvertsMin') }}
-              <span class="text-secondary font-semibold">{{ t('settings.AdvertSettings.busy2') }}</span> {{ t('settings.AdvertSettings.tighterLimits') }}<br />
-              {{ t('settings.AdvertSettings.label068AdvertsMin') }}
-              <span class="text-accent-red font-semibold">{{ t('settings.AdvertSettings.congested2') }}</span> {{ t('settings.AdvertSettings.strictLimits') }}
+              {{ t('settings.AdvertSettings.weightedActivityExample') }}
             </div>
           </div>
 

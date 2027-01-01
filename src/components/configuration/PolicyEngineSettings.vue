@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+import { ArrowDown, ArrowUp, ChevronDown, GripVertical, LoaderCircle, Play, Plus, Trash2 } from '@lucide/vue';
 import { useUiMessageRef, uiMessage, UiMessageError, type ScreenMessage } from '@/composables/useScreenMessages';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import ApiService from '@/utils/api';
+import { pendingPacketRule } from '@/utils/packetPolicyDraft';
 import type {
   PolicyDocumentData,
+  PolicyPreviewResult,
   PolicyEngineConfig,
   PolicyGroup,
   PolicyGroupKind,
@@ -13,8 +16,9 @@ import type {
 import Spinner from '@/components/ui/Spinner.vue';
 import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+import { useDialogFocus } from '@/composables/useDialogFocus';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 defineOptions({ name: 'PolicyEngineSettings' });
 
@@ -34,7 +38,9 @@ type RuleOperator =
   | 'in'
   | 'intersects'
   | 'starts_with'
-  | 'ends_with';
+  | 'ends_with'
+  | 'matches_regex'
+  | 'not_matches_regex';
 
 type RuleValueType = 'string' | 'number' | 'boolean';
 type RuleMatchMode = 'all' | 'any';
@@ -72,6 +78,16 @@ interface UiRule {
   conditions: UiCondition[];
   action: PolicyAction;
 }
+
+const TEXT_OPERATORS: RuleOperator[] = [
+  'contains',
+  'starts_with',
+  'ends_with',
+  'equals',
+  'not_equals',
+  'matches_regex',
+  'not_matches_regex',
+];
 
 const loading = ref(false);
 const isEditing = ref(false);
@@ -112,9 +128,90 @@ const uiRules = ref<UiRule[]>([]);
 const validationInfo = useUiMessageRef(t, null);
 
 const showRuleModal = ref(false);
+const packetDraftNotice = ref(false);
+const ruleModalRef = ref<HTMLElement | null>(null);
+const ruleModalHeadingRef = ref<HTMLElement | null>(null);
+useDialogFocus(showRuleModal, ruleModalRef, closeRuleModal, ruleModalHeadingRef);
 const editingRuleIndex = ref<number | null>(null);
 const ruleDraft = ref<UiRule | null>(null);
+const expandedConditionId = ref<number | null>(null);
+const customValueConditions = ref(new Set<number>());
 const ruleModalError = useUiMessageRef(t, null);
+const previewHours = ref('1');
+const previewRunning = ref(false);
+const previewResult = ref<PolicyPreviewResult | null>(null);
+const previewError = useUiMessageRef(t, null);
+let previewSequence = 0;
+const previewUnsupported = computed(() => ruleDraft.value?.conditions
+  .filter((c) => ['mode', 'local_transmission'].includes(c.field)).map((c) => fieldLabel(c.field)).join(', ') || '');
+watch([ruleDraft, groups, previewHours, () => policyEngine.value.objects], () => {
+  previewResult.value = null;
+  previewError.value = null;
+}, { deep: true });
+
+function resetPreview() {
+  previewSequence++;
+  previewRunning.value = false;
+  previewResult.value = null;
+  previewError.value = null;
+}
+
+function previewSignature() {
+  return JSON.stringify([ruleDraft.value, groups.value, previewHours.value, policyEngine.value.objects]);
+}
+
+function previewNumber(value: number): string {
+  return new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(value);
+}
+
+function previewConditionLabel(index: number): string {
+  const condition = ruleDraft.value?.conditions[index];
+  return condition ? `${fieldLabel(condition.field)} ${operatorLabel(condition.op, condition.field)} ${conditionValueLabel(condition)}` : '—';
+}
+
+function previewPacketLabel(field: string, value: number): string {
+  return conditionValueOptions({ ...makeCondition(0), field }).find(option => option.value === String(value))?.label || String(value);
+}
+
+function previewActualLabel(index: number, actual: unknown): string {
+  const condition = ruleDraft.value?.conditions[index];
+  if (Array.isArray(actual)) return actual.join(' → ');
+  if (actual == null) return '—';
+  if (condition?.field === 'channel_hash' && typeof actual === 'number') {
+    return `0x${actual.toString(16).padStart(2, '0').toUpperCase()} (${actual})`;
+  }
+  const preset = condition && conditionValueOptions(condition).find(option => option.value === String(actual));
+  return preset ? `${preset.label} (${actual})` : `${actual}${condition ? ` ${conditionUnit(condition.field)}`.trimEnd() : ''}`;
+}
+
+async function previewRule() {
+  if (!ruleDraft.value || previewRunning.value) return;
+  const sequence = ++previewSequence;
+  const signature = previewSignature();
+  previewRunning.value = true;
+  previewResult.value = null;
+  previewError.value = null;
+  try {
+    const hours = Number(previewHours.value.replace(',', '.'));
+    if (!Number.isFinite(hours) || hours < 0.25 || hours > 168) {
+      throw new UiMessageError(uiMessage('settings.PolicyEngineSettings.previewRange'));
+    }
+    const response = await ApiService.previewPolicyRule({
+      rule: uiToRule(ruleDraft.value, editingRuleIndex.value || 0), hours,
+      objects: policyEngine.value.objects, groups: groups.value,
+    });
+    if (sequence !== previewSequence || signature !== previewSignature()) return;
+    if (!response.success || !response.data) throw new Error(response.error || t('settings.PolicyEngineSettings.previewFailed'));
+    previewResult.value = response.data;
+  } catch (error) {
+    if (sequence === previewSequence && signature === previewSignature()) {
+      previewError.value = error instanceof UiMessageError ? error.uiMessage : error instanceof Error ? error.message : uiMessage('settings.PolicyEngineSettings.previewFailed');
+    }
+  } finally {
+    if (sequence === previewSequence) previewRunning.value = false;
+  }
+}
+
 const showLogicMatrix = ref(false);
 const draggingConditionIndex = ref<number | null>(null);
 const dropInsertIndex = ref<number | null>(null);
@@ -150,6 +247,8 @@ const operatorOptions = computed<Array<{ label: string; value: RuleOperator }>>(
   { label: t('settings.PolicyEngineSettings.intersects'), value: 'intersects' },
   { label: t('settings.PolicyEngineSettings.startsWith'), value: 'starts_with' },
   { label: t('settings.PolicyEngineSettings.endsWith'), value: 'ends_with' },
+  { label: t('settings.PolicyEngineSettings.matchesRegex'), value: 'matches_regex' },
+  { label: t('settings.PolicyEngineSettings.notMatchesRegex'), value: 'not_matches_regex' },
 ]);
 
 const fieldDefinitions = computed<FieldDefinition[]>(() => [
@@ -211,7 +310,7 @@ const fieldDefinitions = computed<FieldDefinition[]>(() => [
     value: 'path_hashes',
     label: t('settings.PolicyEngineSettings.pathHashes'),
     valueTypes: ['string'],
-    operators: ['contains', 'intersects'],
+    operators: ['contains', 'intersects', 'equals'],
   },
   {
     value: 'channel_hash',
@@ -230,19 +329,19 @@ const fieldDefinitions = computed<FieldDefinition[]>(() => [
     value: 'channel_message_body',
     label: t('settings.PolicyEngineSettings.channelMessageBody'),
     valueTypes: ['string'],
-    operators: ['contains', 'starts_with', 'ends_with', 'equals', 'not_equals'],
+    operators: TEXT_OPERATORS,
   },
   {
     value: 'channel_sender',
     label: t('settings.PolicyEngineSettings.channelSender'),
     valueTypes: ['string'],
-    operators: ['contains', 'starts_with', 'ends_with', 'equals', 'not_equals'],
+    operators: TEXT_OPERATORS,
   },
   {
     value: 'payload_hex',
     label: t('settings.PolicyEngineSettings.payloadHex'),
     valueTypes: ['string'],
-    operators: ['contains', 'starts_with', 'ends_with', 'equals', 'not_equals'],
+    operators: TEXT_OPERATORS,
   },
   {
     value: 'transport_code_0',
@@ -264,11 +363,12 @@ const fieldByKey = computed(() => {
   return map;
 });
 
-const hasAnyGroupSource = computed(() =>
-  fieldDefinitions.value.some((f) => Array.isArray(f.groupKinds) && f.groupKinds.length > 0),
-);
-
-const conditionTableColspan = computed(() => (hasAnyGroupSource.value ? 8 : 7));
+const conditionFieldGroups = computed(() => [
+  { label: t('settings.PolicyEngineSettings.packetFields'), fields: ['payload_type', 'payload_length', 'payload_hex', 'mode', 'local_transmission'] },
+  { label: t('settings.PolicyEngineSettings.routingFields'), fields: ['route_type', 'path_hash_size', 'hop_count', 'path_hashes', 'transport_code_0', 'transport_code_1'] },
+  { label: t('settings.PolicyEngineSettings.signalFields'), fields: ['rssi', 'snr'] },
+  { label: t('settings.PolicyEngineSettings.channelFields'), fields: ['channel_hash', 'channel_decryptable', 'channel_message_body', 'channel_sender'] },
+].map((group) => ({ ...group, fields: group.fields.map((key) => fieldByKey.value[key]).filter((field): field is FieldDefinition => Boolean(field)) })));
 
 function deepClone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -423,7 +523,8 @@ function fieldLabel(value: string): string {
   return fieldByKey.value[value]?.label || value;
 }
 
-function operatorLabel(value: RuleOperator): string {
+function operatorLabel(value: RuleOperator, field?: string): string {
+  if (field === 'path_hashes' && value === 'equals') return t('settings.PolicyEngineSettings.exactOrderedPath');
   return operatorOptions.value.find((o) => o.value === value)?.label || value;
 }
 
@@ -498,13 +599,62 @@ function getLiteralLookupOptions(condition: UiCondition): LookupOption[] {
   }
 }
 
-function applyLookupValue(condition: UiCondition, value: string) {
-  if (!value) return;
-  condition.value = value;
+function conditionValueOptions(condition: UiCondition): LookupOption[] {
+  if (isRegexOperator(condition.op)) return [];
+  if (condition.valueType === 'boolean') {
+    return [
+      { label: t('settings.PolicyEngineSettings.yes'), value: 'true' },
+      { label: t('settings.PolicyEngineSettings.no'), value: 'false' },
+    ];
+  }
+  return getLiteralLookupOptions(condition).map((option) => ({
+    ...option, label: option.label.replace(/^\d+\s*-\s*/, ''),
+  }));
+}
+
+function useConditionValueSelect(condition: UiCondition): boolean {
+  return conditionValueOptions(condition).length > 0 && !customValueConditions.value.has(condition.id);
+}
+
+function compactOperatorLabel(op: RuleOperator, field?: string): string {
+  if (field === 'path_hashes' && op === 'equals') return operatorLabel(op, field);
+  const keys: Partial<Record<RuleOperator, string>> = {
+    equals: 'isValue', not_equals: 'isNotValue', greater_than: 'aboveValue',
+    greater_or_equal: 'atLeastValue', less_than: 'belowValue', less_or_equal: 'atMostValue',
+  };
+  return keys[op] ? t(`settings.PolicyEngineSettings.${keys[op]}`) : operatorLabel(op);
+}
+
+function conditionValueLabel(condition: UiCondition): string {
+  if (isPathHashesField(condition.field) && condition.op === 'equals') {
+    return condition.value.trim() ? condition.value.trim().split(/[\s,]+/).join(' → ') : t('settings.PolicyEngineSettings.emptyOrderedPath');
+  }
+  if (condition.valueSource === 'group') {
+    return getGroupsByKind(condition.groupKind).find((group) => group.id === condition.groupId)?.friendly_name
+      || t('settings.PolicyEngineSettings.chooseGroup');
+  }
+  return conditionValueOptions(condition).find((option) => option.value === condition.value)?.label
+    || condition.value || t('settings.PolicyEngineSettings.chooseValue');
+}
+
+function conditionUnit(field: string): string {
+  if (field === 'rssi') return 'dBm';
+  if (field === 'snr') return 'dB';
+  if (field === 'payload_length') return t('settings.PolicyEngineSettings.bytesUnit');
+  return '';
+}
+
+function compactValueRow(condition: UiCondition): boolean {
+  return condition.valueSource === 'literal' && !useMultilineLiteralInput(condition)
+    && (condition.valueType === 'boolean' || (condition.valueType === 'number' && !conditionValueOptions(condition).length));
 }
 
 function isPathHashesField(field: string): boolean {
   return field === 'path_hashes';
+}
+
+function isRegexOperator(op: RuleOperator): boolean {
+  return op === 'matches_regex' || op === 'not_matches_regex';
 }
 
 function isChannelHashField(field: string): boolean {
@@ -607,8 +757,11 @@ function stringifyConditionValue(field: string, value: unknown): string {
 }
 
 function parseConditionLiteralValue(condition: UiCondition): string | number | boolean | string[] {
+  // Whitespace is significant in a pattern; the backend validates the syntax.
+  if (isRegexOperator(condition.op)) return condition.value;
   const trimmed = condition.value.trim();
   if (isPathHashesField(condition.field)) {
+    if (condition.op === 'equals' && !trimmed) return [];
     const hashes = parsePathHashList(trimmed);
     if (condition.op === 'contains') {
       if (hashes.length !== 1) {
@@ -628,6 +781,7 @@ function parseConditionLiteralValue(condition: UiCondition): string | number | b
 
 function getLiteralPlaceholder(condition: UiCondition): string {
   if (isPathHashesField(condition.field)) {
+    if (condition.op === 'equals') return t('settings.PolicyEngineSettings.orderedPathPlaceholder');
     if (condition.op === 'contains') {
       return t('settings.PolicyEngineSettings.singleHashEG0x420x0042Or0x000042');
     }
@@ -635,6 +789,9 @@ function getLiteralPlaceholder(condition: UiCondition): string {
   }
   if (isChannelHashField(condition.field)) {
     return t('settings.PolicyEngineSettings.label1ByteChannelHash0x11OrFullChannel');
+  }
+  if (isRegexOperator(condition.op)) {
+    return '(?i)\\b(spam|test)\\b';
   }
   return condition.valueType === 'boolean' ? 'true/false' : 'value';
 }
@@ -757,7 +914,7 @@ function ruleToUi(raw: Record<string, unknown>, index: number): UiRule {
     const op = allowedOps.includes(opRaw) ? opRaw : allowedOps[0];
 
     const rawValue = cond.value;
-    const isGroupRef = typeof rawValue === 'string' && rawValue.startsWith('@');
+    const isGroupRef = !isRegexOperator(op) && typeof rawValue === 'string' && rawValue.startsWith('@');
     if (isGroupRef) {
       const ref = rawValue.slice(1);
       const [groupKey, groupId] = ref.split('.', 2);
@@ -872,17 +1029,20 @@ function getRulesForSubmit(): Array<Record<string, unknown>> {
 }
 
 function summarizeCondition(condition: UiCondition): string {
+  if (isPathHashesField(condition.field) && condition.op === 'equals') {
+    return `${fieldLabel(condition.field)} ${operatorLabel(condition.op, condition.field)} ${conditionValueLabel(condition)}`;
+  }
   if (condition.valueSource === 'group') {
-    return t('settings.PolicyEngineSettings.valueValueValueValue', { p0: fieldLabel(condition.field), p1: operatorLabel(condition.op), p2: condition.groupKind, p3: condition.groupId || t('settings.PolicyEngineSettings.unset') });
+    return t('settings.PolicyEngineSettings.valueValueValueValue', { p0: fieldLabel(condition.field), p1: operatorLabel(condition.op, condition.field), p2: condition.groupKind, p3: condition.groupId || t('settings.PolicyEngineSettings.unset') });
   }
   if (isPathHashesField(condition.field)) {
     const count = condition.value
       .split(/[\s,]+/)
       .map((token) => token.trim())
       .filter(Boolean).length;
-    return t('settings.PolicyEngineSettings.hashSummary', { field: fieldLabel(condition.field), operator: operatorLabel(condition.op), count });
+    return t('settings.PolicyEngineSettings.hashSummary', { field: fieldLabel(condition.field), operator: operatorLabel(condition.op, condition.field), count });
   }
-  return t('settings.PolicyEngineSettings.valueValueValue', { p0: fieldLabel(condition.field), p1: operatorLabel(condition.op), p2: condition.value });
+  return t('settings.PolicyEngineSettings.valueValueValue', { p0: fieldLabel(condition.field), p1: operatorLabel(condition.op, condition.field), p2: condition.value });
 }
 
 function summarizeRule(rule: UiRule): string {
@@ -905,24 +1065,47 @@ function actionBadgeClasses(action: PolicyAction): string {
 }
 
 function openAddRuleModal() {
+  packetDraftNotice.value = false;
+  resetPreview();
   editingRuleIndex.value = null;
   ruleDraft.value = makeRule(nextRuleId());
+  expandedConditionId.value = ruleDraft.value.conditions[0]?.id ?? null;
+  customValueConditions.value.clear();
   ruleModalError.value = null;
   showRuleModal.value = true;
 }
 
 function openEditRuleModal(index: number) {
+  packetDraftNotice.value = false;
+  resetPreview();
   const existing = uiRules.value[index];
   if (!existing) return;
   editingRuleIndex.value = index;
   ruleDraft.value = JSON.parse(JSON.stringify(existing)) as UiRule;
+  expandedConditionId.value = ruleDraft.value.conditions[0]?.id ?? null;
+  customValueConditions.value.clear();
   ruleModalError.value = null;
   showRuleModal.value = true;
 }
 
+function openPendingPacketRule() {
+  if (loading.value || error.value || !pendingPacketRule.value || showRuleModal.value) return;
+  startEditing();
+  openAddRuleModal();
+  ruleDraft.value = ruleToUi({ ...pendingPacketRule.value, id: nextRuleId() }, uiRules.value.length);
+  expandedConditionId.value = ruleDraft.value.conditions[0]?.id ?? null;
+  packetDraftNotice.value = true;
+  pendingPacketRule.value = null;
+}
+watch([pendingPacketRule, loading], openPendingPacketRule, { flush: 'post' });
+
 function closeRuleModal() {
+  resetPreview();
   showRuleModal.value = false;
+  packetDraftNotice.value = false;
   ruleDraft.value = null;
+  expandedConditionId.value = null;
+  customValueConditions.value.clear();
   editingRuleIndex.value = null;
   ruleModalError.value = null;
   showLogicMatrix.value = false;
@@ -934,12 +1117,23 @@ function addDraftCondition() {
   if (!ruleDraft.value) return;
   const cond = makeCondition(nextConditionId(ruleDraft.value));
   ruleDraft.value.conditions.push(cond);
+  expandedConditionId.value = cond.id;
+  nextTick(() => {
+    const toggle = document.getElementById(`policy-condition-toggle-${cond.id}`);
+    toggle?.focus({ preventScroll: true });
+    toggle?.scrollIntoView?.({ block: 'nearest' });
+  });
 }
 
 function removeDraftCondition(index: number) {
   if (!ruleDraft.value) return;
   if (ruleDraft.value.conditions.length <= 1) return;
-  ruleDraft.value.conditions.splice(index, 1);
+  const [removed] = ruleDraft.value.conditions.splice(index, 1);
+  if (removed) customValueConditions.value.delete(removed.id);
+  if (removed?.id === expandedConditionId.value) {
+    expandedConditionId.value = ruleDraft.value.conditions[Math.min(index, ruleDraft.value.conditions.length - 1)]?.id ?? null;
+    nextTick(() => document.getElementById(`policy-condition-toggle-${expandedConditionId.value}`)?.focus({ preventScroll: true }));
+  }
 }
 
 function moveDraftCondition(index: number, direction: -1 | 1) {
@@ -1011,6 +1205,7 @@ function onConditionDragEnd() {
 }
 
 function onDraftConditionFieldChange(condition: UiCondition) {
+  customValueConditions.value.delete(condition.id);
   applyFieldConstraints(condition);
 }
 
@@ -1042,6 +1237,7 @@ function getChannelBodyGuardWarning(rule: UiRule): string | null {
 function saveRuleModal() {
   if (!ruleDraft.value) return;
   ruleModalError.value = null;
+  let validatingConditionId: number | null = null;
 
   try {
     if (!ruleDraft.value.name.trim()) {
@@ -1052,13 +1248,14 @@ function saveRuleModal() {
     }
 
     for (const cond of ruleDraft.value.conditions) {
+      validatingConditionId = cond.id;
       applyFieldConstraints(cond);
       if (cond.valueSource === 'group') {
         if (!cond.groupKind || !cond.groupId) {
           throw new UiMessageError(uiMessage('settings.PolicyEngineSettings.selectAGroupForValue', { p0: fieldMessage(cond.field) }));
         }
       } else {
-        if (!cond.value.trim()) {
+        if (!cond.value.trim() && !(isPathHashesField(cond.field) && cond.op === 'equals')) {
           throw new UiMessageError(uiMessage('settings.PolicyEngineSettings.conditionValueIsRequiredForValue', { p0: fieldMessage(cond.field) }));
         }
         parseConditionLiteralValue(cond);
@@ -1075,6 +1272,12 @@ function saveRuleModal() {
     syncRulesJsonFromUi();
     closeRuleModal();
   } catch (err) {
+    if (validatingConditionId !== null) expandedConditionId.value = validatingConditionId;
+    nextTick(() => {
+      const input = document.getElementById(validatingConditionId === null ? 'policy-rule-name' : `condition-value-${validatingConditionId}`);
+      input?.focus({ preventScroll: true });
+      input?.scrollIntoView?.({ block: 'nearest' });
+    });
     ruleModalError.value = err instanceof UiMessageError ? err.uiMessage : err instanceof Error ? err.message : uiMessage('settings.PolicyEngineSettings.failedToSaveRule');
   }
 }
@@ -1326,7 +1529,7 @@ onMounted(loadPolicy);
     @cancel="handleCancel"
   />
 
-  <div class="cfg-panel">
+  <div class="cfg-panel policy-settings">
     <div class="cfg-page-heading">
       <div class="min-w-0 cfg-heading-copy">
         <h2 class="cfg-section-title">
@@ -1382,7 +1585,7 @@ onMounted(loadPolicy);
 
     <template v-else>
       <div class="cfg-section min-w-0 max-w-full">
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="policy-tabs flex flex-wrap items-center gap-2">
           <button
             class="min-h-11 min-w-11 max-w-full px-3 py-1.5 text-xs sm:text-sm rounded-md border transition-colors ui-action-compact"
             :class="activeView === 'policy'
@@ -1407,7 +1610,7 @@ onMounted(loadPolicy);
       <div v-if="activeView === 'policy'" class="space-y-4">
         <div class="cfg-section min-w-0 max-w-full space-y-4">
           <div class="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
-            <div class="rounded-xl border border-stroke-subtle dark:border-stroke/opacity-medium bg-background-mute/opacity-heavy dark:bg-white/opacity-subtle px-4 py-4 flex items-center justify-between gap-4">
+            <div class="policy-enable-card rounded-xl border border-stroke-subtle dark:border-stroke/opacity-medium bg-background-mute/opacity-heavy dark:bg-white/opacity-subtle px-4 py-4 flex items-center justify-between gap-4">
               <div>
                 <label class="cfg-label">{{ t('settings.PolicyEngineSettings.policyEngineEnabled') }}</label>
                 <p class="mt-1 text-xs text-content-muted">{{ t('settings.PolicyEngineSettings.enablePolicyEnforcementForIncomingPackets') }}</p>
@@ -1448,8 +1651,8 @@ onMounted(loadPolicy);
               </div>
             </div>
 
-            <div class="min-w-0 max-w-full overflow-x-auto rounded-2xl border border-stroke-subtle dark:border-stroke/opacity-medium bg-background-main dark:bg-surface-900 shadow-sm">
-              <table class="w-full min-w-[980px] table-fixed text-sm">
+            <div class="policy-table-wrap min-w-0 max-w-full overflow-x-auto rounded-2xl border border-stroke-subtle dark:border-stroke/opacity-medium bg-background-main dark:bg-surface-900 shadow-sm">
+              <table role="table" :aria-label="t('settings.PolicyEngineSettings.policyRules')" class="policy-rules-table w-full min-w-[980px] table-fixed text-sm">
                 <thead class="bg-background-mute/opacity-heavy dark:bg-white/opacity-subtle backdrop-blur">
                   <tr>
                     <th class="w-16 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-content-muted">{{ t('settings.PolicyEngineSettings.order') }}</th>
@@ -1466,7 +1669,7 @@ onMounted(loadPolicy);
                     :key="`${rule.id}-${idx}`"
                     class="border-t border-stroke-subtle/70 dark:border-stroke/opacity-light odd:bg-background-mute/opacity-medium dark:odd:bg-white/[0.02] hover:bg-primary/opacity-light dark:hover:bg-white/[0.04] transition-colors"
                   >
-                    <td class="px-3 py-3 text-xs font-medium text-content-secondary">{{ idx + 1 }}</td>
+                    <td class="policy-rule-order px-3 py-3 text-xs font-medium text-content-secondary" :data-label="t('settings.PolicyEngineSettings.order')">{{ idx + 1 }}</td>
                     <td class="px-3 py-3">
                       <span
                         class="inline-flex h-5 w-5 items-center justify-center rounded-md border text-[10px] font-semibold"
@@ -1477,11 +1680,12 @@ onMounted(loadPolicy);
                       >
                         {{ rule.enabled ? '✓' : '—' }}
                       </span>
+                      <span class="policy-mobile-status">{{ rule.enabled ? t('settings.PolicyEngineSettings.enabled') : t('settings.PolicyEngineSettings.disabled') }}</span>
                     </td>
                     <td class="px-3 py-3 text-content-primary">
                       <span class="block truncate font-medium" :title="rule.name">{{ rule.name }}</span>
                     </td>
-                    <td class="px-3 py-3 text-xs text-content-secondary">
+                    <td class="px-3 py-3 text-xs text-content-secondary" :data-label="t('settings.PolicyEngineSettings.logic')">
                       <span class="block truncate font-mono leading-5" :title="summarizeRule(rule)">{{ summarizeRule(rule) }}</span>
                     </td>
                     <td class="px-3 py-3">
@@ -1494,11 +1698,14 @@ onMounted(loadPolicy);
                       </span>
                     </td>
                     <td class="px-3 py-3 text-right">
-                      <div class="inline-flex flex-wrap items-center justify-end gap-1">
-                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1 ui-action-compact" :disabled="!isEditing || saving" @click="moveRule(idx, -1)">▲</button>
-                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1 ui-action-compact" :disabled="!isEditing || saving" @click="moveRule(idx, 1)">▼</button>
+                      <div class="policy-rule-controls inline-flex flex-wrap items-center justify-end gap-1">
+                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1 ui-action-compact" :aria-label="t('settings.PolicyEngineSettings.moveRuleUp')" :disabled="!isEditing || saving || idx === 0" @click="moveRule(idx, -1)">▲</button>
+                        <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1 ui-action-compact" :aria-label="t('settings.PolicyEngineSettings.moveRuleDown')" :disabled="!isEditing || saving || idx === uiRules.length - 1" @click="moveRule(idx, 1)">▼</button>
                         <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs px-2 py-1 ui-action-compact" :disabled="!isEditing || saving" @click="openEditRuleModal(idx)">{{ t('settings.PolicyEngineSettings.edit') }}</button>
-                        <button class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light disabled:opacity-40 ui-action-compact" :disabled="!isEditing || saving" @click="removeRule(idx)">{{ t('settings.PolicyEngineSettings.del') }}</button>
+                        <button class="policy-rule-delete min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light disabled:opacity-40 ui-action-compact" :aria-label="`${t('settings.PolicyEngineSettings.del')}: ${rule.name}`" :disabled="!isEditing || saving" @click="removeRule(idx)">
+                          <Trash2 class="policy-delete-icon h-4 w-4" aria-hidden="true" />
+                          <span class="policy-delete-label">{{ t('settings.PolicyEngineSettings.del') }}</span>
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -1566,7 +1773,7 @@ onMounted(loadPolicy);
               <span class="text-xs text-content-muted">{{ currentGroups.length }} {{ t('settings.PolicyEngineSettings.total') }}</span>
             </div>
 
-            <div class="space-y-2 max-h-[360px] overflow-auto pr-1">
+            <div class="space-y-2 lg:max-h-[360px] lg:overflow-auto lg:pr-1">
               <button
                 v-for="group in currentGroups"
                 :key="group.id"
@@ -1615,8 +1822,8 @@ onMounted(loadPolicy);
               </button>
             </div>
 
-            <div v-if="selectedGroup" class="min-w-0 max-w-full overflow-x-auto rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium">
-              <table class="w-full text-sm">
+            <div v-if="selectedGroup" class="policy-table-wrap min-w-0 max-w-full overflow-x-auto rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium">
+              <table role="table" :aria-label="t('settings.PolicyEngineSettings.entries')" class="policy-objects-table w-full text-sm">
                 <thead class="bg-background-mute dark:bg-white/opacity-subtle">
                   <tr>
                     <th class="text-left px-3 py-2 text-xs font-semibold uppercase tracking-wide text-content-muted">{{ t('settings.PolicyEngineSettings.name') }}</th>
@@ -1627,7 +1834,7 @@ onMounted(loadPolicy);
                 <tbody>
                   <tr v-for="entry in selectedGroup.entries" :key="entry.id" class="border-t border-stroke-subtle dark:border-stroke/opacity-light">
                     <td class="px-3 py-2 text-content-primary">{{ entry.friendly_name }}</td>
-                    <td class="px-3 py-2 font-mono text-xs text-content-secondary">{{ entry.value }}</td>
+                    <td class="px-3 py-2 font-mono text-xs text-content-secondary" :data-label="t('settings.PolicyEngineSettings.value')">{{ entry.value }}</td>
                     <td class="px-3 py-2 text-right">
                       <button
                         class="min-h-11 min-w-11 max-w-full text-xs px-2.5 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light ui-action-compact"
@@ -1667,34 +1874,41 @@ onMounted(loadPolicy);
       </div>
     </template>
 
+    <Teleport to="body">
     <div
       v-if="showRuleModal && ruleDraft"
       class="modal-backdrop ui-dialog-backdrop"
       @click.self="closeRuleModal"
     >
-      <div class="bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] max-w-5xl w-full overflow-y-auto shadow-2xl space-y-4 ui-dialog ui-dialog-padding ui-dialog-scroll">
-        <div class="flex items-start justify-between gap-3">
+      <div
+        ref="ruleModalRef"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="policy-rule-title"
+        class="policy-rule-dialog policy-settings dialog-shell gap-4 bg-surface dark:bg-surface-elevated border border-stroke-subtle dark:border-stroke/opacity-medium rounded-[15px] max-w-6xl w-full shadow-2xl ui-dialog ui-dialog-padding"
+      >
+        <div class="ui-dialog-header justify-between">
           <div>
-            <h3 class="text-content-primary ui-dialog-title">
+            <h3 id="policy-rule-title" ref="ruleModalHeadingRef" tabindex="-1" class="text-content-primary ui-dialog-title">
               {{ editingRuleIndex === null ? t('settings.PolicyEngineSettings.addPolicyRule') : t('settings.PolicyEngineSettings.editPolicyRule') }}
             </h3>
-            <p class="text-xs text-content-muted mt-1">
-              {{ t('settings.PolicyEngineSettings.chooseMatchLogicThenAddOneOrMore') }} {{ ruleDraft.matchMode === 'all' ? t('settings.PolicyEngineSettings.all') : t('settings.PolicyEngineSettings.any') }} {{ t('settings.PolicyEngineSettings.conditionsMustMatch') }}
-            </p>
           </div>
-          <div class="flex flex-wrap items-center gap-2 ui-dialog-actions">
+          <div class="policy-dialog-tools flex items-center gap-2">
             <button
               class="min-h-11 min-w-11 max-w-full w-7 h-7 rounded-full border border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted hover:text-content-primary dark:hover:text-content-primary hover:bg-background-mute dark:hover:bg-white/opacity-light text-sm font-semibold ui-action-compact"
               :class="showLogicMatrix ? 'bg-primary/opacity-light text-primary border-primary/opacity-heavy' : ''"
               :title="t('settings.PolicyEngineSettings.matchFieldLogicMatrix')"
+              :aria-label="t('settings.PolicyEngineSettings.matchFieldLogicMatrix')"
+              :aria-expanded="showLogicMatrix"
               @click="showLogicMatrix = !showLogicMatrix"
             >
               i
             </button>
-            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs ui-action-compact" @click="closeRuleModal">{{ t('settings.PolicyEngineSettings.close') }}</button>
+            <button class="ui-icon-button min-h-11 min-w-11 cfg-btn-secondary text-xl" :aria-label="t('settings.PolicyEngineSettings.close')" @click="closeRuleModal">×</button>
           </div>
         </div>
 
+        <div class="dialog-scroll space-y-4">
         <div
           v-if="showLogicMatrix"
           class="rounded-lg border border-primary/opacity-medium bg-primary/opacity-light p-3 space-y-2"
@@ -1703,8 +1917,8 @@ onMounted(loadPolicy);
             <h4 class="text-sm font-semibold text-content-primary">{{ t('settings.PolicyEngineSettings.matchFieldLogicMatrix') }}</h4>
             <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs ui-action-compact" @click="showLogicMatrix = false">{{ t('settings.PolicyEngineSettings.hide') }}</button>
           </div>
-          <div class="min-w-0 max-w-full overflow-x-auto rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium">
-            <table class="w-full min-w-[840px] text-xs">
+          <div class="policy-table-wrap min-w-0 max-w-full overflow-x-auto rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium">
+            <table role="table" :aria-label="t('settings.PolicyEngineSettings.matchFieldLogicMatrix')" class="policy-reference-table w-full min-w-[840px] text-xs">
               <thead class="bg-background-mute dark:bg-white/opacity-subtle">
                 <tr>
                   <th class="px-2 py-2 text-left font-semibold uppercase tracking-wide text-content-muted">{{ t('settings.PolicyEngineSettings.field') }}</th>
@@ -1716,48 +1930,47 @@ onMounted(loadPolicy);
               <tbody>
                 <tr v-for="f in fieldDefinitions" :key="f.value" class="border-t border-stroke-subtle dark:border-stroke/opacity-light">
                   <td class="px-2 py-1.5">{{ f.label }}</td>
-                  <td class="px-2 py-1.5">{{ f.valueTypes.map((value) => t(`settings.PolicyEngineSettings.type_${value}`)).join(', ') }}</td>
-                  <td class="px-2 py-1.5">{{ f.operators.map(operatorLabel).join(', ') }}</td>
-                  <td class="px-2 py-1.5">{{ f.groupKinds?.map((value) => t(`settings.PolicyEngineSettings.type_${value}`)).join(', ') || t('settings.PolicyEngineSettings.none') }}</td>
+                  <td class="px-2 py-1.5" :data-label="t('settings.PolicyEngineSettings.valueTypes')">{{ f.valueTypes.map((value) => t(`settings.PolicyEngineSettings.type_${value}`)).join(', ') }}</td>
+                  <td class="px-2 py-1.5" :data-label="t('settings.PolicyEngineSettings.operators')">{{ f.operators.map(op => operatorLabel(op, f.value)).join(', ') }}</td>
+                  <td class="px-2 py-1.5" :data-label="t('settings.PolicyEngineSettings.groupSources')">{{ f.groupKinds?.map((value) => t(`settings.PolicyEngineSettings.type_${value}`)).join(', ') || t('settings.PolicyEngineSettings.none') }}</td>
                 </tr>
               </tbody>
             </table>
           </div>
         </div>
 
-        <div v-if="ruleModalError" class="bg-accent-red/opacity-light border border-accent-red/opacity-medium rounded-lg p-2 text-accent-red text-xs">
+        <div v-if="ruleModalError" role="alert" class="bg-accent-red/opacity-light border border-accent-red/opacity-medium rounded-lg p-2 text-accent-red text-xs">
           {{ ruleModalError }}
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <div class="md:col-span-2">
-            <label class="cfg-label">{{ t('settings.PolicyEngineSettings.ruleName') }}</label>
-            <input v-model="ruleDraft.name" class="cfg-input min-h-11 mt-1" :placeholder="t('settings.PolicyEngineSettings.blockNoisyChannelRoute')" />
+        <p v-if="packetDraftNotice" class="policy-preview-note rounded-xl border border-primary/30 bg-primary/5 p-3" role="note">{{ t('settings.PolicyEngineSettings.packetDraftNotice') }}</p>
+        <div class="policy-rule-details">
+          <div class="condition-control">
+            <label for="policy-rule-name">{{ t('settings.PolicyEngineSettings.ruleName') }}</label>
+            <input id="policy-rule-name" v-model="ruleDraft.name" class="cfg-input" :placeholder="t('settings.PolicyEngineSettings.blockNoisyChannelRoute')" />
           </div>
-          <div>
-            <label class="cfg-label">{{ t('settings.PolicyEngineSettings.matchLogic') }}</label>
-            <select v-model="ruleDraft.matchMode" class="cfg-select min-h-11 mt-1">
-              <option value="all">{{ t('settings.PolicyEngineSettings.allConditionsAnd') }}</option>
-              <option value="any">{{ t('settings.PolicyEngineSettings.anyConditionOr') }}</option>
-            </select>
-          </div>
-          <div>
-            <label class="cfg-label">{{ t('settings.PolicyEngineSettings.action') }}</label>
-            <select v-model="ruleDraft.action" class="cfg-select min-h-11 mt-1">
-              <option v-for="opt in actionOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-            </select>
+          <div class="policy-rule-options">
+            <div class="condition-control">
+              <label for="policy-rule-action">{{ t('settings.PolicyEngineSettings.action') }}</label>
+              <select id="policy-rule-action" v-model="ruleDraft.action" class="cfg-select">
+                <option v-for="option in actionOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+              </select>
+            </div>
+            <label class="policy-rule-enabled"><input v-model="ruleDraft.enabled" type="checkbox" />{{ t('settings.PolicyEngineSettings.ruleEnabled') }}</label>
           </div>
         </div>
 
-        <label class="inline-flex items-center gap-2 text-sm text-content-primary">
-          <input v-model="ruleDraft.enabled" type="checkbox" />
-          {{ t('settings.PolicyEngineSettings.ruleEnabled') }}
-        </label>
-
         <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <h4 class="text-sm font-semibold text-content-primary">{{ t('settings.PolicyEngineSettings.conditions') }}</h4>
-            <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary text-xs ui-action-compact" @click="addDraftCondition">{{ t('settings.PolicyEngineSettings.addCondition') }}</button>
+          <div class="condition-section-header">
+            <h4>{{ t('settings.PolicyEngineSettings.conditions') }} <span>{{ ruleDraft.conditions.length }}</span></h4>
+            <button type="button" class="condition-add cfg-btn-secondary" :aria-label="t('settings.PolicyEngineSettings.addCondition')" @click="addDraftCondition"><Plus class="h-4 w-4" aria-hidden="true" /><span>{{ t('settings.PolicyEngineSettings.addConditionShort') }}</span></button>
+          </div>
+          <div class="condition-match-bar">
+            <div class="condition-match-toggle" role="group" :aria-label="t('settings.PolicyEngineSettings.matchLogic')">
+              <button type="button" :aria-pressed="ruleDraft.matchMode === 'all'" :aria-label="t('settings.PolicyEngineSettings.allConditionsAnd')" @click="ruleDraft.matchMode = 'all'">{{ t('settings.PolicyEngineSettings.all') }}</button>
+              <button type="button" :aria-pressed="ruleDraft.matchMode === 'any'" :aria-label="t('settings.PolicyEngineSettings.anyConditionOr')" @click="ruleDraft.matchMode = 'any'">{{ t('settings.PolicyEngineSettings.any') }}</button>
+            </div>
+            <p>{{ t(ruleDraft.matchMode === 'all' ? 'settings.PolicyEngineSettings.everyCondition' : 'settings.PolicyEngineSettings.oneCondition') }}</p>
           </div>
 
           <div
@@ -1767,151 +1980,747 @@ onMounted(loadPolicy);
             {{ getChannelBodyGuardWarning(ruleDraft) }}
           </div>
 
-          <div class="min-w-0 max-w-full overflow-x-auto rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium">
-            <table class="w-full min-w-[980px] text-sm">
-              <thead class="bg-background-mute dark:bg-white/opacity-subtle">
-                <tr>
-                  <th class="px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-content-muted">{{ t('settings.PolicyEngineSettings.drag') }}</th>
-                  <th class="px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-content-muted">{{ t('settings.PolicyEngineSettings.field') }}</th>
-                  <th class="px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-content-muted">{{ t('settings.PolicyEngineSettings.operator') }}</th>
-                  <th v-if="hasAnyGroupSource" class="px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-content-muted">{{ t('settings.PolicyEngineSettings.source') }}</th>
-                  <th class="px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-content-muted">{{ t('settings.PolicyEngineSettings.value') }}</th>
-                  <th class="px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-content-muted">{{ t('settings.PolicyEngineSettings.type') }}</th>
-                  <th class="px-2 py-2 text-right text-xs font-semibold uppercase tracking-wide text-content-muted">{{ t('settings.PolicyEngineSettings.action') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(cond, cIdx) in ruleDraft.conditions"
-                  :key="cond.id"
-                  class="border-t border-stroke-subtle dark:border-stroke/opacity-light transition-colors"
-                  :class="{
-                    'opacity-60': draggingConditionIndex === cIdx,
-                    '!border-t-2 !border-primary': dropInsertIndex === cIdx && draggingConditionIndex !== null,
-                  }"
-                  @dragover="onConditionDragOver(cIdx, $event)"
-                  @drop="onConditionDrop($event)"
+          <ol class="policy-condition-list" role="list" :aria-label="t('settings.PolicyEngineSettings.conditions')">
+            <li v-for="(cond, cIdx) in ruleDraft.conditions" :key="cond.id">
+              <div v-if="cIdx" class="condition-join" aria-hidden="true">
+                <span>{{ t(ruleDraft.matchMode === 'all' ? 'settings.PolicyEngineSettings.and' : 'settings.PolicyEngineSettings.or').trim() }}</span>
+              </div>
+              <div
+                class="condition-card"
+                :class="{ 'condition-card-open': expandedConditionId === cond.id, 'opacity-60': draggingConditionIndex === cIdx, 'condition-drop-target': dropInsertIndex === cIdx && draggingConditionIndex !== null }"
+                @dragover="onConditionDragOver(cIdx, $event)"
+                @drop="onConditionDrop($event)"
+              >
+                <button
+                  :id="`policy-condition-toggle-${cond.id}`"
+                  type="button"
+                  class="condition-summary"
+                  :aria-label="`${t('settings.PolicyEngineSettings.conditionNumber', { count: cIdx + 1 })}: ${fieldLabel(cond.field)} ${compactOperatorLabel(cond.op, cond.field)} ${conditionValueLabel(cond)} ${conditionUnit(cond.field)}`"
+                  :aria-expanded="expandedConditionId === cond.id"
+                  :aria-controls="`policy-condition-body-${cond.id}`"
+                  @click="expandedConditionId = expandedConditionId === cond.id ? null : cond.id"
                 >
-                  <td class="px-2 py-2 w-[58px]">
-                    <button
-                      type="button"
-                      draggable="true"
-                      class="min-h-11 min-w-11 max-w-full h-8 w-8 inline-flex items-center justify-center rounded border border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted hover:bg-background-mute dark:hover:bg-white/opacity-light cursor-grab active:cursor-grabbing ui-action-compact"
-                      :title="t('settings.PolicyEngineSettings.dragToReorder')"
-                      @dragstart="onConditionDragStart(cIdx, $event)"
-                      @dragend="onConditionDragEnd"
-                    >
-                      ☰
-                    </button>
-                  </td>
-                  <td class="px-2 py-2 min-w-[170px]">
-                    <select v-model="cond.field" class="cfg-select min-h-11 h-8 text-xs" @change="onDraftConditionFieldChange(cond)">
-                      <option v-for="f in fieldDefinitions" :key="f.value" :value="f.value">{{ f.label }}</option>
+                  <span class="condition-index" aria-hidden="true">{{ String(cIdx + 1).padStart(2, '0') }}</span>
+                  <span class="condition-summary-copy">
+                    <span class="condition-field-name">{{ fieldLabel(cond.field) }}</span>
+                    <span class="condition-sentence">{{ compactOperatorLabel(cond.op, cond.field) }} <strong>{{ conditionValueLabel(cond) }}<template v-if="conditionUnit(cond.field)"> {{ conditionUnit(cond.field) }}</template></strong></span>
+                  </span>
+                  <ChevronDown class="condition-chevron h-4 w-4" :class="{ 'rotate-180': expandedConditionId === cond.id }" aria-hidden="true" />
+                </button>
+
+                <div :id="`policy-condition-body-${cond.id}`" v-show="expandedConditionId === cond.id" class="condition-editor">
+                  <div class="condition-control">
+                    <label :for="`condition-field-${cond.id}`">{{ t('settings.PolicyEngineSettings.field') }}</label>
+                    <select :id="`condition-field-${cond.id}`" v-model="cond.field" :aria-label="t('settings.PolicyEngineSettings.field')" class="cfg-select" @change="onDraftConditionFieldChange(cond)">
+                      <optgroup v-for="group in conditionFieldGroups" :key="group.label" :label="group.label">
+                        <option v-for="field in group.fields" :key="field.value" :value="field.value">{{ field.label }}</option>
+                      </optgroup>
                     </select>
-                  </td>
-                  <td class="px-2 py-2 min-w-[160px]">
-                    <select v-model="cond.op" class="cfg-select min-h-11 h-8 text-xs">
-                      <option v-for="op in getAllowedOperators(cond.field)" :key="op" :value="op">{{ operatorLabel(op) }}</option>
-                    </select>
-                  </td>
-                  <td v-if="hasAnyGroupSource" class="px-2 py-2 min-w-[140px]">
-                    <select v-model="cond.valueSource" class="cfg-select min-h-11 h-8 text-xs" :disabled="!supportsGroupSource(cond.field)">
+                  </div>
+
+                  <div v-if="supportsGroupSource(cond.field)" class="condition-control">
+                    <label :for="`condition-source-${cond.id}`">{{ t('settings.PolicyEngineSettings.source') }}</label>
+                    <select :id="`condition-source-${cond.id}`" v-model="cond.valueSource" class="cfg-select" @change="applyFieldConstraints(cond)" :aria-label="t('settings.PolicyEngineSettings.source')">
                       <option value="literal">{{ t('settings.PolicyEngineSettings.literal') }}</option>
-                      <option v-if="supportsGroupSource(cond.field)" value="group">{{ t('settings.PolicyEngineSettings.group') }}</option>
+                      <option value="group">{{ t('settings.PolicyEngineSettings.savedGroup') }}</option>
                     </select>
-                  </td>
-                  <td class="px-2 py-2 min-w-[230px]">
-                    <template v-if="hasAnyGroupSource && cond.valueSource === 'group' && supportsGroupSource(cond.field)">
-                      <div class="grid grid-cols-2 gap-1">
-                        <select v-model="cond.groupKind" class="cfg-select min-h-11 h-8 text-xs">
+                  </div>
+
+                  <div class="condition-value-row" :class="{ 'condition-value-row-compact': compactValueRow(cond) }">
+                    <div class="condition-control">
+                      <label :for="`condition-operator-${cond.id}`">{{ t('settings.PolicyEngineSettings.operator') }}</label>
+                      <select :id="`condition-operator-${cond.id}`" v-model="cond.op" :aria-label="t('settings.PolicyEngineSettings.operator')" class="cfg-select">
+                        <option v-for="op in getAllowedOperators(cond.field)" :key="op" :value="op">{{ compactOperatorLabel(op, cond.field) }}</option>
+                      </select>
+                    </div>
+                    <div class="condition-control">
+                      <label :for="`condition-value-${cond.id}`">{{ cond.valueSource === 'group' ? t('settings.PolicyEngineSettings.group') : t('settings.PolicyEngineSettings.value') }}<span v-if="conditionUnit(cond.field)" class="condition-unit"> · {{ conditionUnit(cond.field) }}</span></label>
+                      <template v-if="cond.valueSource === 'group' && supportsGroupSource(cond.field)">
+                        <select v-if="getAllowedGroupKinds(cond.field).length > 1" v-model="cond.groupKind" @change="applyFieldConstraints(cond)" :aria-label="t('settings.PolicyEngineSettings.groupSources')" class="cfg-select">
                           <option v-for="kind in getAllowedGroupKinds(cond.field)" :key="kind" :value="kind">{{ t(`settings.PolicyEngineSettings.type_${kind}`) }}</option>
                         </select>
-                        <select v-model="cond.groupId" class="cfg-select min-h-11 h-8 text-xs">
-                          <option v-for="g in getGroupsByKind(cond.groupKind)" :key="g.id" :value="g.id">{{ g.friendly_name }}</option>
+                        <select :id="`condition-value-${cond.id}`" v-model="cond.groupId" :aria-label="t('settings.PolicyEngineSettings.group')" class="cfg-select">
+                          <option disabled value="">{{ t('settings.PolicyEngineSettings.chooseGroup') }}</option>
+                          <option v-for="group in getGroupsByKind(cond.groupKind)" :key="group.id" :value="group.id">{{ group.friendly_name }}</option>
                         </select>
-                      </div>
-                    </template>
-                    <div v-else class="space-y-1">
-                      <select
-                        v-if="getLiteralLookupOptions(cond).length"
-                        class="cfg-select min-h-11 h-8 text-xs"
-                        @change="applyLookupValue(cond, String(($event.target as HTMLSelectElement).value))"
-                      >
-                        <option value="">{{ t('settings.PolicyEngineSettings.lookupValue') }}</option>
-                        <option
-                          v-for="opt in getLiteralLookupOptions(cond)"
-                          :key="`${cond.id}-${opt.value}`"
-                          :value="opt.value"
-                        >
-                          {{ opt.label }}
-                        </option>
+                      </template>
+                      <select v-else-if="useConditionValueSelect(cond)" :id="`condition-value-${cond.id}`" v-model="cond.value" :aria-label="t('settings.PolicyEngineSettings.value')" class="cfg-select">
+                        <option disabled value="">{{ t('settings.PolicyEngineSettings.chooseValue') }}</option>
+                        <option v-if="cond.value && !conditionValueOptions(cond).some((option) => option.value === cond.value)" :value="cond.value">{{ cond.value }}</option>
+                        <option v-for="option in conditionValueOptions(cond)" :key="option.value" :value="option.value">{{ option.label }}</option>
                       </select>
-                      <textarea
-                        v-if="useMultilineLiteralInput(cond)"
-                        v-model="cond.value"
-                        class="cfg-input min-h-11 min-h-[72px] [--ui-control-min-height:72px] text-xs font-mono py-2"
-                        :placeholder="getLiteralPlaceholder(cond)"
-                      />
-                      <input
-                        v-else
-                        v-model="cond.value"
-                        class="cfg-input min-h-11 h-8 text-xs font-mono"
-                        :placeholder="getLiteralPlaceholder(cond)"
-                      />
-                      <p v-if="isPathHashesField(cond.field)" class="text-[11px] text-content-muted">
-                        {{ t('settings.PolicyEngineSettings.useHexOnlyAllHashesInOneCondition') }}
-                      </p>
+                      <textarea v-else-if="useMultilineLiteralInput(cond)" :id="`condition-value-${cond.id}`" v-model="cond.value" :aria-label="t('settings.PolicyEngineSettings.value')" class="cfg-textarea font-mono text-sm" rows="3" :placeholder="getLiteralPlaceholder(cond)" />
+                      <input v-else :id="`condition-value-${cond.id}`" v-model="cond.value" :aria-label="t('settings.PolicyEngineSettings.value')" type="text" :inputmode="cond.valueType === 'number' && !['rssi', 'snr'].includes(cond.field) ? 'decimal' : 'text'" class="cfg-input" :class="{ 'font-mono': isRegexOperator(cond.op) || isPathHashesField(cond.field) || isChannelHashField(cond.field) }" :placeholder="getLiteralPlaceholder(cond)" />
+                      <button v-if="cond.valueSource === 'literal' && conditionValueOptions(cond).length && cond.valueType !== 'boolean'" type="button" class="condition-value-link" @click="customValueConditions.has(cond.id) ? customValueConditions.delete(cond.id) : customValueConditions.add(cond.id)">
+                        {{ customValueConditions.has(cond.id) ? t('settings.PolicyEngineSettings.choosePreset') : t('settings.PolicyEngineSettings.enterCustomValue') }}
+                      </button>
                     </div>
-                  </td>
-                  <td class="px-2 py-2 min-w-[110px]">
-                    <select v-model="cond.valueType" class="cfg-select min-h-11 h-8 text-xs" :disabled="hasAnyGroupSource && cond.valueSource === 'group'">
-                      <option v-for="vt in getAllowedValueTypes(cond.field)" :key="vt" :value="vt">{{ t(`settings.PolicyEngineSettings.type_${vt}`) }}</option>
+                  </div>
+
+                  <p v-if="isPathHashesField(cond.field)" class="text-xs text-content-muted">{{ t(cond.op === 'equals' ? 'settings.PolicyEngineSettings.orderedPathHint' : 'settings.PolicyEngineSettings.useHexOnlyAllHashesInOneCondition') }}</p>
+                  <div v-if="getAllowedValueTypes(cond.field).length > 1 && cond.valueSource !== 'group'" class="condition-control">
+                    <label :for="`condition-type-${cond.id}`">{{ t('settings.PolicyEngineSettings.type') }}</label>
+                    <select :id="`condition-type-${cond.id}`" v-model="cond.valueType" class="cfg-select" :aria-label="t('settings.PolicyEngineSettings.type')">
+                      <option v-for="valueType in getAllowedValueTypes(cond.field)" :key="valueType" :value="valueType">{{ t(`settings.PolicyEngineSettings.type_${valueType}`) }}</option>
                     </select>
-                  </td>
-                  <td class="px-2 py-2 text-right">
-                    <div class="inline-flex items-center gap-1">
-                      <button
-                        class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded border border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted hover:bg-background-mute dark:hover:bg-white/opacity-light disabled:opacity-40 ui-action-compact"
-                        :disabled="cIdx === 0"
-                        :title="t('settings.PolicyEngineSettings.moveConditionUp')"
-                        :aria-label="t('settings.PolicyEngineSettings.moveConditionUp')"
-                        @click="moveDraftCondition(cIdx, -1)"
-                      >
-                        ▲
-                      </button>
-                      <button
-                        class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded border border-stroke-subtle dark:border-stroke/opacity-medium text-content-secondary dark:text-content-muted hover:bg-background-mute dark:hover:bg-white/opacity-light disabled:opacity-40 ui-action-compact"
-                        :disabled="cIdx === ruleDraft.conditions.length - 1"
-                        :title="t('settings.PolicyEngineSettings.moveConditionDown')"
-                        :aria-label="t('settings.PolicyEngineSettings.moveConditionDown')"
-                        @click="moveDraftCondition(cIdx, 1)"
-                      >
-                        ▼
-                      </button>
-                      <button class="min-h-11 min-w-11 max-w-full text-xs px-2 py-1 rounded border border-accent-red/opacity-heavy text-accent-red hover:bg-accent-red/opacity-light ui-action-compact" @click="removeDraftCondition(cIdx)">{{ t('settings.PolicyEngineSettings.del') }}</button>
-                    </div>
-                  </td>
-                </tr>
-                <tr
-                  v-if="draggingConditionIndex !== null && dropInsertIndex === ruleDraft.conditions.length"
-                  class="border-t-2 border-primary"
-                  @dragover.prevent
-                  @drop="onConditionDrop($event)"
-                >
-                  <td :colspan="conditionTableColspan" class="px-2 py-0">
-                    <div class="h-0" />
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+                  </div>
+
+                  <div class="condition-toolbar">
+                    <button type="button" draggable="true" class="condition-tool policy-condition-drag" :aria-label="t('settings.PolicyEngineSettings.dragToReorder')" @dragstart="onConditionDragStart(cIdx, $event)" @dragend="onConditionDragEnd"><GripVertical class="h-4 w-4" aria-hidden="true" /></button>
+                    <button type="button" class="condition-tool" :disabled="cIdx === 0" :aria-label="t('settings.PolicyEngineSettings.moveConditionUp')" :title="t('settings.PolicyEngineSettings.moveConditionUp')" @click="moveDraftCondition(cIdx, -1)"><ArrowUp class="h-4 w-4" aria-hidden="true" /></button>
+                    <button type="button" class="condition-tool" :disabled="cIdx === ruleDraft.conditions.length - 1" :aria-label="t('settings.PolicyEngineSettings.moveConditionDown')" :title="t('settings.PolicyEngineSettings.moveConditionDown')" @click="moveDraftCondition(cIdx, 1)"><ArrowDown class="h-4 w-4" aria-hidden="true" /></button>
+                    <button type="button" class="condition-tool condition-remove" :disabled="ruleDraft.conditions.length <= 1" :aria-label="`${t('settings.PolicyEngineSettings.remove')}: ${t('settings.PolicyEngineSettings.conditionNumber', { count: cIdx + 1 })}`" @click="removeDraftCondition(cIdx)"><Trash2 class="h-4 w-4" aria-hidden="true" /><span>{{ t('settings.PolicyEngineSettings.remove') }}</span></button>
+                  </div>
+                </div>
+              </div>
+            </li>
+          </ol>
+          <div v-if="draggingConditionIndex !== null && dropInsertIndex === ruleDraft.conditions.length" class="condition-end-drop" @dragover.prevent @drop="onConditionDrop($event)" />
+          <section class="policy-preview" :aria-label="t('settings.PolicyEngineSettings.previewTitle')">
+            <h4>{{ t('settings.PolicyEngineSettings.previewTitle') }}</h4>
+            <p class="policy-preview-note">{{ t('settings.PolicyEngineSettings.previewNote') }}</p>
+            <div class="policy-preview-controls">
+              <div class="condition-control">
+                <label for="policy-preview-hours">{{ t('settings.PolicyEngineSettings.previewHours') }}</label>
+                <input id="policy-preview-hours" v-model="previewHours" class="cfg-input" type="text" inputmode="decimal" />
+              </div>
+              <button type="button" class="cfg-btn-secondary" :aria-label="t('settings.PolicyEngineSettings.previewRule')" :disabled="previewRunning || !!previewUnsupported" @click="previewRule">
+                <LoaderCircle v-if="previewRunning" class="h-4 w-4 animate-spin" aria-hidden="true" /><Play v-else class="h-4 w-4" aria-hidden="true" />
+                {{ t(previewRunning ? 'settings.PolicyEngineSettings.previewRunning' : 'settings.PolicyEngineSettings.previewRule') }}
+              </button>
+            </div>
+            <p v-if="previewUnsupported" class="text-xs text-accent-amber">{{ t('settings.PolicyEngineSettings.previewUnsupported', { fields: previewUnsupported }) }}</p>
+            <p v-if="previewError" role="alert" class="text-sm text-accent-red">{{ previewError }}</p>
+            <div v-if="previewResult" data-testid="policy-preview-result" role="status" class="policy-preview-result">
+              <p class="policy-preview-summary"><strong>{{ previewNumber(previewResult.matched) }}</strong> {{ t('settings.PolicyEngineSettings.previewMatched', previewResult.matched) }}</p>
+              <p>{{ t('settings.PolicyEngineSettings.previewChecked', { count: previewNumber(previewResult.checked), percent: previewNumber(previewResult.checked ? previewResult.matched / previewResult.checked * 100 : 0) }) }}</p>
+              <p class="policy-preview-note">{{ t('settings.PolicyEngineSettings.previewStored', { total: previewNumber(previewResult.total) }) }}</p>
+              <p v-if="previewResult.skipped" class="text-xs text-accent-amber">{{ t('settings.PolicyEngineSettings.previewSkipped', { count: previewNumber(previewResult.skipped) }, previewResult.skipped) }}</p>
+              <div v-if="previewResult.samples?.length" class="policy-preview-samples">
+                <h5>{{ t('settings.PolicyEngineSettings.previewExamples') }}</h5>
+                <p class="policy-preview-note">{{ t('settings.PolicyEngineSettings.previewExamplesNote') }}</p>
+                <details v-for="sample in previewResult.samples" :key="sample.id" class="policy-preview-sample" data-testid="policy-preview-sample">
+                  <summary><span>#{{ sample.id }} · {{ new Date(sample.timestamp * 1000).toLocaleString() }}</span><span>{{ previewPacketLabel('payload_type', sample.type) }} · {{ previewPacketLabel('route_type', sample.route) }}</span><span>{{ sample.rssi ?? '—' }} dBm · {{ sample.snr ?? '—' }} dB</span></summary>
+                  <p class="policy-preview-note break-all">{{ t('settings.PolicyEngineSettings.pathHashes') }}: {{ sample.path.length ? sample.path.join(' → ') : t('packets.none') }}</p>
+                  <ul>
+                    <li v-for="check in sample.conditions" :key="check.index">
+                      <strong>{{ previewConditionLabel(check.index) }}</strong>
+                      <span>{{ t('settings.PolicyEngineSettings.previewRecorded') }}: <code>{{ previewActualLabel(check.index, check.actual) }}{{ check.truncated ? '…' : '' }}</code></span>
+                    </li>
+                  </ul>
+                </details>
+              </div>
+              <p v-if="previewResult.limited" class="text-xs text-accent-amber">{{ t(previewResult.limit_reason === 'regex_timeout' ? 'settings.PolicyEngineSettings.previewRegexTimeout' : 'settings.PolicyEngineSettings.previewPartial', { count: previewNumber(previewResult.scanned) }) }}</p>
+            </div>
+          </section>
+        </div>
         </div>
 
-        <div class="flex flex-wrap justify-end gap-2 ui-dialog-actions">
+        <div class="policy-dialog-footer flex flex-wrap justify-end gap-2 ui-dialog-actions border-t border-stroke-subtle dark:border-stroke/opacity-medium pt-3">
           <button class="min-h-11 min-w-11 max-w-full cfg-btn-secondary" @click="closeRuleModal">{{ t('settings.PolicyEngineSettings.cancel') }}</button>
           <button class="min-h-11 min-w-11 max-w-full cfg-btn-primary" @click="saveRuleModal">{{ t('settings.PolicyEngineSettings.saveRule') }}</button>
         </div>
       </div>
     </div>
+    </Teleport>
   </div>
 </template>
+
+<style scoped>
+
+.policy-preview {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 1rem;
+  background: var(--color-background-mute);
+}
+.policy-preview h4 {
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.policy-preview-note {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.policy-preview-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  align-items: end;
+  gap: 0.75rem;
+}
+.policy-preview-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+.policy-preview-controls svg { flex-shrink: 0; }
+.policy-preview-samples { display: grid; gap: .75rem; min-width: 0; }
+.policy-preview-samples h5 { font-weight: 600; }
+.policy-preview-sample { border: 1px solid var(--color-stroke-subtle); border-radius: .75rem; padding: .75rem; min-width: 0; }
+.policy-preview-sample summary { cursor: pointer; min-height: 44px; overflow-wrap: anywhere; }
+.policy-preview-sample summary span { display: block; }
+.policy-preview-sample ul { display: grid; gap: .75rem; margin-top: .75rem; }
+.policy-preview-sample li { display: grid; gap: .25rem; font-size: .8rem; overflow-wrap: anywhere; }
+.policy-preview-sample code { white-space: pre-wrap; }
+.policy-preview-result {
+  display: grid;
+  gap: 0.375rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: 0.875rem;
+}
+.policy-preview-summary strong {
+  color: var(--color-primary);
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 359px) {
+  .policy-preview-controls { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Keep the builder readable at phone widths without a separate mobile form. */
+.policy-rule-dialog {
+  max-width: 48rem;
+}
+
+.policy-rule-dialog .ui-dialog-header > div:first-child {
+  min-width: 0;
+}
+
+.policy-rule-dialog .ui-dialog-title {
+  font-family: inherit;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.policy-rule-details,
+.condition-control {
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+}
+
+.policy-rule-details {
+  gap: 1rem;
+  padding-bottom: 0.5rem;
+}
+
+.condition-control > label {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.condition-control :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  font-size: 1rem;
+}
+
+.policy-rule-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 1rem;
+}
+
+.policy-rule-enabled {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: var(--ui-control-height);
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.policy-rule-enabled input {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--color-primary);
+}
+
+.condition-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.condition-section-header h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.condition-section-header h4 span {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding-inline: 0.375rem;
+  border-radius: 0.5rem;
+  background: var(--color-background-mute);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.condition-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  font-size: 0.8125rem;
+}
+
+.condition-add svg,
+.condition-tool svg,
+.condition-chevron {
+  flex-shrink: 0;
+}
+
+.condition-match-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 0.25rem 0.75rem;
+}
+
+.condition-match-bar p {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.condition-match-toggle {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 0.75rem;
+  background: var(--color-background-mute);
+}
+
+.condition-match-toggle button {
+  min-width: 3rem;
+  min-height: 2.75rem;
+  padding-inline: 0.625rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.condition-match-toggle button[aria-pressed='true'] {
+  border-color: var(--color-border);
+  background: var(--color-surface-elevated);
+  color: var(--color-text-primary);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.1);
+}
+
+.policy-condition-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.condition-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 1rem;
+  background: var(--color-surface);
+}
+
+.condition-card-open {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border-subtle));
+}
+
+.condition-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 1rem;
+  text-align: start;
+}
+
+.condition-summary:hover {
+  background: var(--color-background-mute);
+}
+
+.condition-index {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 0.625rem;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.condition-card-open .condition-index {
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+  color: var(--color-primary);
+}
+
+.condition-summary-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
+.condition-field-name {
+  color: var(--color-text-primary);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.condition-sentence {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.condition-sentence strong {
+  color: var(--color-text-secondary);
+  font-weight: 500;
+  white-space: pre-wrap;
+}
+
+.condition-chevron {
+  color: var(--color-text-muted);
+}
+
+.condition-editor {
+  display: grid;
+  gap: 0.875rem;
+  padding: 0 1rem 0.5rem;
+}
+
+.condition-value-row {
+  display: grid;
+  gap: 0.875rem;
+  align-items: start;
+}
+
+.condition-value-row-compact {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+.condition-unit {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.condition-value-link {
+  justify-self: start;
+  min-height: 2.75rem;
+  padding-inline: 0.125rem;
+  color: var(--color-primary);
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.condition-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding-top: 0.375rem;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.condition-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border-radius: 0.5rem;
+  color: var(--color-text-secondary);
+}
+
+.condition-tool:hover:enabled {
+  background: var(--color-background-mute);
+}
+
+.condition-tool:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.condition-remove {
+  margin-inline-start: auto;
+  padding-inline: 0.5rem;
+  color: var(--color-accent-red);
+  font-size: 0.8125rem;
+}
+
+.condition-join {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem 1rem;
+  color: var(--color-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.condition-join::before {
+  content: '';
+  height: 1rem;
+  margin-inline: 1rem 0;
+  border-inline-start: 1px solid var(--color-border);
+}
+
+.condition-drop-target,
+.condition-end-drop {
+  border-top: 2px solid var(--color-primary);
+}
+
+.condition-end-drop {
+  height: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  .policy-rule-details {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+  }
+}
+
+@media (min-width: 640px) {
+  .condition-value-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  }
+}
+
+@media (max-width: 639px) {
+  .policy-rule-dialog .ui-dialog-title {
+    font-size: 1.125rem;
+  }
+}
+
+@media (max-width: 359px) {
+  .condition-value-row-compact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .condition-add span {
+    display: none;
+  }
+
+  .policy-rule-options {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+
+  .condition-match-bar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .condition-summary {
+    gap: 0.5rem;
+    padding-inline: 0.75rem;
+  }
+
+  .condition-editor {
+    padding-inline: 0.75rem;
+  }
+}
+
+
+.policy-settings {
+  overflow-wrap: anywhere;
+}
+
+/* Give native WebKit selects a real height, rather than relying on min-height. */
+.policy-settings select {
+  height: var(--ui-control-height);
+}
+
+.policy-mobile-status,
+.policy-delete-icon {
+  display: none;
+}
+
+.policy-dialog-tools {
+  flex: 0 0 auto;
+}
+
+.policy-dialog-tools > button {
+  width: 2.75rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+}
+
+.policy-rule-dialog > .dialog-scroll {
+  padding: 2px;
+}
+
+/* One set of form controls: tables on desktop, labelled cards on touch screens. */
+@media (max-width: 1023px) {
+  .policy-settings button {
+    min-height: 2.75rem;
+  }
+
+  .policy-tabs > button {
+    flex: 1;
+  }
+
+  .policy-enable-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .policy-table-wrap {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  :is(.policy-rules-table, .policy-objects-table, .policy-reference-table) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  :is(.policy-rules-table, .policy-objects-table, .policy-reference-table) > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  :is(.policy-rules-table, .policy-objects-table, .policy-reference-table) > tbody {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  :is(.policy-rules-table, .policy-objects-table, .policy-reference-table) > tbody > tr {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+    padding: 0.875rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: 0.875rem;
+    background: var(--color-surface);
+  }
+
+  :is(.policy-rules-table, .policy-objects-table, .policy-reference-table) > tbody > tr > td {
+    display: block;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.375rem;
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+
+  .policy-rules-table > tbody > tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .policy-rules-table > tbody > tr > td {
+    grid-column: 1 / -1;
+  }
+
+  .policy-rules-table > tbody > tr > td:first-child,
+  .policy-rules-table > tbody > tr > td:nth-child(2) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    grid-row: 1;
+  }
+
+  .policy-rules-table > tbody > tr > td:first-child {
+    grid-column: 1;
+  }
+
+  .policy-rule-order::before {
+    margin-bottom: 0;
+  }
+
+  .policy-rules-table > tbody > tr > td:nth-child(2) {
+    grid-column: 2;
+  }
+
+  .policy-rules-table .truncate {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .policy-rule-controls {
+    display: grid;
+    grid-template-columns: 2.75rem 2.75rem minmax(0, 1fr) 2.75rem;
+    width: 100%;
+    gap: 0.5rem;
+  }
+
+  .policy-rule-delete {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .policy-mobile-status,
+  .policy-delete-icon {
+    display: inline;
+  }
+
+  .policy-delete-label,
+  .policy-condition-drag {
+    display: none;
+  }
+
+  .policy-reference-table td:first-child {
+    font-weight: 600;
+  }
+
+  .policy-dialog-footer > button {
+    flex: 1 1 0;
+  }
+}
+</style>

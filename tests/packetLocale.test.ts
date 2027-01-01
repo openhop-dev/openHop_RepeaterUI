@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { nextTick } from 'vue';
+import { createRouter, createMemoryHistory } from 'vue-router';
+import { pendingPacketRule } from '@/utils/packetPolicyDraft';
 import { setLocale } from '@/i18n';
 import ApiService from '@/utils/api';
 import { usePacketStore } from '@/stores/packets';
@@ -54,6 +56,7 @@ function modal(extra = {}) {
   );
 }
 beforeEach(() => {
+  pendingPacketRule.value = null;
   localStorage.clear();
   setActivePinia(createPinia());
   usePacketStore().recentPackets = [{ ...sample }];
@@ -69,6 +72,75 @@ afterEach(() => {
 });
 
 describe('packet view localization', () => {
+  it.each([false, true])('opens an unsaved packet rule only after successful navigation (blocked: %s)', async (blocked) => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/packets', component: { template: '<div />' } },
+      { path: '/configuration', name: 'configuration', component: { template: '<div />' } },
+    ] });
+    await router.push('/packets');
+    if (blocked) router.beforeEach(() => false);
+    const post = vi.spyOn(ApiService, 'post');
+    const view = keep(mount(PacketDetailsModal, { props: { packet: sample, isOpen: true },
+      global: { plugins: [router], stubs: { Teleport: true } } }));
+    await view.get('button[data-action="packet-rule"]').trigger('click');
+    await flushPromises();
+    const guidance = view.get('[data-testid="packet-rule-guidance"]');
+    expect(guidance.text()).toContain('one-byte channel ID');
+    expect(guidance.text()).toContain('any available policy key');
+    expect(guidance.text()).toContain('Group Data');
+    expect(guidance.text()).toContain('first matching rule');
+    expect(router.currentRoute.value.path).toBe('/packets');
+    expect(pendingPacketRule.value).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+    await guidance.get('[data-action="review-packet-rule"]').trigger('click');
+    await flushPromises();
+    if (blocked) {
+      expect(router.currentRoute.value.path).toBe('/packets');
+      expect(pendingPacketRule.value).toBeNull();
+      expect(view.emitted('close')).toBeUndefined();
+      expect(view.text()).toContain('Could not open the policy editor');
+    } else {
+      expect(router.currentRoute.value.fullPath).toBe('/configuration?tab=policy-engine');
+      expect(pendingPacketRule.value).toMatchObject({ name: 'Rule from packet 1', enabled: false });
+      expect(view.emitted('close')).toHaveLength(1);
+      expect(JSON.stringify(localStorage)).not.toContain(sample.payload);
+    }
+  });
+
+  it.each(['button', 'escape', 'backdrop'])('returns from rule guidance without a draft or navigation: %s', async (method) => {
+    const post = vi.spyOn(ApiService, 'post');
+    const view = keep(mount(PacketDetailsModal, { attachTo: document.body,
+      props: { packet: sample, isOpen: true }, global: { stubs: { Teleport: true } } }));
+    const button = view.get<HTMLButtonElement>('[data-action="packet-rule"]');
+    button.element.focus();
+    await button.trigger('click');
+    await flushPromises();
+    const guidance = view.get('[data-testid="packet-rule-guidance"]');
+    expect(document.activeElement?.id).toBe('packet-rule-guidance-title');
+    expect(view.find('[data-action="packet-rule"]').exists()).toBe(false);
+    if (method === 'button') await guidance.get('[data-action="cancel-packet-rule"]').trigger('click');
+    if (method === 'escape') await guidance.trigger('keydown', { key: 'Escape' });
+    if (method === 'backdrop') await view.get('.modal-backdrop').trigger('click');
+    await flushPromises();
+    expect(view.find('[data-testid="packet-rule-guidance"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(view.get('[data-action="packet-rule"]').element);
+    expect(pendingPacketRule.value).toBeNull();
+    expect(view.emitted('close')).toBeUndefined();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('retranslates guidance and cancels it if the selected packet changes', async () => {
+    const view = modal();
+    await view.get('[data-action="packet-rule"]').trigger('click');
+    await german();
+    const guidance = view.get('[data-testid="packet-rule-guidance"]');
+    expect(guidance.text()).toContain('Ein-Byte-Kanalkennung');
+    expect(guidance.text()).toContain('Gruppendaten');
+    await view.setProps({ packet: { ...sample, id: 2, packet_hash: 'ccdd' } });
+    expect(view.find('[data-testid="packet-rule-guidance"]').exists()).toBe(false);
+    expect(pendingPacketRule.value).toBeNull();
+  });
+
   it.each(['en', 'de'] as const)('keeps browser timestamp formatting with %s interface labels', (language) => {
     setLocale(language);
     const date = new Date(sample.timestamp * 1000);

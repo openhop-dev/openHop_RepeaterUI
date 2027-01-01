@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
+import { buildPacketPolicyRule, pendingPacketRule } from '@/utils/packetPolicyDraft';
 import { computed, ref, watch } from 'vue';
 import { useSignalQuality } from '@/composables/useSignalQuality';
 import SignalBars from '@/components/ui/SignalBars.vue';
 import ApiService from '@/utils/api';
+import { useDialogFocus } from '@/composables/useDialogFocus';
+import { Info, ChevronDown } from '@lucide/vue';
 defineOptions({ name: 'PacketDetailsModal' });
 const { t } = useI18n();
+const router = useRouter();
 
 const { getSignalQuality } = useSignalQuality();
 
@@ -59,6 +64,51 @@ const emit = defineEmits<{
   previous: [];
   next: [];
 }>();
+
+const creatingRule = ref(false);
+const ruleNavigationError = ref(false);
+const showRuleGuidance = ref(false);
+const ruleGuidanceRef = ref<HTMLElement | null>(null);
+const ruleGuidanceTitleRef = ref<HTMLElement | null>(null);
+const packetRuleButtonRef = ref<HTMLButtonElement | null>(null);
+const ruleGuidanceSections = ['keys', 'signals', 'paths', 'payload', 'logic', 'priority', 'preview', 'apply'] as const;
+function openRuleGuidance() {
+  // Safari does not focus tapped buttons; retain a reliable return target.
+  packetRuleButtonRef.value?.focus({ preventScroll: true });
+  ruleNavigationError.value = false;
+  showRuleGuidance.value = true;
+}
+function closeRuleGuidance() {
+  if (creatingRule.value) return;
+  showRuleGuidance.value = false;
+  ruleNavigationError.value = false;
+}
+useDialogFocus(showRuleGuidance, ruleGuidanceRef, closeRuleGuidance, ruleGuidanceTitleRef,
+  () => packetRuleButtonRef.value?.focus());
+async function createPacketRule() {
+  if (!props.packet || creatingRule.value) return;
+  const draft = buildPacketPolicyRule(props.packet, t('settings.PolicyEngineSettings.packetRuleName', {
+    id: props.packet.id ?? props.packet.packet_hash.slice(0, 8),
+  }));
+  creatingRule.value = true;
+  ruleNavigationError.value = false;
+  pendingPacketRule.value = draft;
+  try {
+    const failure = await router.push({ name: 'configuration', query: { tab: 'policy-engine' } });
+    if (failure) throw failure;
+    showRuleGuidance.value = false;
+    emit('close');
+  } catch {
+    if (pendingPacketRule.value === draft) pendingPacketRule.value = null;
+    ruleNavigationError.value = true;
+  } finally {
+    creatingRule.value = false;
+  }
+}
+watch([() => props.packet?.id, () => props.packet?.packet_hash, () => props.isOpen], () => {
+  ruleNavigationError.value = false;
+  showRuleGuidance.value = false;
+});
 
 // Toggle for showing binary values
 const showBinaryValues = ref(false);
@@ -1429,6 +1479,7 @@ const formatDelayTime = (ms: number) => {
 
 // Close modal on escape key
 const handleKeyDown = (event: KeyboardEvent) => {
+  if (showRuleGuidance.value) return;
   if (event.key === 'Escape') {
     emit('close');
     return;
@@ -1453,6 +1504,7 @@ const handleKeyDown = (event: KeyboardEvent) => {
 // Handle backdrop click
 const handleBackdropClick = (event: MouseEvent) => {
   if (event.target === event.currentTarget) {
+    if (showRuleGuidance.value) { closeRuleGuidance(); return; }
     emit('close');
   }
 };
@@ -1492,9 +1544,41 @@ watch(
         tabindex="0"
       >
         <!-- Modal Content -->
-        <div class="relative w-full max-w-4xl flex flex-col ui-dialog" @click.stop>
+        <div class="relative w-full flex flex-col ui-dialog" :class="showRuleGuidance ? 'max-w-3xl' : 'max-w-4xl'" @click.stop>
+          <section v-if="showRuleGuidance" ref="ruleGuidanceRef" role="dialog" aria-modal="true" aria-labelledby="packet-rule-guidance-title" aria-describedby="packet-rule-guidance-intro" data-testid="packet-rule-guidance" class="flex min-h-0 flex-col h-full overflow-hidden rounded-2xl border border-stroke-subtle dark:border-white/opacity-medium bg-white dark:bg-surface-elevated shadow-2xl ui-dialog-surface">
+            <header class="flex shrink-0 items-start gap-3 border-b border-stroke-subtle dark:border-stroke/opacity-light ui-dialog-padding">
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Info class="h-5 w-5" aria-hidden="true" /></span>
+              <div class="min-w-0 flex-1">
+                <h2 id="packet-rule-guidance-title" ref="ruleGuidanceTitleRef" tabindex="0" class="text-lg sm:text-xl font-semibold text-content-primary">{{ t('settings.PolicyEngineSettings.packetRuleGuidance.title') }}</h2>
+                <p class="mt-1 text-xs text-content-muted">{{ getPacketTypeName(packet.type) }}</p>
+              </div>
+              <button type="button" :disabled="creatingRule" :aria-label="t('common.close')" class="ui-icon-button shrink-0" @click="closeRuleGuidance">×</button>
+            </header>
+            <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-4 ui-dialog-padding" data-testid="packet-rule-guidance-body">
+              <p id="packet-rule-guidance-intro" class="text-sm text-content-secondary dark:text-content-muted">{{ t('settings.PolicyEngineSettings.packetRuleGuidance.intro') }}</p>
+              <article class="rounded-xl border border-accent-amber/opacity-medium bg-accent-amber/opacity-light p-4 space-y-3">
+                <h3 class="text-sm font-semibold text-content-primary">{{ t('settings.PolicyEngineSettings.packetRuleGuidance.channelTitle') }}</h3>
+                <p class="text-sm text-content-secondary dark:text-content-muted">{{ t('settings.PolicyEngineSettings.packetRuleGuidance.channelIdentity') }}</p>
+                <p class="text-sm text-content-secondary dark:text-content-muted">{{ t('settings.PolicyEngineSettings.packetRuleGuidance.channelRecommendation') }}</p>
+              </article>
+              <div class="space-y-2">
+                <details v-for="section in ruleGuidanceSections" :key="section" class="group rounded-xl border border-stroke-subtle dark:border-stroke/opacity-medium" :open="section === 'keys' && [5, 6].includes(packet.type)">
+                  <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-content-primary">
+                    {{ t(`settings.PolicyEngineSettings.packetRuleGuidance.sections.${section}.title`) }}
+                    <ChevronDown class="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+                  </summary>
+                  <p class="px-4 pb-4 text-sm text-content-secondary dark:text-content-muted">{{ t(`settings.PolicyEngineSettings.packetRuleGuidance.sections.${section}.body`) }}</p>
+                </details>
+              </div>
+              <p v-if="ruleNavigationError" role="alert" class="text-sm text-accent-red">{{ t('settings.PolicyEngineSettings.packetRuleNavigationError') }}</p>
+            </div>
+            <footer class="shrink-0 flex flex-wrap justify-end gap-2 border-t border-stroke-subtle dark:border-stroke/opacity-light ui-dialog-padding ui-dialog-actions">
+              <button type="button" data-action="cancel-packet-rule" :disabled="creatingRule" class="cfg-btn-secondary min-h-11" @click="closeRuleGuidance">{{ t('settings.PolicyEngineSettings.packetRuleGuidance.back') }}</button>
+              <button type="button" data-action="review-packet-rule" :disabled="creatingRule" class="cfg-btn-primary min-h-11" @click="createPacketRule">{{ t('settings.PolicyEngineSettings.packetRuleGuidance.continue') }}</button>
+            </footer>
+          </section>
           <!-- Glass Card Container -->
-          <div
+          <div v-else
             class="bg-white dark:bg-surface-elevated backdrop-blur-xl rounded-[16px] sm:rounded-[20px] shadow-2xl border border-stroke-subtle dark:border-white/opacity-medium flex flex-col h-full overflow-hidden ui-dialog-surface"
           >
             <!-- Header -->
@@ -1513,6 +1597,8 @@ watch(
                 </div>
               </div>
               <div class="w-full sm:w-auto flex flex-wrap items-center justify-between sm:justify-end gap-2 pt-1 sm:pt-0 ui-dialog-actions">
+                <button type="button" ref="packetRuleButtonRef" data-action="packet-rule" class="cfg-btn-secondary min-h-11 text-xs max-w-full" :disabled="creatingRule" @click="openRuleGuidance">{{ t('settings.PolicyEngineSettings.createPacketRule') }}</button>
+                <p v-if="ruleNavigationError" role="alert" class="text-xs text-accent-red">{{ t('settings.PolicyEngineSettings.packetRuleNavigationError') }}</p>
                 <div v-if="showPacketNavigation" class="packet-navigation flex items-center gap-2">
                   <div
                     class="flex items-center rounded-lg border border-stroke-subtle dark:border-stroke/opacity-medium overflow-hidden bg-background-mute dark:bg-white/opacity-subtle"

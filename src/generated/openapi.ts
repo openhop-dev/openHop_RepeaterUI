@@ -287,6 +287,14 @@ export interface ConfigImportResult {
   restart_required?: boolean;
 }
 
+/** TCP token presence in the current configuration, not modem connectivity or authentication success. No token values are returned. */
+export interface ModemTcpTokenStatus {
+  /** Token configured in the top-level modem_tcp section, used for single-radio operation. */
+  top_level: boolean;
+  /** Effective token presence by TCP radio ID after applying defaults and explicit overrides. */
+  by_radio: Record<string, boolean>;
+}
+
 /** Safe loaded-YAML opt-in plus optional-listener lifecycle and effective validated endpoint/groups. No credentials or raw exceptions. */
 export interface MCPHealth {
   /**
@@ -1036,9 +1044,15 @@ export interface LbtRfBucket {
   avg_rssi?: number | null;
   /** @format float */
   avg_snr?: number | null;
-  /** @format float */
+  /**
+   * Share of packet records not transmitted, including deliberate drops. Not a measure of over-the-air loss. Null for an empty bucket.
+   * @format float
+   */
   packet_loss_rate_pct?: number | null;
-  /** @min 0 */
+  /**
+   * Sum of rx_count and tx_count, not a count of unique packets.
+   * @min 0
+   */
   traffic_volume: number;
   /** @min 0 */
   rx_count: number;
@@ -2108,9 +2122,18 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
           version?: string;
           /** @example "0.5.0" */
           core_version?: string;
+          /** TCP token presence in the current configuration, not modem connectivity or authentication success. No token values are returned. */
+          modem_tcp_token_status?: ModemTcpTokenStatus;
           /** Configured USB/TCP radio labels whose live modem link is down; empty when connected or not configured. */
           modem_disconnected?: string[];
           sensors?: SensorSummary;
+          /** Where packets and statistics are stored (repeater-volatile.db, metrics.rrd). */
+          metrics_storage?: {
+            /** True when stored on a RAM-backed filesystem (tmpfs, ramfs), so the data is lost at restart. False when persistent or when detection is impossible. */
+            volatile?: boolean;
+            /** Unix timestamp of the oldest data available. */
+            since?: number | null;
+          };
           /** Safe loaded-YAML opt-in plus optional-listener lifecycle and effective validated endpoint/groups. No credentials or raw exceptions. */
           mcp?: MCPHealth;
         },
@@ -2930,7 +2953,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
   };
   packetTypeStats = {
     /**
-     * @description Statistics broken down by packet type
+     * @description Counts retained SQLite packet records by type over the requested window, including the open interval. Uses the same source as /packet_type_graph_data even when RRDtool is enabled for graphs.
      *
      * @tags Packets
      * @name PacketTypeStatsList
@@ -3223,7 +3246,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
   };
   metricsGraphData = {
     /**
-     * @description Returns time-series data for system metrics like packet counts, RSSI, SNR, etc. Available metrics: - rx_count: Received packets - tx_count: Transmitted packets - drop_count: Dropped packets - avg_rssi: Average RSSI (dBm) - avg_snr: Average SNR (dB) - avg_length: Average packet length - avg_score: Average score - neighbor_count: Neighbor count
+     * @description Returns time-series data for system metrics like packet counts, RSSI, SNR, etc. For rx_count, tx_count and drop_count, RRDtool returns packets per second and SQLite returns packets per step. Divide bucket counts by step before converting to an hourly rate. Do not difference successive samples. Available metrics: - rx_count: Received packets - tx_count: Transmitted packets - drop_count: Dropped packets - policy_events: Policy events per step, independent of counter_mode - avg_rssi: Average RSSI (dBm) - avg_snr: Average SNR (dB) - avg_length: Average packet length - avg_score: Average score - neighbor_count: Neighbor count
      *
      * @tags Charts
      * @name MetricsGraphDataList
@@ -3252,14 +3275,21 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         {
           success?: boolean;
           data?: {
+            data_source?: 'rrd' | 'sqlite';
+            /** Units of the RX, TX and drop series only. */
+            counter_mode?: 'rate_per_second' | 'bucket_count';
             start_time?: number;
             end_time?: number;
+            /**
+             * Source sample duration in seconds.
+             * @min 1
+             */
             step?: number;
             timestamps?: number[];
             series?: {
               name?: string;
               type?: string;
-              data?: number[];
+              data?: number[][];
             }[];
           };
         },
@@ -3274,7 +3304,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
   };
   lbtDiagnostics = {
     /**
-     * @description Returns aggregated Listen Before Talk (LBT) diagnostics for transmission-path packets, aligned to RF health buckets for correlation analysis. Notes: - LBT total attempts are derived as `lbt_attempts + 1` from stored packet metadata. - Buckets are bounded and aggregated server-side for efficient dashboard refresh. - On a node with two or more radios the response also carries `radios`, the same summary and bucket shape per radio, counting physical transmissions.
+     * @description Returns aggregated Listen Before Talk (LBT) diagnostics for transmission-path packets, aligned to RF health buckets for correlation analysis. Notes: - LBT total attempts are derived as `lbt_attempts + 1` from stored packet metadata. - Node-wide RF counts and signal averages use all packet rows in the same time bucket. Only TX-path rows contribute to LBT attempts and retries. - Buckets are bounded and aggregated server-side for efficient dashboard refresh. - On a node with two or more radios the response also carries `radios`, the same summary and bucket shape per radio, counting physical transmissions.
      *
      * @tags Charts
      * @name LbtDiagnosticsList
@@ -4279,6 +4309,74 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         ...params,
       }),
   };
+  policyPreview = {
+    /**
+     * @description Read-only historical replay of one rule, treated as enabled and evaluated alone using the supplied groups or current saved groups. Does not save or apply policy. Includes stored duplicate and TX records. Uses a bounded read-only snapshot, at most 20000 recent records and a 3-second evaluation budget. Partial results are explicitly marked. Returns up to five newest matching records with their original paths and the recorded values of successful conditions. ANY evaluation stops at the first successful condition. Example text is capped at 512 characters and explicitly marked if truncated. No raw packet data or group secrets are returned. Mode and local_transmission were not historically recorded.
+     *
+     * @tags Network Policy
+     * @name PolicyPreviewCreate
+     * @summary Preview one draft rule against stored packets
+     * @request POST:/policy_preview
+     * @secure
+     */
+    policyPreviewCreate: (
+      data: {
+        rule: Record<string, any>;
+        /**
+         * @min 0.25
+         * @max 168
+         */
+        hours: number;
+        objects?: Record<string, any>;
+        groups?: Record<string, any>;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          success?: boolean;
+          data?: {
+            start_time: number;
+            end_time: number;
+            total: number;
+            scanned: number;
+            checked: number;
+            matched: number;
+            skipped: number;
+            limited: boolean;
+            limit_reason: 'row_limit' | 'time_limit' | 'regex_timeout' | null;
+            /** @maxItems 5 */
+            samples: {
+              id: number;
+              timestamp: number;
+              packet_hash: string | null;
+              type: number;
+              route: number;
+              rssi: number | null;
+              snr: number | null;
+              path: string[];
+              /** @maxItems 32 */
+              conditions: {
+                /** Zero-based index in the submitted rule's conditions. */
+                index: number;
+                actual: string | number | boolean | string[] | null;
+                truncated: boolean;
+              }[];
+            }[];
+          };
+        },
+        any
+      >({
+        path: `/policy_preview`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+  };
+
   policyGroups = {
     /**
      * @description List named channel hash and pubkey groups.

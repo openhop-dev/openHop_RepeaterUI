@@ -22,6 +22,7 @@
 
     <!-- Login Card with enhanced glass effect -->
     <div
+      ref="loginCard"
       class="login-card relative z-10 w-full max-w-md p-6 sm:p-10 rounded-[16px] sm:rounded-[24px] border-0 sm:border sm:border-stroke-subtle dark:sm:border-stroke/opacity-medium backdrop-blur-xl"
     >
       <!-- Decorative glow effect -->
@@ -34,11 +35,7 @@
         <!-- Logo/Title -->
         <div class="text-center">
           <div class="flex justify-center">
-            <img
-              :src="logoSrc"
-              alt="openHop"
-              class="logo-image h-[178px] sm:h-[210px] relative z-10"
-            />
+            <LoginLogo @glow="setLogoGlow" />
           </div>
           <h1 class="text-content-primary text-xl sm:text-2xl font-heading font-bold mt-1 mb-1">
             {{ t('common.repeater') }}
@@ -214,8 +211,7 @@ import Spinner from '@/components/ui/Spinner.vue';
 import GitHubIcon from '@/components/icons/github.vue';
 import CoffeeIcon from '@/components/icons/coffee.vue';
 import ThemeToggle from '@/components/ThemeToggle.vue';
-import { useTheme } from '@/composables/useTheme';
-import openHopLogo from '@/assets/logo/openhop_transparent_trim.png';
+import LoginLogo from '@/components/ui/LoginLogo.vue';
 
 // Define component name for linting
 defineOptions({
@@ -233,8 +229,10 @@ interface LoginResponse {
 const router = useRouter();
 const { t } = useI18n();
 const appRuntime = useAppRuntimeStore();
-const { theme } = useTheme();
-const logoSrc = computed(() => openHopLogo);
+const loginCard = ref<HTMLDivElement | null>(null);
+const setLogoGlow = (value: number) => {
+  loginCard.value?.style.setProperty('--login-logo-glow', value.toFixed(3));
+};
 
 const username = ref('admin');
 const password = ref('');
@@ -485,6 +483,20 @@ const handleInputBlur = () => {
   box-shadow: var(--color-glass-shadow);
 }
 
+/* The logo timeline updates only this CSS variable, without re-rendering the form. */
+.login-card::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 50%, transparent);
+  border-radius: inherit;
+  box-shadow:
+    0 0 48px color-mix(in srgb, var(--color-primary) 14%, transparent),
+    inset 0 0 35px color-mix(in srgb, var(--color-primary) 5%, transparent);
+  opacity: var(--login-logo-glow, 0);
+  pointer-events: none;
+}
+
 /* Light mode card */
 .login-card {
   background: color-mix(in srgb, var(--color-surface) 85%, transparent);
@@ -587,17 +599,6 @@ const handleInputBlur = () => {
     inset 0 1px 0 color-mix(in srgb, var(--color-surface) 55%, transparent);
 }
 
-
-/* Floating animation for logo */
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-10px);
-  }
-}
 
 /* Pulse animations for background */
 @keyframes pulse-slow {

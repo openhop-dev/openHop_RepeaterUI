@@ -189,6 +189,86 @@ beforeEach(() => {
   (Chart as unknown as { instances: unknown[] }).instances.length = 0;
 });
 
+describe('RF Health packet units', () => {
+  it('uses the packet_stats drop fields instead of reporting zero drops', async () => {
+    mockedGet.mockImplementation(async (endpoint) => ({
+      success: true,
+      data:
+        endpoint === '/packet_stats'
+          ? { total_packets: 600, transmitted_packets: 240, dropped_packets: 360 }
+          : { history: [] },
+    }));
+    const wrapper = await mountView(SINGLE_STATS);
+    expect(wrapper.text()).toMatch(/Dropped packets \(reported\)\s*360\s*Drop rate: 60\.00%/);
+  });
+
+  it('does not count policy drops as failed radio transmissions in the RF score', async () => {
+    mockedGet.mockImplementation(async (endpoint) => ({
+      success: true,
+      data:
+        endpoint === '/packet_stats'
+          ? {
+              total_packets: 600,
+              transmitted_packets: 240,
+              dropped_packets: 360,
+              drop_reasons: [{ reason: 'Duplicate', count: 360 }],
+            }
+          : { history: [] },
+    }));
+    const wrapper = await mountView(SINGLE_STATS);
+    expect(wrapper.text()).toMatch(/RF health score\s*100/);
+    expect(wrapper.text()).toContain('Retry rate vs drop rate');
+    expect(wrapper.text()).not.toContain('Retry rate vs packet loss');
+  });
+
+  it('scores actual transmission failures against attempts on the selected radio', async () => {
+    mockedLbt.mockResolvedValue({
+      success: true,
+      data: {
+        ...LBT_PAYLOAD,
+        radios: LBT_PAYLOAD.radios.map((r) => ({
+          ...r,
+          summary: { ...r.summary, failed_transmissions: r.radio_id === 'link' ? 3 : 0 },
+        })),
+      },
+    } as never);
+    const wrapper = await mountView(BRIDGE_STATS);
+    expect(wrapper.text()).toMatch(/RF health score\s*100/);
+    await wrapper.get('[data-testid="radio-scope-link"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toMatch(/RF health score\s*85/);
+  });
+
+  it.each([
+    { counter_mode: 'rate_per_second', rx: 10 / 60, tx: 4 / 60 },
+    { counter_mode: 'bucket_count', rx: 10, tx: 4 },
+  ])('sums packets, not rates, from $counter_mode', async ({ counter_mode, rx, tx }) => {
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({})) as never;
+    const metrics = {
+      counter_mode,
+      step: 60,
+      series: [
+        { type: 'rx_count', data: [[(NOW - 300) * 1000, rx]] },
+        { type: 'tx_count', data: [[(NOW - 300) * 1000, tx]] },
+      ],
+    };
+    mockedGet.mockImplementation(async (endpoint) => ({
+      success: true,
+      data: endpoint === '/metrics_graph_data' ? metrics : { history: [] },
+    }));
+    await mountView(SINGLE_STATS);
+    const charts = (
+      Chart as unknown as {
+        instances: Array<{ data: { datasets: { label: string; data: { y: number }[] }[] } }>;
+      }
+    ).instances;
+    const packets = charts
+      .flatMap((c) => c.data.datasets)
+      .find((d) => d.label === 'Packet count (bucket)');
+    expect(packets?.data[0].y).toBeCloseTo(14);
+  });
+});
+
 describe('RF Health on a bridge', () => {
   it('makes the operator pick a radio and offers no All radios', async () => {
     const wrapper = await mountView(BRIDGE_STATS);
