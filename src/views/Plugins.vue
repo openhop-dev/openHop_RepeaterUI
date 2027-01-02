@@ -199,12 +199,8 @@ function pluginLatestVersion(plugin: PluginStatus): string | null {
 }
 
 function pluginHasUpdate(plugin: PluginStatus): boolean {
-  if (plugin.updateAvailable) return true;
-  const entry = catalogueEntryFor(plugin);
-  if (entry?.updateAvailable) return true;
-  const latest = pluginLatestVersion(plugin);
-  if (!plugin.version || !latest) return false;
-  return plugin.version !== latest;
+  // A different version may be older than the installed build.
+  return plugin.updateAvailable === true || catalogueEntryFor(plugin)?.updateAvailable === true;
 }
 
 function flash(message: ScreenMessage) {
@@ -981,6 +977,15 @@ onBeforeUnmount(() => {
               </td>
               <td class="px-3 py-3 align-top">
                 <div class="flex flex-wrap justify-end gap-1.5">
+                  <button
+                    v-if="pluginHasUpdate(plugin)"
+                    class="btn-primary-xs inline-flex items-center gap-1 ui-action-compact"
+                    :disabled="actionBusyId !== null || catalogueBusyId !== null"
+                    @click="updateInstalledPlugin(plugin)"
+                  >
+                    <Download class="w-3.5 h-3.5" />
+                    {{ t('screens.Plugins.update') }}
+                  </button>
                   <button
                     v-if="!plugin.enabled"
                     class="btn-primary-xs inline-flex items-center gap-1 ui-action-compact"
