@@ -294,7 +294,10 @@
     "retry": "Retry",
     "pluginExplanation": "The repeater is still running, but plugin lifecycle actions are offline until the {service} service is restarted and enabled.",
     "pluginFix": "Fix it by running the native upgrade helper from the host source checkout that installed this repeater: {command} That upgrade step installs the missing service unit before enabling it.",
-    "pluginCheckout": "If that checkout is missing or very old, clone a fresh copy first on the host, then rerun the upgrade. If it already exists and is only slightly out of date, update it first instead. For example:"
+    "pluginCheckout": "If that checkout is missing or very old, clone a fresh copy first on the host, then rerun the upgrade. If it already exists and is only slightly out of date, update it first instead. For example:",
+    "observerBrokerConnectionDown": "Observer broker connection is down | Observer broker connections are down",
+    "observerBrokerConnectionHint": "Observer publishing is interrupted until the broker reconnects. Check the Observer settings and broker details.",
+    "openObserverSettings": "Open Observer Settings"
   },
   "packets": {
     "recent": "Recent Packets",

@@ -8,6 +8,7 @@ import StatsCards from '@/components/ui/StatsCards.vue';
 import PacketTypesChart from '@/components/charts/PacketTypesChart.vue';
 import AirtimeUtilizationChart from '@/components/charts/AirtimeUtilizationChart.vue';
 import PacketTable from '@/components/tables/PacketTable.vue';
+import ObserverBrokerAlert from '@/components/ui/ObserverBrokerAlert.vue';
 
 defineOptions({ name: 'DashboardView' });
 const { t } = useI18n();
@@ -54,6 +55,8 @@ onMounted(() => {
 
 <template>
   <div class="ui-page">
+    <ObserverBrokerAlert />
+
     <div
       v-if="pluginManagerUnavailable"
       class="rounded-[15px] border border-accent-amber/opacity-medium bg-accent-amber/opacity-light p-4 text-sm text-content-primary shadow-sm"

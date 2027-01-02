@@ -294,7 +294,10 @@
     "retry": "Erneut versuchen",
     "pluginExplanation": "Der Repeater läuft weiterhin, aber die Plugin-Verwaltung bleibt außer Betrieb, bis der Dienst {service} neu gestartet und aktiviert wird.",
     "pluginFix": "Führen Sie den Upgrade-Helfer im Quellverzeichnis auf dem Host aus, aus dem dieser Repeater installiert wurde: {command} Dieser Schritt installiert die fehlende Dienstdatei und aktiviert sie anschließend.",
-    "pluginCheckout": "Falls dieses Quellverzeichnis fehlt oder sehr alt ist, klonen Sie zunächst eine neue Kopie auf den Host und führen Sie das Upgrade erneut aus. Ist die vorhandene Kopie nur leicht veraltet, aktualisieren Sie diese zuerst. Beispiel:"
+    "pluginCheckout": "Falls dieses Quellverzeichnis fehlt oder sehr alt ist, klonen Sie zunächst eine neue Kopie auf den Host und führen Sie das Upgrade erneut aus. Ist die vorhandene Kopie nur leicht veraltet, aktualisieren Sie diese zuerst. Beispiel:",
+    "observerBrokerConnectionDown": "Verbindung zum Observer-Broker unterbrochen | Verbindungen zu Observer-Brokern unterbrochen",
+    "observerBrokerConnectionHint": "Die Veröffentlichung als Observer ist unterbrochen, bis der Broker wieder verbunden ist. Prüfe die Observer-Einstellungen und die Broker-Details.",
+    "openObserverSettings": "Observer-Einstellungen öffnen"
   },
   "packets": {
     "recent": "Letzte Pakete",
