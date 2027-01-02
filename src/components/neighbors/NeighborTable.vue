@@ -4,6 +4,7 @@ import { ref, computed } from 'vue';
 import { Tag, QrCode } from '@lucide/vue';
 import NeighborMenu from '@/components/ui/NeighborMenu.vue';
 import { useNeighborLocale } from '@/composables/useNeighborLocale';
+import { useDistanceUnits } from '@/composables/useDistanceUnits';
 import type { ScopeDisplay } from '@/utils/neighborScopes';
 import type { NeighborScopeRecord } from '@/generated/openapi';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
@@ -14,11 +15,11 @@ import {
   formatRSSI,
   formatSNR,
   formatPubkey,
-  formatDistance,
   getRouteTypeBadge,
 } from '@/utils/formatters';
 
 const { t } = useI18n();
+const { formatDistance } = useDistanceUnits();
 const { describeScopes, contactTypeLabel, formatTimestamp, relativeTime: getRelativeTime } = useNeighborLocale();
 
 // Reactive state

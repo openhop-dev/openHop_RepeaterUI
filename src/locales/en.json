@@ -728,7 +728,7 @@
     "closePopup": "Close popup",
     "visible": "{count} node visible | {count} nodes visible",
     "connection": "Connection to {name}",
-    "distance": "Distance: {distance} km",
+    "distance": "Distance: {distance}",
     "route": "Route: {route}",
     "signal": "Signal: {rssi} / {snr}",
     "cluster": "Cluster: {count} node | Cluster: {count} nodes",

@@ -123,9 +123,11 @@ export function formatBytes(bytes: number): string {
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[i]}`;
 }
 
-/** Kilometres value → display string (e.g. "12.3 km"). */
-export function formatDistance(km: number): string {
-  return `${km.toFixed(1)} km`;
+export type DistanceUnit = 'km' | 'mi';
+
+/** Convert a distance in kilometres for display; stored coordinates stay unchanged. */
+export function formatDistance(km: number, unit: DistanceUnit = 'km', fractionDigits = 1): string {
+  return `${(unit === 'mi' ? km / 1.609344 : km).toFixed(fractionDigits)} ${unit}`;
 }
 
 // ─── Keys / identifiers ──────────────────────────────────────────────────────

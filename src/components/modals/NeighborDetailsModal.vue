@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import { useNeighborLocale } from '@/composables/useNeighborLocale';
+import { useDistanceUnits } from '@/composables/useDistanceUnits';
 import { ref, watch, computed, onUnmounted } from 'vue';
 import { useSignalQuality } from '@/composables/useSignalQuality';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
@@ -15,6 +16,7 @@ import 'leaflet/dist/leaflet.css';
 
 defineOptions({ name: 'NeighborDetailsModal' });
 const { t, locale } = useI18n();
+const { formatDistance } = useDistanceUnits();
 const { contactTypeLabel: formatContactType, formatTimestamp } = useNeighborLocale();
 
 
@@ -474,7 +476,7 @@ const signalQuality = computed(() => {
                       {{ distance !== null ? t('neighbors.distance') : t('neighbors.coordinates') }}
                     </div>
                     <div v-if="distance !== null" class="text-content-primary font-medium">
-                      {{ `${distance.toFixed(2)} km` }}
+                      {{ formatDistance(distance, 2) }}
                     </div>
                     <button
                       v-else

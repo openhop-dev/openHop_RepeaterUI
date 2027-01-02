@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+import { useDistanceUnits } from '@/composables/useDistanceUnits';
 import { ref, onMounted, onUnmounted, watch, nextTick, computed, useId } from 'vue';
 import Spinner from '@/components/ui/Spinner.vue';
 import L from 'leaflet';
@@ -12,6 +13,7 @@ import { escapeHtml } from '@/utils/escapeHtml';
 import { refreshPopupWithoutPanning, setPopupCloseLabel } from '@/utils/mapPopup';
 
 const { t, locale } = useI18n();
+const { distanceUnit, formatDistance } = useDistanceUnits();
 const { contactTypeLabel, formatTimestamp } = useNeighborLocale();
 const formatMapRssi = (value?: number | null) => value == null ? t('neighbors.notAvailable') : formatRSSI(value);
 const formatMapSnr = (value?: number | null) => value == null ? t('neighbors.notAvailable') : formatSNR(value);
@@ -417,7 +419,7 @@ const initializeOpenStreetMap = async () => {
       finalLine.bindPopup(() => `
         <div class="p-2">
           <strong style="color: ${nodeColor}">${escapeHtml(t('map.connection', { name: advert.node_name || t('neighbors.unknownNode') }))}</strong><br>
-          <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.distance', { distance: distance.toFixed(2) })}</span><br>
+          <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.distance', { distance: formatDistance(distance, 2) })}</span><br>
           <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.route', { route: routeLabel(advert.route_type) })}</span><br>
           <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.signal', { rssi: formatMapRssi(advert.rssi), snr: formatMapSnr(advert.snr) })}</span>
         </div>
@@ -553,7 +555,7 @@ const initializeOpenStreetMap = async () => {
               <div class="p-2">
                 <strong style="color: ${color}">${escapeHtml(advert.node_name || t('neighbors.unknownNode'))}</strong><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${escapeHtml(t('map.type', { type: contactTypeLabel(advert.contact_type) }))}</span><br>
-                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.distance', { distance: distance.toFixed(2) })}</span><br>
+                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.distance', { distance: formatDistance(distance, 2) })}</span><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.signal', { rssi: formatMapRssi(advert.rssi), snr: formatMapSnr(advert.snr) })}</span><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.route', { route: routeLabel(advert.route_type) })}</span><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.lastSeen', { time: formatTimestamp(advert.last_seen) })}</span>
@@ -589,7 +591,7 @@ const initializeOpenStreetMap = async () => {
               <div class="p-2">
                 <strong style="color: ${color}">${escapeHtml(advert.node_name || t('neighbors.unknownNode'))}</strong><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${escapeHtml(t('map.type', { type: contactTypeLabel(advert.contact_type) }))}</span><br>
-                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.distance', { distance: calculateDistance(baseLat, baseLng, markerLat, markerLng).toFixed(2) })}</span><br>
+                <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.distance', { distance: formatDistance(calculateDistance(baseLat, baseLng, markerLat, markerLng), 2) })}</span><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.signal', { rssi: formatMapRssi(advert.rssi), snr: formatMapSnr(advert.snr) })}</span><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.route', { route: routeLabel(advert.route_type) })}</span><br>
                 <span class="text-sm" style="color: ${MAP_COLORS.popupText};">${htmlText('map.lastSeen', { time: formatTimestamp(advert.last_seen) })}</span>
@@ -737,7 +739,7 @@ const updateMapLanguage = () => {
   });
 };
 
-watch(locale, updateMapLanguage);
+watch([locale, distanceUnit], updateMapLanguage);
 
 // Watch for prop changes
 watch(

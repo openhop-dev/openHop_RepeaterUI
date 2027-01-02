@@ -728,7 +728,7 @@
     "closePopup": "Popup schließen",
     "visible": "{count} Knoten sichtbar | {count} Knoten sichtbar",
     "connection": "Verbindung zu {name}",
-    "distance": "Entfernung: {distance} km",
+    "distance": "Entfernung: {distance}",
     "route": "Route: {route}",
     "signal": "Signal: {rssi} / {snr}",
     "cluster": "Gruppe: {count} Knoten | Gruppe: {count} Knoten",

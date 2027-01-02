@@ -177,10 +177,14 @@
   },
   "AppearanceSettings": {
     "appearance": "Appearance",
-    "chooseTheColourThemeForThisBrowserThe": "Choose the colour theme for this browser. The choice is saved in a cookie.",
+    "chooseTheColourThemeForThisBrowserThe": "Choose the appearance and distance units for this browser.",
     "theme": "Theme",
     "light": "Light",
-    "dark": "Dark"
+    "dark": "Dark",
+    "distanceUnits": "Distance units",
+    "kilometers": "Kilometers",
+    "miles": "Miles",
+    "distanceUnitsHelp": "Used for geographic distances in lists, details and maps. Saved for this browser across updates."
   },
   "BackupRestore": {
     "backupRestore": "Backup & Restore",

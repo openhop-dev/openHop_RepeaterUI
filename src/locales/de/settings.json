@@ -177,10 +177,14 @@
   },
   "AppearanceSettings": {
     "appearance": "Darstellung",
-    "chooseTheColourThemeForThisBrowserThe": "Wählen Sie das Farbschema für diesen Browser. Die Auswahl wird in einem Cookie gespeichert.",
+    "chooseTheColourThemeForThisBrowserThe": "Wählen Sie das Erscheinungsbild und die Entfernungseinheiten für diesen Browser.",
     "theme": "Farbschema",
     "light": "Hell",
-    "dark": "Dunkel"
+    "dark": "Dunkel",
+    "distanceUnits": "Entfernungseinheiten",
+    "kilometers": "Kilometer",
+    "miles": "Meilen",
+    "distanceUnitsHelp": "Für geografische Entfernungen in Listen, Details und Karten. Bleibt in diesem Browser auch nach Updates gespeichert."
   },
   "BackupRestore": {
     "backupRestore": "Sichern & Wiederherstellen",

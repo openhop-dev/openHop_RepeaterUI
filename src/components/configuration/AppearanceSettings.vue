@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import { useTheme } from '@/composables/useTheme';
+import { useDistanceUnits } from '@/composables/useDistanceUnits';
 
 const { t } = useI18n();
 
 defineOptions({ name: 'AppearanceSettings' });
 
 const { themeId, themes, setTheme } = useTheme();
+const { distanceUnit, setDistanceUnit } = useDistanceUnits();
 </script>
 
 <template>
@@ -71,6 +73,26 @@ const { themeId, themes, setTheme } = useTheme();
           </span>
         </button>
       </div>
+    </div>
+
+    <div class="cfg-section min-w-0 max-w-full">
+      <h3 id="distance-unit-heading" class="mb-4 cfg-block-title">
+        {{ t('settings.AppearanceSettings.distanceUnits') }}
+      </h3>
+      <select
+        id="distance-unit"
+        :value="distanceUnit"
+        aria-labelledby="distance-unit-heading"
+        aria-describedby="distance-unit-help"
+        class="cfg-select w-full sm:max-w-xs min-h-11"
+        @change="setDistanceUnit(($event.target as HTMLSelectElement).value)"
+      >
+        <option value="km">{{ t('settings.AppearanceSettings.kilometers') }}</option>
+        <option value="mi">{{ t('settings.AppearanceSettings.miles') }}</option>
+      </select>
+      <p id="distance-unit-help" class="mt-2 cfg-section-description">
+        {{ t('settings.AppearanceSettings.distanceUnitsHelp') }}
+      </p>
     </div>
   </div>
 </template>
