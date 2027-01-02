@@ -120,6 +120,151 @@ it('translates the setting without changing the saved unit', async () => {
   expect(appearance.get('#distance-unit').element).toHaveProperty('value', 'mi');
 });
 
+it.each([
+  { label: 'unset neighbour', latitude: 0, longitude: 0, baseLatitude: 51, baseLongitude: -1 },
+  { label: 'unset repeater', latitude: 52, longitude: -1, baseLatitude: 0, baseLongitude: 0 },
+  {
+    label: 'missing neighbour',
+    latitude: null,
+    longitude: null,
+    baseLatitude: 51,
+    baseLongitude: -1,
+  },
+  {
+    label: 'nonfinite neighbour',
+    latitude: NaN,
+    longitude: -1,
+    baseLatitude: 51,
+    baseLongitude: -1,
+  },
+  {
+    label: 'out-of-range repeater',
+    latitude: 52,
+    longitude: -1,
+    baseLatitude: 91,
+    baseLongitude: -1,
+  },
+])(
+  'hides distance for $label while retaining the neighbour',
+  async ({ latitude, longitude, baseLatitude, baseLongitude }) => {
+    vi.useFakeTimers();
+    const target = { ...neighbor, latitude, longitude };
+    const table = keep(
+      mount(NeighborTable, {
+        props: {
+          contactType: 'Repeater',
+          contactTypeKey: '2',
+          adverts: [target],
+          originalCount: 1,
+          color: 'green',
+          baseLatitude,
+          baseLongitude,
+        },
+      }),
+    );
+    const details = keep(
+      mount(NeighborDetailsModal, {
+        props: { neighbor: target, isOpen: true, baseLatitude, baseLongitude },
+        global: { stubs: { Teleport: true } },
+      }),
+    );
+    expect(table.text()).toContain(neighbor.node_name);
+    expect(table.findAll('th').map((cell) => cell.text())).not.toContain('Distance');
+    expect(table.text()).not.toMatch(/\d[\d.]*\s(?:km|mi)\b/);
+    expect(details.text()).not.toMatch(/\d[\d.]*\s(?:km|mi)\b/);
+    preference.setDistanceUnit('mi');
+    await nextTick();
+    expect(table.text()).not.toMatch(/\d[\d.]*\s(?:km|mi)\b/);
+  },
+);
+
+it.each([
+  {
+    label: 'equator',
+    latitude: 1,
+    longitude: 10,
+    baseLatitude: 0,
+    baseLongitude: 10,
+    distance: '111.2 km',
+  },
+  {
+    label: 'prime meridian',
+    latitude: 52,
+    longitude: 0,
+    baseLatitude: 51,
+    baseLongitude: 0,
+    distance: '111.2 km',
+  },
+  {
+    label: 'same valid position',
+    latitude: 51,
+    longitude: -1,
+    baseLatitude: 51,
+    baseLongitude: -1,
+    distance: '0.0 km',
+  },
+])(
+  'preserves distances for $label',
+  ({ latitude, longitude, baseLatitude, baseLongitude, distance }) => {
+    vi.useFakeTimers();
+    const target = { ...neighbor, latitude, longitude };
+    const table = keep(
+      mount(NeighborTable, {
+        props: {
+          contactType: 'Repeater',
+          contactTypeKey: '2',
+          adverts: [target],
+          originalCount: 1,
+          color: 'green',
+          baseLatitude,
+          baseLongitude,
+        },
+      }),
+    );
+    expect(table.text()).toContain(distance);
+    expect(table.findAll('th').map((cell) => cell.text())).toContain('Distance');
+  },
+);
+
+it('excludes unset neighbours from a real map and keeps valid locations on a zero axis', async () => {
+  vi.useFakeTimers();
+  const maps = vi.spyOn(L, 'map');
+  const view = keep(
+    mount(NetworkMap, {
+      props: {
+        adverts: [
+          { ...neighbor, latitude: 1, longitude: 10 },
+          {
+            ...neighbor,
+            id: 2,
+            pubkey: 'cd'.repeat(32),
+            node_name: 'Unset',
+            latitude: 0,
+            longitude: 0,
+          },
+        ],
+        baseLatitude: 0,
+        baseLongitude: 10,
+      },
+      attachTo: document.body,
+    }),
+  );
+  Object.defineProperties(view.get('.leaflet-map-container').element, {
+    clientWidth: { value: 800 },
+    clientHeight: { value: 600 },
+  });
+  await vi.advanceTimersByTimeAsync(1500);
+  const map = maps.mock.results[0]!.value as L.Map;
+  map.setView([0.5, 10], 8, { animate: false });
+  await vi.advanceTimersByTimeAsync(500);
+  const markers: L.Marker[] = [];
+  map.eachLayer((layer) => {
+    if (layer instanceof L.Marker) markers.push(layer);
+  });
+  expect(markers).toHaveLength(2);
+  expect(markers.map((marker) => marker.getLatLng().lat).sort()).toEqual([0, 1]);
+});
+
 it.each(['marker', 'connection'])(
   'refreshes an open %s distance without rebuilding or panning the map',
   async (kind) => {

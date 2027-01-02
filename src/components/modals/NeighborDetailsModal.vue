@@ -2,6 +2,7 @@
 import { useI18n } from 'vue-i18n';
 import { useNeighborLocale } from '@/composables/useNeighborLocale';
 import { useDistanceUnits } from '@/composables/useDistanceUnits';
+import { hasLocation } from '@/utils/coordinates';
 import { ref, watch, computed, onUnmounted } from 'vue';
 import { useSignalQuality } from '@/composables/useSignalQuality';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
@@ -87,30 +88,29 @@ const getContactTypeColor = (contactType: string) => {
 };
 
 const copyCoordinates = () => {
-  if (!props.neighbor?.latitude || !props.neighbor?.longitude) return;
-  const lat = props.neighbor.latitude.toFixed(6);
-  const lon = props.neighbor.longitude.toFixed(6);
+  if (!props.neighbor || !hasCoordinates.value) return;
+  const lat = props.neighbor.latitude!.toFixed(6);
+  const lon = props.neighbor.longitude!.toFixed(6);
   _copyCoords(`${lat}, ${lon}`);
 };
 
 // Calculate distance if both base and neighbor coordinates exist
 const distance = computed(() => {
   if (
-    !props.neighbor?.latitude ||
-    !props.neighbor?.longitude ||
-    !props.baseLatitude ||
-    !props.baseLongitude
+    !props.neighbor ||
+    !hasLocation(props.neighbor.latitude, props.neighbor.longitude) ||
+    !hasLocation(props.baseLatitude, props.baseLongitude)
   ) {
     return null;
   }
 
   const R = 6371; // Earth's radius in kilometers
-  const dLat = ((props.neighbor.latitude - props.baseLatitude) * Math.PI) / 180;
-  const dLng = ((props.neighbor.longitude - props.baseLongitude) * Math.PI) / 180;
+  const dLat = ((props.neighbor.latitude! - props.baseLatitude!) * Math.PI) / 180;
+  const dLng = ((props.neighbor.longitude! - props.baseLongitude!) * Math.PI) / 180;
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((props.baseLatitude * Math.PI) / 180) *
-      Math.cos((props.neighbor.latitude * Math.PI) / 180) *
+    Math.cos((props.baseLatitude! * Math.PI) / 180) *
+      Math.cos((props.neighbor.latitude! * Math.PI) / 180) *
       Math.sin(dLng / 2) *
       Math.sin(dLng / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
@@ -119,13 +119,7 @@ const distance = computed(() => {
 
 // Show map if coordinates are available
 const hasCoordinates = computed(
-  () =>
-    props.neighbor?.latitude !== null &&
-    props.neighbor?.longitude !== null &&
-    props.neighbor?.latitude !== 0 &&
-    props.neighbor?.longitude !== 0 &&
-    Math.abs(props.neighbor?.latitude ?? 0) <= 90 &&
-    Math.abs(props.neighbor?.longitude ?? 0) <= 180,
+  () => hasLocation(props.neighbor?.latitude, props.neighbor?.longitude),
 );
 
 // Initialize map
@@ -162,13 +156,7 @@ const initMap = () => {
     );
 
   // Add base station marker and line if valid coordinates are available
-  const hasValidBase =
-    props.baseLatitude !== null &&
-    props.baseLongitude !== null &&
-    props.baseLatitude !== 0 &&
-    props.baseLongitude !== 0 &&
-    Math.abs(props.baseLatitude) <= 90 &&
-    Math.abs(props.baseLongitude) <= 180;
+  const hasValidBase = hasLocation(props.baseLatitude, props.baseLongitude);
 
   if (hasValidBase) {
     const routeColor =

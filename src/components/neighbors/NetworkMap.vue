@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import { useDistanceUnits } from '@/composables/useDistanceUnits';
+import { hasLocation } from '@/utils/coordinates';
 import { ref, onMounted, onUnmounted, watch, nextTick, computed, useId } from 'vue';
 import Spinner from '@/components/ui/Spinner.vue';
 import L from 'leaflet';
@@ -130,15 +131,7 @@ const MAP_COLORS = {
 
 // Computed properties
 const hasValidCoordinates = computed(
-  () =>
-    props.baseLatitude !== null &&
-    props.baseLongitude !== null &&
-    typeof props.baseLatitude === 'number' &&
-    typeof props.baseLongitude === 'number' &&
-    props.baseLatitude !== 0 &&
-    props.baseLongitude !== 0 &&
-    Math.abs(props.baseLatitude) <= 90 &&
-    Math.abs(props.baseLongitude) <= 180,
+  () => hasLocation(props.baseLatitude, props.baseLongitude),
 );
 
 const calculateDistance = (lat1: number, lng1: number, lat2: number, lng2: number): number => {
@@ -184,7 +177,7 @@ const prepareClusterData = (adverts: Advert[]): ClusterFeature[] => {
   const coordinateCount = new Map<string, number>();
 
   return adverts
-    .filter((advert) => advert.latitude !== null && advert.longitude !== null)
+    .filter((advert) => hasLocation(advert.latitude, advert.longitude))
     .map((advert) => {
       let latitude = advert.latitude!;
       let longitude = advert.longitude!;

@@ -16,6 +16,7 @@ import MeshCoreQrModal from '@/components/modals/MeshCoreQrModal.vue';
 import NetworkMap from '@/components/neighbors/NetworkMap.vue';
 import NeighborTable from '@/components/neighbors/NeighborTable.vue';
 import { getPreference, setPreference } from '@/utils/preferences';
+import { hasLocation } from '@/utils/coordinates';
 import {
   buildMeshCoreAddContactUrl,
   isValidMeshCorePublicKey,
@@ -291,23 +292,9 @@ const allAdvertsWithLocation = computed(() => {
   return Object.values(advertsByType.value)
     .flat()
     .filter((advert) => {
-      // Exclude null, undefined, 0, or invalid coordinates
-      const lat = advert.latitude;
-      const lng = advert.longitude;
-      const hasValidLocation =
-        lat !== null &&
-        lat !== undefined &&
-        lat !== 0 &&
-        lng !== null &&
-        lng !== undefined &&
-        lng !== 0 &&
-        typeof lat === 'number' &&
-        typeof lng === 'number' &&
-        !isNaN(lat) &&
-        !isNaN(lng);
-
       // Default to zero-hop nodes, with optional toggle for all contacts
-      return hasValidLocation && (showAllMapContacts.value || advert.zero_hop === true);
+      return hasLocation(advert.latitude, advert.longitude)
+        && (showAllMapContacts.value || advert.zero_hop === true);
     });
 });
 

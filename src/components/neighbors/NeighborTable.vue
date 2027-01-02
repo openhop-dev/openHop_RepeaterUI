@@ -5,6 +5,7 @@ import { Tag, QrCode } from '@lucide/vue';
 import NeighborMenu from '@/components/ui/NeighborMenu.vue';
 import { useNeighborLocale } from '@/composables/useNeighborLocale';
 import { useDistanceUnits } from '@/composables/useDistanceUnits';
+import { hasLocation } from '@/utils/coordinates';
 import type { ScopeDisplay } from '@/utils/neighborScopes';
 import type { NeighborScopeRecord } from '@/generated/openapi';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
@@ -132,21 +133,18 @@ const calculateDistance = (lat1: number, lng1: number, lat2: number, lng2: numbe
   return R * c;
 };
 
+const hasBaseLocation = computed(() => hasLocation(props.baseLatitude, props.baseLongitude));
+const hasDistance = (advert: Advert) => hasBaseLocation.value && hasLocation(advert.latitude, advert.longitude);
+const showDistances = computed(() => props.adverts.some(hasDistance));
+
 const getDistanceFromBase = (advert: Advert) => {
-  if (
-    props.baseLatitude === null ||
-    props.baseLongitude === null ||
-    advert.latitude === null ||
-    advert.longitude === null
-  ) {
-    return t('neighbors.notAvailable');
-  }
+  if (!hasDistance(advert)) return null;
 
   const distance = calculateDistance(
-    props.baseLatitude,
-    props.baseLongitude,
-    advert.latitude,
-    advert.longitude,
+    props.baseLatitude!,
+    props.baseLongitude!,
+    advert.latitude!,
+    advert.longitude!,
   );
   return formatDistance(distance);
 };
@@ -447,6 +445,7 @@ const sortedAdverts = computed(() => {
               {{ t('neighbors.location') }}
             </th>
             <th
+              v-if="showDistances"
               :class="`text-left text-content-secondary dark:text-content-muted text-xs font-medium py-3 ${getCellPadding().split(' ')[1]} border-b border-stroke-subtle dark:border-white/opacity-light`"
             >
               {{ t('neighbors.distance') }}
@@ -666,11 +665,11 @@ const sortedAdverts = computed(() => {
               :class="`${getCellPadding()} text-content-primary text-sm`"
             >
               <div
-                v-if="advert.latitude !== null && advert.longitude !== null"
+                v-if="hasLocation(advert.latitude, advert.longitude)"
                 class="flex items-center gap-3"
               >
                 <span class="text-content-secondary dark:text-content-muted"
-                  >{{ advert.latitude.toFixed(4) }}, {{ advert.longitude.toFixed(4) }}</span
+                  >{{ advert.latitude!.toFixed(4) }}, {{ advert.longitude!.toFixed(4) }}</span
                 >
                 <div class="flex gap-1">
                   <button
@@ -729,9 +728,10 @@ const sortedAdverts = computed(() => {
               <span v-else class="text-content-muted">{{ t('neighbors.unknown') }}</span>
             </td>
             <td
+              v-if="showDistances"
               :class="`${getCellPadding()} text-content-primary text-sm`"
             >
-              {{ getDistanceFromBase(advert) }}
+              {{ getDistanceFromBase(advert) ?? '—' }}
             </td>
             <td
               :class="`${getCellPadding()} text-content-primary text-sm`"
@@ -968,7 +968,7 @@ const sortedAdverts = computed(() => {
             </div>
 
             <!-- Distance -->
-            <div>
+            <div v-if="hasDistance(advert)">
               <div class="text-content-muted text-xs mb-1">{{ t('neighbors.distance') }}</div>
               <span
                 class="text-content-primary text-sm block text-right"
@@ -979,13 +979,13 @@ const sortedAdverts = computed(() => {
 
           <!-- Location (if available) -->
           <div
-            v-if="advert.latitude !== null && advert.longitude !== null"
+            v-if="hasLocation(advert.latitude, advert.longitude)"
             class="border-t border-stroke-subtle pt-3"
           >
             <div class="text-content-muted text-xs mb-1">{{ t('neighbors.location') }}</div>
             <div class="flex items-center justify-between">
               <span class="text-content-secondary dark:text-content-muted text-sm font-mono">
-                {{ advert.latitude.toFixed(4) }}, {{ advert.longitude.toFixed(4) }}
+                {{ advert.latitude!.toFixed(4) }}, {{ advert.longitude!.toFixed(4) }}
               </span>
               <div class="flex gap-2">
                 <button
